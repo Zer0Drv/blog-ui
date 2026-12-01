@@ -38,8 +38,8 @@ importers:
         specifier: ^0.19.1
         version: 0.19.1
       md-editor-v3:
-        specifier: ^7.1.0
-        version: 7.1.0(vue@3.5.46)
+        specifier: ^7.1.1
+        version: 7.1.1(vue@3.5.46)
       mermaid:
         specifier: ^12.3.0
         version: 12.3.0
@@ -1571,8 +1571,8 @@ packages:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
     engines: {node: '>= 0.4'}
 
-  md-editor-v3@7.1.0:
-    resolution: {integrity: sha512-+byIdwES9aGEeDDxcxx7LiVX8g31VgwJqETtfFvGjsGuwEAuMeuPZ6vV8/vltNa+SCBrigbwQxLb1R47mxaWfg==}
+  md-editor-v3@7.1.1:
+    resolution: {integrity: sha512-BBOhcpy15R+hO1djB1sWsaqDGTI4+VsjVsXZNSfFIoO6Z/C+nPSclzFcovUgRHrcj0EOvHlTa2d/MdYOL1aQIA==}
     peerDependencies:
       vue: ^3.5.3
 
@@ -3819,7 +3819,7 @@ snapshots:
 
   math-intrinsics@1.1.0: {}
 
-  md-editor-v3@7.1.0(vue@3.5.46):
+  md-editor-v3@7.1.1(vue@3.5.46):
     dependencies:
       '@codemirror/autocomplete': 6.20.3
       '@codemirror/commands': 6.11.1
