@@ -199,6 +199,8 @@ async function onCommand(cmd) {
   flex-direction: column;
 }
 .topbar {
+  --el-color-primary: #2865a4;
+  --el-color-primary-light-3: #2d6daf;
   background: #fff;
   border-bottom: 1px solid #e4e7ed;
   position: sticky;
@@ -239,7 +241,7 @@ async function onCommand(cmd) {
   text-overflow: ellipsis;
 }
 .nav-link.router-link-active {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .spacer {
   flex: 1;
@@ -299,14 +301,14 @@ async function onCommand(cmd) {
   justify-content: center;
   gap: 8px 16px;
   font-size: 13px;
-  color: #909399;
+  color: #606266;
 }
 .footer-links {
   display: inline-flex;
   gap: 12px;
 }
 .footer-links a {
-  color: #409eff;
+  color: #2865a4;
   text-decoration: none;
 }
 .footer-links a:hover {

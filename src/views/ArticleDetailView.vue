@@ -488,8 +488,10 @@ watch(() => [route.params.id, route.params.slug], () => {
   line-height: 1.4;
 }
 .toc-link:hover {
-  color: #409eff;
+  color: #2865a4;
 }
+.toc-box:not(.reading-dark) :deep(.md-editor-catalog-active > span),
+.toc-box:not(.reading-dark) :deep(.md-editor-catalog-link span:hover) { color: #2e7d32; }
 /* 窄屏：目录收起到正文上方，取消 sticky */
 @media (max-width: 1099px) {
   .content-wrap {
@@ -515,7 +517,7 @@ watch(() => [route.params.id, route.params.slug], () => {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
   flex-wrap: wrap;
 }
