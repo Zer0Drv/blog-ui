@@ -447,6 +447,9 @@ onUnmounted(offProfileUpdated)
 
 <style scoped>
 .comment-section {
+  --el-color-primary: #2865a4;
+  --el-color-primary-light-3: #2d6daf;
+  --el-text-color-secondary: #606266;
   margin-top: 20px;
 }
 .section-header {
@@ -472,7 +475,7 @@ onUnmounted(offProfileUpdated)
   max-width: 320px;
 }
 .login-tip {
-  color: #909399;
+  color: #606266;
   font-size: 13px;
   margin-bottom: 16px;
 }

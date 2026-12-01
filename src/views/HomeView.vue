@@ -51,12 +51,16 @@
             v-model:current-page="page"
             v-model:page-size="size"
             :total="total"
-            :page-sizes="[10, 20, 50]"
-            layout="total, sizes, prev, pager, next"
+            layout="total, slot, prev, pager, next"
             background
             @current-change="load"
-            @size-change="onSizeChange"
-          />
+          >
+            <span class="el-pagination__sizes">
+              <el-select v-model="size" aria-label="每页文章数" @change="onSizeChange">
+                <el-option v-for="pageSize in [10, 20, 50]" :key="pageSize" :label="`${pageSize} 条/页`" :value="pageSize" />
+              </el-select>
+            </span>
+          </el-pagination>
         </div>
       </template>
     </div>
@@ -72,6 +76,7 @@
           </div>
         </template>
         <el-tree
+          v-if="categories.length"
           :data="categories"
           :props="{ label: 'name', children: 'children' }"
           node-key="id"
@@ -79,6 +84,7 @@
           :expand-on-click-node="true"
           @node-click="node => onCategoryFilter(node.id)"
         />
+        <span v-else class="empty-tip">暂无分类</span>
       </el-card>
       <el-card class="side-card">
         <template #header>
@@ -191,6 +197,7 @@ onMounted(() => {
   min-width: 0;
 }
 .search {
+  --el-color-info: #606266;
   margin-bottom: 16px;
 }
 .article-card {
@@ -222,7 +229,7 @@ onMounted(() => {
 }
 .summary {
   margin: 0 0 10px;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -233,7 +240,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
   flex-wrap: wrap;
 }
@@ -247,6 +254,7 @@ onMounted(() => {
   color: #409eff;
 }
 .pager {
+  --el-color-primary: #2865a4;
   display: flex;
   justify-content: center;
   margin-top: 16px;
@@ -272,7 +280,7 @@ onMounted(() => {
   cursor: pointer;
 }
 .empty-tip {
-  color: #909399;
+  color: #606266;
   font-size: 13px;
 }
 @media (max-width: 800px) {
