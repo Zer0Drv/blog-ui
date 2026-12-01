@@ -38,7 +38,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   # ---- 门控：限定 main，解析跳过标记与回滚输入 ----
@@ -111,7 +110,7 @@ jobs:
         id: deployment_lock
         run: node "$GITHUB_WORKSPACE/release-tools/.github/scripts/deployment-lock.mjs" acquire "blog-ui-${{ github.run_id }}-${{ github.run_attempt }}"
 
-      - name: 下载构建产物（回滚模式不需要）
+      - name: 下载同一次工作流的构建产物（回滚模式不需要）
         if: needs.gate.outputs.rollback == 'false'
         uses: actions/download-artifact@v8
         with:
