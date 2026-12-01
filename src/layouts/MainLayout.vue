@@ -124,7 +124,7 @@ function onSearch() {
   router.push({ path: '/search', query: { keyword: kw } })
 }
 
-// P0 站点信息：品牌名/页脚；共享 useSiteConfig（sessionStorage 缓存，失败静默保留默认）
+// 品牌名和页脚共享站点配置，加载失败时保留当前值。
 const { siteName, siteDescription, siteIcp, friendLinksEnabled } = useSiteConfig()
 
 onMounted(ensureSiteConfig)

@@ -10,13 +10,17 @@ const siteConfigReady = ref(false)
 let loadPromise = null
 let generation = 0
 
-function apply(config = {}) {
-  siteName.value = config['site.name'] || DEFAULT_SITE_NAME
-  siteDescription.value = config['site.description'] || ''
-  siteIcp.value = config['site.icp'] || ''
-  friendLinksEnabled.value = config['site.friend_links_enabled'] !== 'false'
+function readText(value, fallback = '') {
+  return typeof value === 'string' && value.length > 0 ? value : fallback
+}
+
+function apply(config) {
+  const values = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
+  siteName.value = readText(values['site.name'], DEFAULT_SITE_NAME)
+  siteDescription.value = readText(values['site.description'])
+  siteIcp.value = readText(values['site.icp'])
+  friendLinksEnabled.value = values['site.friend_links_enabled'] !== 'false'
   siteConfigReady.value = true
-  try { sessionStorage.setItem('site:config', JSON.stringify(config)) } catch { /* optional cache */ }
 }
 
 // Only committed values may be published; invalidate any older in-flight read.

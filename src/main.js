@@ -8,7 +8,7 @@ import { setUnauthorizedHandler } from './api/http'
 import { useAuthStore } from './stores/auth'
 import { ensureSiteConfig } from './composables/useSiteConfig'
 
-// 提前拉站点配置（全应用仅此一次，内部 sessionStorage 缓存 + 去重）：
+// 提前拉站点配置，同一页面内共享请求与配置状态。
 // 页签标题/品牌名在接口返回后会自动换成真实站点名，失败保持兜底
 ensureSiteConfig()
 
