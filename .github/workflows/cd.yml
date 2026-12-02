@@ -89,6 +89,11 @@ jobs:
            (needs.gate.outputs.rollback == 'false' && needs.ci.result == 'success' && needs.ci.outputs.sha == github.sha && needs.ci.outputs.artifact != '')) }}
     runs-on: self-hosted
     environment: production
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      smoke_evidence: ${{ steps.collect_evidence.outputs.report }}
     defaults:
       run:
         # 默认 shell 是 PowerShell：对中文/引号处理与 bash 不同，统一走 Git Bash
@@ -111,15 +116,29 @@ jobs:
         run: node "$GITHUB_WORKSPACE/release-tools/.github/scripts/deployment-lock.mjs" acquire "blog-ui-${{ github.run_id }}-${{ github.run_attempt }}"
 
       - name: 下载同一次工作流的构建产物（回滚模式不需要）
+        id: download_artifact
         if: needs.gate.outputs.rollback == 'false'
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.ci.outputs.artifact }}
+          digest-mismatch: error
           path: ${{ runner.temp }}/frontend-${{ github.run_id }}-${{ github.run_attempt }}/dist
+
+      - name: 通过 GitHub API 重试下载同一产物
+        if: needs.gate.outputs.rollback == 'false' && steps.download_artifact.outcome == 'failure'
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          name: ${{ needs.ci.outputs.artifact }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/frontend-${{ github.run_id }}-${{ github.run_attempt }}-retry/dist
 
       - name: 校验并发布已通过 CI 的产物
         if: needs.gate.outputs.rollback == 'false'
-        working-directory: ${{ runner.temp }}/frontend-${{ github.run_id }}-${{ github.run_attempt }}
+        working-directory: ${{ runner.temp }}/frontend-${{ github.run_id }}-${{ github.run_attempt }}${{ steps.download_artifact.outcome == 'failure' && '-retry' || '' }}
         env:
           MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
           MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
@@ -150,6 +169,7 @@ jobs:
           mc mirror --overwrite --remove "$stage/dist/" deploy/blog-frontend/
 
       - name: 实际网关业务冒烟
+        id: gateway_smoke
         env:
           GATEWAY_URL: ${{ vars.GATEWAY_URL || 'http://localhost' }}
           RELEASE_SHA: ${{ steps.rollback.outputs.sha || github.sha }}
@@ -162,15 +182,38 @@ jobs:
           fi
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 保存网关冒烟证据
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: gateway-smoke-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/gateway-smoke-${{ github.run_id }}-${{ github.run_attempt }}.json
-          retention-days: 90
-          if-no-files-found: warn
+      - name: 传递网关冒烟报告
+        id: collect_evidence
+        if: always() && !cancelled() && (steps.gateway_smoke.outcome == 'success' || steps.gateway_smoke.outcome == 'failure')
+        run: |
+          report="$RUNNER_TEMP/gateway-smoke-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          test -s "$report"
+          encoded=$(node -p 'require("node:fs").readFileSync(process.argv[1]).toString("base64")' "$report")
+          printf 'report=%s\n' "$encoded" >> "$GITHUB_OUTPUT"
 
       - name: 释放现场操作锁
         if: always() && steps.deployment_lock.outcome == 'success'
         run: node "$GITHUB_WORKSPACE/release-tools/.github/scripts/deployment-lock.mjs" release "blog-ui-${{ github.run_id }}-${{ github.run_attempt }}"
+
+  # 托管 runner 负责上传证据，可独立重跑，无需再次发布生产。
+  evidence:
+    needs: deploy
+    if: always() && !cancelled() && (needs.deploy.result == 'success' || needs.deploy.outputs.smoke_evidence != '')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: 还原网关冒烟报告
+        env:
+          REPORT: ${{ needs.deploy.outputs.smoke_evidence }}
+        run: |
+          report="gateway-smoke-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          printf '%s' "$REPORT" | base64 --decode > "$report"
+          test -s "$report"
+
+      - name: 保存网关冒烟证据
+        uses: actions/upload-artifact@v7
+        with:
+          name: gateway-smoke-${{ github.sha }}-${{ github.run_attempt }}
+          path: gateway-smoke-${{ github.run_id }}-${{ github.run_attempt }}.json
+          retention-days: 90
+          if-no-files-found: error
