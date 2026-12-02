@@ -51,10 +51,20 @@ function jobSection(workflow, name) {
   return section.split(/^  [\w-]+:\r?$/m)[0]
 }
 
-async function gateScript() {
-  const workflow = (await readFile(join(root, '.github/workflows/cd.yml'), 'utf8')).replaceAll('\r\n', '\n')
-  return jobSection(workflow, 'gate').split('        run: |\n')[1].split('\n')
+function stepContaining(section, text) {
+  const step = section.split(/^      - name:/m).find(value => value.includes(text))
+  expect(step, `missing step containing ${text}`).toBeDefined()
+  return step
+}
+
+function stepScript(step) {
+  return step.replaceAll('\r\n', '\n').split('        run: |\n')[1].split('\n')
     .filter(line => line.startsWith('          ') || !line.trim()).map(line => line.slice(10)).join('\n')
+}
+
+async function gateScript() {
+  const workflow = await readFile(join(root, '.github/workflows/cd.yml'), 'utf8')
+  return stepScript(jobSection(workflow, 'gate'))
 }
 
 describe('release inventory and exact commit', () => {
@@ -131,6 +141,29 @@ describe.skipIf(process.platform === 'win32' && !existsSync(bash))('actual workf
     } else expect(existsSync(output)).toBe(false)
   })
 
+  it('transfers the exact smoke report to the hosted runner and rejects a missing payload', async () => {
+    const workflow = await readFile(join(root, '.github/workflows/cd.yml'), 'utf8')
+    const collect = stepScript(stepContaining(jobSection(workflow, 'deploy'), 'id: collect_evidence'))
+    const restore = stepScript(stepContaining(jobSection(workflow, 'evidence'), 'REPORT:'))
+    const { directory } = await fixture()
+    const hosted = join(directory, 'hosted runner')
+    const output = join(directory, 'outputs')
+    const name = 'gateway-smoke-123-2.json'
+    const report = Buffer.from('{"ok":true,"check":"网关"}\n')
+    const run = { GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2' }
+    await mkdir(hosted)
+    await writeFile(join(directory, name), report)
+    const captured = await shell(collect, directory, {
+      ...run, RUNNER_TEMP: directory.replaceAll('\\', '/'), GITHUB_OUTPUT: output.replaceAll('\\', '/')
+    })
+    expect(captured.status, captured.stderr).toBe(0)
+    const [, payload] = /^report=(.+)\n$/.exec(await readFile(output, 'utf8'))
+    const restored = await shell(restore, hosted, { ...run, REPORT: payload })
+    expect(restored.status, restored.stderr).toBe(0)
+    expect(await readFile(join(hosted, name))).toEqual(report)
+    expect((await shell(restore, hosted, { ...run, REPORT: '' })).status).toBe(1)
+  })
+
   it.each(['valid', 'wrong commit', 'changed', 'missing manifest', 'wrong tag', 'archive failure'])(
     'does not write storage before verification: %s', async scenario => {
       const { directory, dist } = await fixture()
@@ -177,13 +210,47 @@ it('requires the whole same-commit CI and production approval before consuming i
   expect(deploy).toContain('name: ${{ needs.ci.outputs.artifact }}')
   expect(deploy).toContain('ref: ${{ github.sha }}')
   expect(ci).toContain('ref: ${{ github.sha }}')
-  for (const text of [ci, cd]) expect(text).not.toContain('continue-on-error:')
+  expect(ci).not.toContain('continue-on-error:')
   expect(jobSection(ci, 'build')).not.toMatch(/^    if:/m)
   for (const command of ['pnpm install --frozen-lockfile', 'pnpm test', 'pnpm run build', 'test "$(git rev-parse HEAD)" = "$RELEASE_SHA"']) {
     const step = ci.split(/\r?\n\s+- name:/).find(value => value.includes(command))
     expect(step).toBeDefined()
     expect(step).not.toMatch(/^\s+if:/m)
   }
+})
+
+it('retries only the same run artifact with its digest and isolates the retry directory', async () => {
+  const cd = await readFile(join(root, '.github/workflows/cd.yml'), 'utf8')
+  const deploy = jobSection(cd, 'deploy')
+  const download = stepContaining(deploy, 'id: download_artifact')
+  const retry = stepContaining(deploy, 'github-token: ${{ github.token }}')
+  const publish = stepContaining(deploy, 'publish-frontend.sh')
+  expect(download).toContain('continue-on-error: true')
+  expect(cd.replace(download, '')).not.toContain('continue-on-error:')
+  for (const step of [download, retry]) {
+    expect(step).toContain("needs.gate.outputs.rollback == 'false'")
+    expect(step).toContain('name: ${{ needs.ci.outputs.artifact }}')
+    expect(step).toContain('digest-mismatch: error')
+  }
+  expect(retry).toContain("steps.download_artifact.outcome == 'failure'")
+  expect(retry).toContain('repository: ${{ github.repository }}')
+  expect(retry).toContain('run-id: ${{ github.run_id }}')
+  expect(retry).toContain('${{ github.run_attempt }}-retry/dist')
+  expect(publish).toContain("steps.download_artifact.outcome == 'failure' && '-retry'")
+})
+
+it('uploads smoke evidence independently from production and requires it after a successful deploy', async () => {
+  const cd = await readFile(join(root, '.github/workflows/cd.yml'), 'utf8')
+  const deploy = jobSection(cd, 'deploy')
+  const evidence = jobSection(cd, 'evidence')
+  expect(deploy).not.toContain('actions/upload-artifact')
+  expect(deploy).toContain('smoke_evidence: ${{ steps.collect_evidence.outputs.report }}')
+  expect(evidence).toContain('needs: deploy')
+  expect(evidence).toContain("needs.deploy.result == 'success' || needs.deploy.outputs.smoke_evidence != ''")
+  expect(evidence).toContain('runs-on: ubuntu-latest')
+  expect(evidence).toContain('REPORT: ${{ needs.deploy.outputs.smoke_evidence }}')
+  expect(evidence).toContain('name: gateway-smoke-${{ github.sha }}-${{ github.run_attempt }}')
+  expect(evidence).toContain('if-no-files-found: error')
 })
 
 it('includes real browser E2E in complete reusable CI without optional execution', async () => {
