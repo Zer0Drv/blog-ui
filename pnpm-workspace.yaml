@@ -6,9 +6,10 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - mermaid@12.2.0
 
-# GHSA-g3hv-75wg-m249：上游支持修复版本后移除这些覆盖。
 overrides:
-  glob>minimatch: 11.0.1
-  editorconfig>minimatch: 11.0.1
+  # GHSA-c6wh-w8c3-cv3g：js-beautify 仍要求 glob 13.x。
+  js-beautify>glob@13: ^14.0.6
+  # GHSA-3924-r96c-gp9w：editorconfig 仍要求 minimatch 10.x。
+  editorconfig>minimatch@10: ^11.0.10
   # GHSA-6jcc-5g8w-32mx：wangEditor 仍依赖 20.x，待上游支持安全版本后移除。
   '@wangeditor/core>i18next': 27.1.3
