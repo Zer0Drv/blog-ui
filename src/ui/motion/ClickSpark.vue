@@ -33,7 +33,10 @@ function emitSpark(event: MouseEvent) {
   if (props.manual || props.disabled || prefersReducedMotion.value) return
 
   const container = root.value
-  const clicked = event.target instanceof Element ? event.target.closest('button, a[href], [role="button"]') : null
+  // A control can replace its icon before the click reaches this wrapper.
+  const clicked = event.composedPath().find((part): part is Element =>
+    part instanceof Element && part.matches('button, a[href], [role="button"]')
+  )
   if (!container || !clicked || !container.contains(clicked) || clicked.matches(':disabled, [aria-disabled="true"]')) return
 
   const box = container.getBoundingClientRect()

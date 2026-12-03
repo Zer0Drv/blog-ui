@@ -48,6 +48,8 @@ const nav = {
 const publicCopy = {
   featured: ['精选文章', 'Featured article', '注目の記事'],
   readArticle: ['阅读全文', 'Read the article', '記事を読む'],
+  pauseBannerMotion: ['暂停背景动效', 'Pause background animation', '背景アニメーションを一時停止'],
+  resumeBannerMotion: ['播放背景动效', 'Play background animation', '背景アニメーションを再生'],
   latestArticles: ['文章', 'Articles', '記事'],
   filterArticles: ['筛选文章', 'Filter articles', '記事を絞り込む'],
   searchTitle: ['搜索标题 / 摘要', 'Search titles or summaries', 'タイトル・概要を検索'],

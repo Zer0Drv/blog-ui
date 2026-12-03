@@ -1,11 +1,15 @@
 <template>
   <div class="home" :class="{ 'home--loading': initialLoading }">
     <GlareHover v-if="showHero" :key="initialLoading ? 'pending' : 'ready'" class="hero" role="region"
-      :aria-labelledby="featured ? 'featured-title' : 'home-title'">
+      :aria-labelledby="featured ? 'featured-title' : 'home-title'" :class="{ 'hero--motion-paused': motionPaused }">
       <div class="hero-media" aria-hidden="true">
-        <div class="hero-fallback" aria-hidden="true"></div>
         <img v-if="featured?.cover" :src="resolveUploadUrl(featured.cover)" :key="featured.cover"
-          class="hero-cover" alt="" fetchpriority="high" decoding="async">
+          class="hero-cover hero-cover--article" alt="" fetchpriority="high" decoding="async">
+        <video v-else-if="canAnimateHero" ref="banner" :src="orbitVideo" :poster="orbitPoster"
+          class="hero-cover hero-orbit" loop muted playsinline preload="none" />
+        <img v-else :src="orbitPoster" class="hero-cover hero-orbit" alt="" fetchpriority="high" decoding="async">
+        <div v-if="canAnimateHero" class="hero-light"></div>
+        <HeroParticles v-if="canAnimateHero" :paused="motionPaused" />
       </div>
       <div class="hero-inner">
         <div class="hero-copy">
@@ -25,6 +29,12 @@
           </div>
         </div>
       </div>
+      <button v-if="canAnimateHero" type="button" class="hero-motion-toggle" :aria-label="motionLabel" :title="motionLabel"
+        @click="motionPaused = !motionPaused">
+        <Play v-if="motionPaused" :size="17" aria-hidden="true" />
+        <Pause v-else :size="17" aria-hidden="true" />
+      </button>
+      <HeroCursor v-if="canAnimateHero" />
     </GlareHover>
 
     <div v-if="!initialLoading" class="home-index" id="article-index">
@@ -110,15 +120,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { Pause, Play } from '@lucide/vue'
 import { pageArticles } from '../api/article'
 import { articlePath } from '../utils/articleLink'
 import { listCategories } from '../api/category'
 import { listTags } from '../api/tag'
 import type { ArticleSummary, Category, Id, Tag } from '../api/types'
 import { resolveUploadUrl } from '../api/upload'
+import orbitPoster from '../assets/hero-orbit.webp'
+import orbitVideo from '../assets/hero-orbit.mp4'
 import { useSiteConfig } from '../composables/useSiteConfig'
+import { prefersReducedMotion } from '../preferences'
 import GlareHover from '../ui/motion/GlareHover.vue'
+import HeroCursor from '../ui/motion/HeroCursor.vue'
+import HeroParticles from '../ui/motion/HeroParticles.vue'
 import UiPagination from '../ui/UiPagination.vue'
 import { locale, t } from '../i18n'
 
@@ -133,6 +149,10 @@ const tagId = ref<Id | null>(null)
 const categoryId = ref<Id | null>(null)
 const loading = ref(true)
 const initialLoading = ref(true)
+const motionPaused = ref(false)
+const canAnimateHero = computed(() => !initialLoading.value && !prefersReducedMotion.value)
+const motionLabel = computed(() => t(motionPaused.value ? 'public.resumeBannerMotion' : 'public.pauseBannerMotion'))
+const banner = useTemplateRef<HTMLVideoElement>('banner')
 const failed = ref(false)
 const categories = ref<Category[]>([])
 const tags = ref<Tag[]>([])
@@ -153,6 +173,30 @@ const heroExcerpt = computed(() => {
 const indexArticles = computed(() => articles.value.filter(article => article !== featured.value))
 const showHero = computed(() => Boolean(featured.value || (!hasFilters.value && page.value === 1 && (loading.value || !articles.value.length))))
 const categoryOptions = computed(() => flattenCategories(categories.value))
+
+watch(banner, (video, _previous, onCleanup) => {
+  if (!video) return
+  const canObserve = typeof IntersectionObserver === 'function'
+  let inView = !canObserve
+  function syncPlayback() {
+    if (motionPaused.value || document.hidden || !inView) video?.pause()
+    else if (video?.paused) void video.play().catch(() => { /* The local poster covers blocked playback. */ })
+  }
+
+  const observer = canObserve ? new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting
+    syncPlayback()
+  }) : undefined
+  observer?.observe(video)
+  document.addEventListener('visibilitychange', syncPlayback)
+  const stop = watch(motionPaused, syncPlayback, { immediate: true })
+  onCleanup(() => {
+    stop()
+    observer?.disconnect()
+    document.removeEventListener('visibilitychange', syncPlayback)
+    video.pause()
+  })
+}, { flush: 'post' })
 
 function flattenCategories(nodes: Category[], parent = ''): { id: Id; label: string }[] {
   return nodes.flatMap(node => {
@@ -236,14 +280,6 @@ onMounted(() => {
   --hero-text: #f5f5fa;
   --hero-muted: #cfd0df;
   --hero-canvas: #10111e;
-  --hero-indigo: #535be6;
-  --hero-indigo-shadow: #252c74;
-  --hero-teal: #125871;
-  --hero-teal-shadow: #122142;
-  --hero-slate: #131634;
-  --hero-edge: #111728;
-  --hero-halo: #9dacff;
-  --hero-glint: #c9d6ff;
   --hero-kicker: #d2daff;
   --hero-marker: #b7ceff;
   --hero-action-fill: #c9d8ff;
@@ -270,39 +306,32 @@ onMounted(() => {
   inset: 0;
   z-index: -2;
   overflow: hidden;
-  width: 100%;
-  height: 100%;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 78% 44%, #1b3a6c, var(--hero-canvas) 70%);
 }
 
-.hero-fallback, .hero-cover { position: absolute; inset: 0; width: 100%; height: 100%; }
-
-.hero-fallback {
-  background:
-    radial-gradient(ellipse at 76% 36%, var(--hero-indigo) 0, var(--hero-indigo-shadow) 14%, transparent 45%),
-    radial-gradient(ellipse at 92% 82%, var(--hero-teal) 0, var(--hero-teal-shadow) 24%, transparent 54%),
-    linear-gradient(115deg, var(--hero-canvas) 35%, var(--hero-slate) 70%, var(--hero-edge));
-
-  &::before, &::after { position: absolute; content: ''; height: 42vmin; width: 66vmin; border: 1px solid color-mix(in srgb, var(--hero-glint) 53%, transparent); transform: rotate(-27deg) skewX(9deg); border-radius: 49%; inset: 5% -2% auto auto; }
-  &::before {
-    box-shadow: 0 0 50px color-mix(in srgb, var(--hero-indigo) 40%, transparent),
-      inset 0 0 28px color-mix(in srgb, var(--hero-halo) 27%, transparent),
-      0 0 0 11px color-mix(in srgb, var(--hero-halo) 15%, transparent),
-      0 0 0 32px color-mix(in srgb, var(--hero-halo) 15%, transparent),
-      0 0 0 66px color-mix(in srgb, var(--hero-halo) 8%, transparent),
-      0 0 0 105px color-mix(in srgb, var(--hero-halo) 5%, transparent);
-    background: linear-gradient(130deg, var(--hero-text) 1%, transparent 15% 68%, color-mix(in srgb, var(--hero-glint) 47%, transparent) 100%);
-  }
-  &::after {
-    inset: auto 2% -12% auto;
-    height: 57vmin;
-    opacity: .45;
-    box-shadow: 0 0 0 26px color-mix(in srgb, var(--hero-halo) 20%, transparent),
-      0 0 0 66px color-mix(in srgb, var(--hero-halo) 20%, transparent),
-      0 0 0 109px color-mix(in srgb, var(--hero-halo) 8%, transparent);
-  }
+.hero-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.hero-orbit { object-position: 74% 50%; }
+.hero-cover--article { animation: hero-cover-drift 12s ease-in-out infinite alternate; }
+.hero-light {
+  position: absolute;
+  inset: -20% -16% -15% 46%;
+  background: radial-gradient(ellipse at 45% 42%, #6cb6f454 0%, #3f78c528 26%, transparent 62%);
+  mix-blend-mode: screen;
+  animation: hero-light-drift 7.2s ease-in-out infinite;
 }
 
-.hero-cover { object-fit: cover; object-position: center; }
+@keyframes hero-cover-drift {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.10) translate(-1.2%, .6%); }
+}
+
+@keyframes hero-light-drift {
+  0%, 100% { opacity: .28; transform: translate(-10%, 9%); }
+  46% { opacity: .85; transform: translate(16%, -13%); }
+}
+
+.hero--motion-paused :is(.hero-cover--article, .hero-light) { animation-play-state: paused; }
 
 .hero::after {
   position: absolute;
@@ -313,6 +342,24 @@ onMounted(() => {
     linear-gradient(0deg, color-mix(in srgb, var(--hero-canvas) 97%, transparent), transparent 68%);
   pointer-events: none;
 }
+
+.hero-motion-toggle {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: clamp(12px, 2vw, 28px);
+  inset-inline-end: var(--site-edge, 24px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #b5ceff80;
+  border-radius: 50%;
+  color: #eff5ff;
+  background: #080e21cc;
+  cursor: pointer;
+}
+.hero-motion-toggle:hover { background: #202d50; border-color: #dbebff; }
+.hero-motion-toggle:focus-visible { outline: 2px solid #d9e8ff; outline-offset: 4px; }
 
 .hero-inner, .home-index {
   width: min(100%, var(--site-width, 1440px));
@@ -425,7 +472,7 @@ onMounted(() => {
   .hero { min-height: clamp(365px, 56vh, 520px); }
   .hero::after { background: linear-gradient(0deg, var(--hero-canvas) 7%, color-mix(in srgb, var(--hero-canvas) 67%, transparent) 58%, color-mix(in srgb, var(--hero-canvas) 14%, transparent) 100%); }
   .hero h1 { font-size: clamp(2.6rem, 10vw, 4.5rem); line-height: 1.03; }
-  .hero-fallback::before { height: 42vmax; width: 49vmax; inset: -12% -20% auto auto; }
+  .hero-orbit { object-position: 69% 50%; }
   .home-index { grid-template-columns: minmax(0, 1fr); }
   .index-filters { margin-top: 0; }
   .quick-search { width: 100%; }
@@ -433,6 +480,7 @@ onMounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hero-cover--article, .hero-light { animation: none; }
   .hero-link span, .row-cover-link img { transition: none; transform: none !important; }
 }
 </style>

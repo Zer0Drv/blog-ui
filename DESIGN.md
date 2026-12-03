@@ -24,4 +24,6 @@ The [Frequency Image homepage](https://pingjieyingxiang.com/t/f419ae33c5d6013d/h
 
 Focus rings appear immediately. Decorative effects respond to pointer or explicit action, with equivalent status and focus feedback for keyboard and touch. Support reduced motion and preserve all initial content without animation. Test the three interface languages and both palettes with real long labels and no-cover articles.
 
+The home banner pairs an original orbital image and short video loop with Vue Bits Particles and TargetCursor adaptations. The pause control stops the video and particles together. The local poster also serves readers who prefer reduced motion. Article covers retain their artwork and use a slow camera drift. The custom pointer appears inside the banner on desktop and responds to its links and buttons.
+
 The reading progress control uses a passive scroll listener and schedules one measurement per animation frame. Analytics distinguishes series using text labels and a visible texture, so the chart is readable without color alone. Article title links wrap on narrow screens so the complete author-provided title remains readable.
