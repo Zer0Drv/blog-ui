@@ -1,4 +1,5 @@
-import { engraveRings, makeSealMist, type MistWake } from './summoningCircle'
+import { engraveRings, makeAtmosphericField, makeSealMist, type MistWake } from './summoningCircle'
+import { drawCrystalBall, makeOpticalSample, type OpticalSample } from './stageGlass'
 
 // The astrolabe uses millimetre-like model units. The crystal vertices are projected
 // from a separate 3D model so the stone can turn independently of the engraved rings.
@@ -140,7 +141,8 @@ for (let i = 0; i < 6; i++) {
   faces.push([0, a, b], [a, a + 6, b + 6, b], [a + 6, a + 12, b + 12, b + 6], [a + 12, 19, b + 12])
 }
 
-function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number, yaw: number, light: number, dark: boolean) {
+function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number, yaw: number, light: number,
+  dark: boolean, glass: OpticalSample) {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(tilt)
@@ -153,6 +155,8 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
     .sort((a, b) => a.depth - b.depth)
   for (const { f, i, depth } of order) {
     const corners = f.map(v => verts[v])
+    const [a, b, c] = corners
+    if ((b.x - a.x) * (c.y - a.y) <= (c.x - a.x) * (b.y - a.y)) continue
     const normal = yaw - (Math.floor(i / 4) + .72) * turn / 6
     const flash = Math.pow(Math.max(0, cos(normal + light)), 4)
     const level = 19 + (depth + 24) * .40 + flash * 19 + (i % 4 === 0 ? 11 : 0) + (dark ? 0 : 2)
@@ -167,6 +171,35 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
     ctx.fill()
     ctx.save()
     ctx.clip()
+    if (depth > -3) {
+      // Refract the live scene separately through each polished cut. A deep face
+      // transmits an oblique, magnified patch of the ring, vapour or crystal ball.
+      const thickness = 12 + Math.max(0, depth) * .56
+      const bendX = size * (sin(normal) * thickness + .24 * light)
+      const bendY = size * (cos(normal + .8) * 11 + sin(yaw) * 3)
+      const xx = 1.12 + .26 * cos(normal), xy = sin(normal) * .20
+      const yx = cos(normal) * .11, yy = 1.12 + .18 * sin(normal)
+      const det = xx * yy - xy * yx
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
+      for (const v of corners) {
+        const tx = size * (v.x * cos(tilt) - v.y * sin(tilt))
+        const ty = size * (v.x * sin(tilt) + v.y * cos(tilt))
+        const u = (tx * yy - ty * yx) / det, s = (ty * xx - tx * xy) / det
+        left = Math.min(left, u - 1)
+        right = Math.max(right, u + 1)
+        top = Math.min(top, s - 1)
+        bottom = Math.max(bottom, s + 1)
+      }
+      const uv = glass.texture.width / (glass.halfExtent * 2)
+      ctx.save()
+      ctx.scale(1 / size, 1 / size)
+      ctx.rotate(-tilt)
+      ctx.transform(xx, xy, yx, yy, 0, 0)
+      ctx.globalAlpha *= size > .4 ? .72 : .61
+      ctx.drawImage(glass.texture, (glass.halfExtent + x + bendX + left) * uv, (glass.halfExtent + y + bendY + top) * uv,
+        (right - left) * uv, (bottom - top) * uv, left, top, right - left, bottom - top)
+      ctx.restore()
+    }
     if (size > .4 && depth > -6) {
       // Feathers and internal fracture planes seen through the polished facets.
       const first = corners[0], last = corners[corners.length - 1]
@@ -177,26 +210,6 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
       ctx.fillStyle = facet
       segmentPath(ctx, [first, { x: middle.x + 4 * sin(i), y: middle.y + 6 }, last])
       ctx.fill()
-      // The brass rings appear a second time through each plane, displaced and
-      // inverted according to the face angle. Their edges separate into two colours.
-      for (let band = 0; band < 3; band++) {
-        const bend = 21 * sin(normal + band * 2.4 + light * .46)
-        const edge = -47 + band * 43 + bend
-        const reflected = ctx.createLinearGradient(-31, edge + 18, 23, edge - 16)
-        reflected.addColorStop(0, '#f9cc9000')
-        reflected.addColorStop(.42, '#e9cb9670')
-        reflected.addColorStop(.49, '#ffe7afba')
-        reflected.addColorStop(.55, '#705c9c99')
-        reflected.addColorStop(1, '#524c7800')
-        ctx.fillStyle = reflected
-        ctx.beginPath()
-        ctx.moveTo(-34, edge + 8)
-        ctx.quadraticCurveTo(-2, edge - 3 - bend, 34, edge - 13)
-        ctx.lineTo(34, edge - 10)
-        ctx.quadraticCurveTo(-2, edge + 2 - bend, -34, edge + 14)
-        ctx.closePath()
-        ctx.fill()
-      }
       // Distinct translucent mineral sheets fracture at sharp angles inside the quartz.
       for (let k = 0; k < 49; k++) {
         const seed = k * 63 + i * 23
@@ -259,6 +272,9 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
   const etching = engraveRings()
   const narrow = w < 710
   const drawMist = makeSealMist(dark, narrow)
+  const drawField = makeAtmosphericField(w, h, dark)
+  const orbSample = makeOpticalSample(narrow ? 128 : 192, 49)
+  const quartzSample = makeOpticalSample(narrow ? 236 : 360, 130)
   const brass = dark ? ['#563c3c', '#ffdc95', '#a87658', '#f3cc87', '#66423e'] :
     ['#795447', '#dbaf71', '#976b49', '#f3dca0', '#765246']
   const ink = dark ? '#d8ae7d' : '#836049'
@@ -273,6 +289,7 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     const r = Math.min(w * (narrow ? .449 : .275), h * (narrow ? .256 : .408)) * (1 - .08 * drift - .14 * reveal)
     const scale = r / 100
     const yaw = time * .20 + progress * 3.4 + pointerX * .34
+    drawField(ctx, time, x, y, r, wakes)
     ctx.save()
     ctx.globalAlpha = 1 - .32 * drift - .32 * reveal
     ctx.translate(x, y)
@@ -336,6 +353,8 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     ctx.stroke(innerTicks)
     ctx.restore()
     ctx.restore()
+    orbSample.capture(ctx, x, y, scale, w, h, time)
+    drawCrystalBall(ctx, orbSample, time, progress, pointerX, pointerY, dark)
     ctx.restore()
     // The quartz passes diagonally under the seal, returns for the last cut,
     // then drifts out into a separate pool of light on the other side of the title.
@@ -354,15 +373,16 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     beam(ctx, -4, -15 + bob, -92 - cast, 28 + pointerY * 9, 1.2, dark ? '#ffe8c790' : '#fff8e5e0')
     beam(ctx, 4, 9 + bob, 77 + cast, 23 - pointerY * 18, 3.8, dark ? '#f8d79c52' : '#b3806563')
     beam(ctx, 4, 10 + bob, 73 + cast, 18 - pointerY * 15, 1.3, dark ? '#fae0f185' : '#fff3e4cb')
+    quartzSample.capture(ctx, gx, gy, scale, w, h, time)
     for (let i = 0; i < 5; i++) {
       const orbit = i * turn / 5 - .49 + time * .075 + progress * 1.74
       const sx = cos(orbit) * (70 + 6 * sin(i)) + pointerX * (i % 2 ? 4 : -3)
       const sy = sin(orbit) * 53 + sin(time * .75 + i) * 3.6
       const size = .11 + (.5 + .5 * sin(orbit)) * .08
-      drawGem(ctx, sx, sy, size, sin(orbit + time * .20) * .76, yaw + i * .93, pointerX * .9 + time * .23, dark)
+      drawGem(ctx, sx, sy, size, sin(orbit + time * .20) * .76, yaw + i * .93, pointerX * .9 + time * .23, dark, quartzSample)
     }
     drawGem(ctx, 0, bob, .72, -.055 + sin(time * .28) * .043 + pointerX * .025,
-      yaw, pointerX * .73 + sin(time * .37) * .56, dark)
+      yaw, pointerX * .73 + sin(time * .37) * .56, dark, quartzSample)
     const starX = -4 + sin(yaw) * 12, starY = -28 + bob + sin(time * .4) * 3
     const glitter = .52 + .48 * Math.pow(.5 + .5 * cos(time * .89 + pointerX), 6)
     glow(ctx, starX, starY, 6 * glitter, 6 * glitter, dark ? '#ffedb695' : '#fff1caa0')

@@ -12,13 +12,14 @@
       <Play v-if="motionPaused" :size="17" aria-hidden="true" />
       <Pause v-else :size="17" aria-hidden="true" />
     </button>
-    <section v-if="showHero" class="hero" aria-labelledby="home-title">
+    <section class="hero" aria-labelledby="home-title">
       <div class="hero-inner">
         <div class="hero-copy">
-          <p class="hero-kicker">{{ t('public.openingKicker') }}</p>
+          <p class="hero-kicker"><MotionText mode="echo" :text="t('public.openingKicker')" :paused="motionPaused" /></p>
           <h1 id="home-title" data-stage-ink>{{ t('public.openingLine') }}</h1>
           <p v-if="initialLoading" class="hero-summary" role="status">{{ t('public.loading') }}</p>
-          <p v-else class="hero-summary" data-stage-ink>{{ t(prefersReducedMotion || motionPaused ? 'public.openingStill' : 'public.openingChallenge') }}</p>
+          <p v-else-if="featured" class="hero-summary" data-stage-ink>{{ t(prefersReducedMotion || motionPaused ? 'public.openingStill' : 'public.openingChallenge') }}</p>
+          <p v-else-if="siteDescription" class="hero-summary" data-stage-ink>{{ siteDescription }}</p>
           <div v-if="featured" class="hero-footer flex flex-wrap items-center gap-4">
             <RouterLink class="hero-link" :to="articlePath(featured)">
               {{ t('public.readArticle') }} <span aria-hidden="true">↗</span>
@@ -31,50 +32,19 @@
     </section>
 
     <div v-if="!initialLoading" class="home-index" id="article-index">
-      <section class="index-main min-w-0" aria-labelledby="articles-heading" :aria-busy="loading">
-        <div class="index-tools">
-          <div class="index-heading">
-            <component :is="showHero ? 'h2' : 'h1'" id="articles-heading" data-stage-ink>{{ t('public.latestArticles') }}</component>
-            <form class="quick-search" role="search" :aria-label="t('public.filterArticles')" @submit.prevent="applyQuery">
-              <input v-model="keyword" type="search" :placeholder="t('public.searchTitle')" :aria-label="t('public.searchTitle')" @search="clearQueryIfEmpty">
-              <button type="submit" class="search-button">{{ t('nav.search') }}</button>
-            </form>
-          </div>
-          <aside class="index-filters" :aria-label="t('public.filterArticles')">
-            <div class="filter-section">
-              <div class="filter-heading">
-                <label for="home-category">{{ t('public.categories') }}</label>
-                <button v-if="categoryId != null" type="button" class="text-button" @click="onCategoryFilter(null)">{{ t('public.clear') }}</button>
-              </div>
-              <select v-if="categoryOptions.length" id="home-category" v-model="categoryId" @change="loadFirstPage">
-                <option :value="null">{{ t('public.allCategories') }}</option>
-                <option v-for="category in categoryOptions" :key="category.id" :value="category.id">{{ category.label }}</option>
-              </select>
-              <p v-else class="filter-empty">{{ t('public.noCategories') }}</p>
-            </div>
-            <div class="filter-section">
-              <div class="filter-heading">
-                <h2>{{ t('public.tags') }}</h2>
-                <button v-if="tagId != null" type="button" class="text-button" @click="onTagFilter(null)">{{ t('public.clear') }}</button>
-              </div>
-              <ul v-if="tags.length" class="tag-list">
-                <li v-for="tag in tags" :key="tag.id">
-                  <button type="button" class="filter-button" :aria-pressed="tagId === tag.id"
-                    @click="onTagFilter(tagId === tag.id ? null : tag.id)">{{ tag.name }}</button>
-                </li>
-              </ul>
-              <p v-else class="filter-empty">{{ t('public.noTags') }}</p>
-            </div>
-          </aside>
+      <section v-if="!featured || indexArticles.length" class="index-main min-w-0" aria-labelledby="articles-heading" :aria-busy="loading">
+        <div class="index-heading">
+          <h2 id="articles-heading" data-stage-ink>{{ t('public.latestArticles') }}</h2>
+          <RouterLink class="archive-link" to="/archives">{{ t('public.archives') }} <span aria-hidden="true">↗</span></RouterLink>
         </div>
 
         <div v-if="failed" class="index-state" role="alert">
           <p>{{ t('public.articlesError') }}</p>
-          <button type="button" class="filter-button" @click="load">{{ t('public.retry') }}</button>
+          <button type="button" class="retry-link" @click="load">{{ t('public.retry') }}</button>
         </div>
         <div v-else-if="loading" class="index-state" role="status">{{ t('public.loading') }}</div>
         <div v-else-if="!articles.length" class="index-state">{{ t('public.noArticles') }}</div>
-        <ul v-else class="article-results">
+        <ul v-else-if="indexArticles.length" class="article-results">
           <li v-for="article in indexArticles" :key="article.id" data-reading-track>
             <article class="article-row" data-reading-state="arriving" :class="{ 'article-row--with-cover': article.cover }">
               <RouterLink v-if="article.cover" :to="articlePath(article)" class="row-cover-link"
@@ -84,31 +54,23 @@
               <div class="article-row-copy min-w-0">
                 <div class="row-meta">
                   <span v-if="Number(article.isTop) === 1" class="pinned">{{ t('public.pinned') }}</span>
-                  <time v-if="articleDate(article)" :datetime="articleDate(article)">{{ formatDate(articleDate(article)) }}</time>
-                  <span v-if="byline(article)">{{ byline(article) }}</span>
+                  <time v-if="articleDate(article)" :datetime="articleDate(article)">
+                    <MotionText mode="decrypt" :text="formatDate(articleDate(article))" :paused="motionPaused" />
+                  </time>
+                  <span v-if="byline(article)" class="row-author">{{ byline(article) }}</span>
                 </div>
                 <h3 class="row-title"><RouterLink :to="articlePath(article)">
                   <span class="row-title-text" data-stage-ink>{{ article.title }}</span>
                   <span class="row-title-arrow" aria-hidden="true">↗</span>
                 </RouterLink></h3>
-                <p v-if="article.summary" class="row-summary" data-stage-ink>{{ article.summary }}</p>
-                <ul v-if="article.tags?.length" class="row-tags" :aria-label="t('public.tags')">
-                  <li v-for="tag in article.tags" :key="tag.id">
-                    <button type="button" class="filter-button" :aria-pressed="tagId === tag.id"
-                      @click="onTagFilter(tagId === tag.id ? null : tag.id)">
-                      <span aria-hidden="true">#</span>{{ tag.name }}
-                    </button>
-                  </li>
-                </ul>
+                <p v-if="article.summary" class="row-summary" data-stage-ink="excerpt">{{ article.summary }}</p>
               </div>
             </article>
           </li>
         </ul>
 
-        <UiPagination v-if="total > 0 && !loading && !failed" v-model:current-page="page" v-model:page-size="size"
-          class="index-pager" :total="total" :page-sizes="[10, 20, 50]" show-total
-          @current-change="load" @size-change="loadFirstPage" />
       </section>
+      <ArticleArcGallery v-if="galleryArticles.length" :articles="galleryArticles" :paused="motionPaused" />
     </div>
     <section v-if="featured" class="stage-finale" :class="{ 'stage-finale--open': showFinaleCopy }">
       <div class="finale-frame">
@@ -140,9 +102,7 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { Pause, Play } from '@lucide/vue'
 import { pageArticles } from '../api/article'
 import { articlePath } from '../utils/articleLink'
-import { listCategories } from '../api/category'
-import { listTags } from '../api/tag'
-import type { ArticleSummary, Category, Id, Tag } from '../api/types'
+import type { ArticleSummary } from '../api/types'
 import { resolveUploadUrl } from '../api/upload'
 import { useStageSequence } from '../composables/useStageSequence'
 import { mirrorImpactAt } from '../ui/motion/mirrorTimeline'
@@ -152,35 +112,43 @@ import GlareHover from '../ui/motion/GlareHover.vue'
 import CardFlourish from '../ui/motion/CardFlourish.vue'
 import CrystalOptics from '../ui/motion/CrystalOptics.vue'
 import HeroParticles from '../ui/motion/HeroParticles.vue'
-import UiPagination from '../ui/UiPagination.vue'
+import ArticleArcGallery from '../ui/motion/ArticleArcGallery.vue'
+import MotionText from '../ui/motion/MotionText.vue'
 import { locale, t } from '../i18n'
 
 const { siteDescription } = useSiteConfig()
 const articles = ref<ArticleSummary[]>([])
-const total = ref(0)
-const page = ref(1)
-const size = ref(10)
-const keyword = ref('')
-const searchQuery = ref('')
-const tagId = ref<Id | null>(null)
-const categoryId = ref<Id | null>(null)
 const loading = ref(true)
 const initialLoading = ref(true)
 const motionPaused = ref(false)
 const motionLabel = computed(() => t(motionPaused.value ? 'public.resumeBannerMotion' : 'public.pauseBannerMotion'))
 const failed = ref(false)
-const categories = ref<Category[]>([])
-const tags = ref<Tag[]>([])
-let requestSequence = 0
-
-const hasFilters = computed(() => Boolean(searchQuery.value || tagId.value != null || categoryId.value != null))
-const featured = computed(() => {
-  if (hasFilters.value || page.value !== 1) return undefined
-  const items = articles.value
-  return items.find(article => Number(article.isTop) === 1)
-    ?? items.find(article => Number(article.isRecommended) === 1)
-    ?? items[0]
+const featured = computed(() => articles.value.find(article => Number(article.isTop) === 1)
+  ?? articles.value.find(article => Number(article.isRecommended) === 1)
+  ?? articles.value[0])
+const otherStories = computed(() => articles.value.filter(article => article !== featured.value))
+const indexArticles = computed(() => {
+  const others = otherStories.value
+  const readingCount = Math.min(4, Math.ceil(others.length / 2))
+  const latest = others.filter(article => Number(article.isRecommended) !== 1)
+  const recommended = others.filter(article => Number(article.isRecommended) === 1)
+  return [...latest, ...recommended].slice(0, readingCount)
 })
+const galleryArticles = computed(() => {
+  const ace = featured.value
+  const remaining = otherStories.value.filter(article => !indexArticles.value.includes(article))
+  if (!ace) return []
+  if (!remaining.length) return otherStories.value.length ? [] : [ace]
+  const picks = remaining.filter(article => Number(article.isRecommended) === 1)
+  const others = remaining.filter(article => Number(article.isRecommended) !== 1)
+  const deck = [ace, ...picks, ...others].slice(0, 6)
+  if (deck.length === 2 && indexArticles.value.length >= 2) {
+    // A short issue brings its last reading stop into the hand as the third card.
+    deck.splice(1, 0, indexArticles.value[indexArticles.value.length - 1])
+  }
+  return deck
+})
+
 const home = useTemplateRef<HTMLElement>('home')
 const hasFinale = computed(() => Boolean(featured.value))
 const { progress: stageProgress, finaleProgress, release, revealed, readingVeil } = useStageSequence(home, hasFinale, motionPaused)
@@ -189,64 +157,18 @@ const heroExcerpt = computed(() => {
   const characters = Array.from(featured.value?.summary || siteDescription.value)
   return characters.length > 180 ? characters.slice(0, 180).join('').trimEnd() + '…' : characters.join('')
 })
-const indexArticles = computed(() => articles.value.filter(article => article !== featured.value))
-const showHero = computed(() => Boolean(featured.value || (!hasFilters.value && page.value === 1 && (loading.value || !articles.value.length))))
-const categoryOptions = computed(() => flattenCategories(categories.value))
-
-function flattenCategories(nodes: Category[], parent = ''): { id: Id; label: string }[] {
-  return nodes.flatMap(node => {
-    const label = parent ? parent + ' / ' + node.name : node.name
-    return [{ id: node.id, label }, ...flattenCategories(node.children ?? [], label)]
-  })
-}
-
 async function load() {
-  const sequence = ++requestSequence
   loading.value = true
   failed.value = false
   try {
-    const data = await pageArticles({
-      page: page.value,
-      size: size.value,
-      keyword: searchQuery.value || undefined,
-      tagId: tagId.value ?? undefined,
-      categoryId: categoryId.value ?? undefined
-    })
-    if (sequence !== requestSequence) return
-    articles.value = data.records || []
-    total.value = Number(data.total) || 0
+    const page = await pageArticles({ page: 1, size: 10 })
+    articles.value = page.records ?? []
   } catch {
-    if (sequence === requestSequence) failed.value = true
+    failed.value = true
   } finally {
-    if (sequence === requestSequence) {
-      loading.value = false
-      initialLoading.value = false
-    }
+    loading.value = false
+    initialLoading.value = false
   }
-}
-
-function loadFirstPage() {
-  page.value = 1
-  void load()
-}
-
-function applyQuery() {
-  searchQuery.value = keyword.value.trim()
-  loadFirstPage()
-}
-
-function clearQueryIfEmpty() {
-  if (!keyword.value && searchQuery.value) applyQuery()
-}
-
-function onTagFilter(id: Id | null) {
-  tagId.value = id
-  loadFirstPage()
-}
-
-function onCategoryFilter(id: Id | null) {
-  categoryId.value = id
-  loadFirstPage()
 }
 
 function byline(article: ArticleSummary) {
@@ -263,11 +185,7 @@ function formatDate(time: string) {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(date)
 }
 
-onMounted(() => {
-  void load()
-  void listCategories().then(data => { categories.value = data || [] }).catch(() => {})
-  void listTags().then(data => { tags.value = data || [] }).catch(() => {})
-})
+onMounted(load)
 </script>
 
 <style scoped lang="less">
@@ -390,40 +308,21 @@ onMounted(() => {
 .home-index {
   padding-block: clamp(64px,12vh,146px) clamp(48px,8vh,94px);
 }
-.index-tools {
-  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(240px, .8fr);
-  align-items: start; gap: clamp(32px, 8vw, 128px);
-  margin: 0 4% clamp(60px, 11vh, 126px) 2%;
+.index-heading {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 14px 24px; margin: 0 4% clamp(55px, 10vh, 110px) 2%;
 }
-.article-row-copy, .index-heading, .index-filters, .index-pager {
-  text-shadow: 0 1px 5px var(--background), 0 0 16px var(--background);
+.index-heading h2 { margin: 0; font-weight: 650; font-size: clamp(1.7rem, 3.55vw, 3.15rem); letter-spacing: -.045em; }
+.article-row-copy, .index-heading { text-shadow: 0 1px 5px var(--background), 0 0 16px var(--background); }
+.archive-link, .retry-link {
+  color: var(--reading-ink); font: inherit; font-size: .89rem; text-underline-offset: .26em;
+  padding-block: .55rem; text-decoration: underline; text-decoration-color: var(--metal);
+  &:hover, &:focus-visible { color: var(--accent); }
 }
-.index-heading { display: grid; justify-items: start; gap: clamp(15px, 2.6vh, 28px); }
-.index-heading :is(h1, h2) { margin: 0; font-weight: 650; font-size: clamp(1.7rem, 3.55vw, 3.15rem); letter-spacing: -.045em; }
-.quick-search {
-  display: flex;
-  width: min(100%, 292px);
-  min-width: 0;
-  gap: 6px;
+.retry-link { background: transparent; border: 0; cursor: pointer; }
 
-  input { flex: 1; min-width: 0; box-sizing: border-box; }
-}
-.quick-search input, .index-filters select, .search-button, .filter-button {
-  padding: 8px 10px;
-  min-height: 38px;
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  font: inherit;
-  font-size: .85rem;
-}
-.search-button, .filter-button { cursor: pointer; }
-.quick-search input, .index-filters select { border-color: var(--control-border); }
-.search-button:hover, .filter-button:hover, .filter-button[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); }
-.filter-button:disabled { cursor: default; opacity: .55; }
 .index-state { padding: 22px 0; border-top: 1px solid var(--border); color: var(--muted); }
-.article-results, .row-tags, .tag-list { list-style: none; padding: 0; margin: 0; }
+.article-results { list-style: none; padding: 0; margin: 0; }
 .article-results > li {
   --offset: 7%; --measure: 48%; --interval: 13vh;
   width: var(--measure); margin-inline-start: var(--offset); margin-block-end: clamp(56px, var(--interval), 156px);
@@ -441,12 +340,22 @@ onMounted(() => {
   display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0;
   position: sticky; top: var(--reading-seat, 31svh);
   gap: clamp(12px, 2vw, 28px); padding-block-start: 19px;
+  --beam-width: clamp(92px, 15vw, 210px);
+  --phase: calc(1 - var(--reading-presence, 1));
+  --beam-shift: calc(var(--phase) * clamp(-170px, -12vw, -60px));
   &::before {
-    content: ''; position: absolute; inset: 0 auto auto 0; height: 1px; width: clamp(56px, 9vw, 125px);
-    background: linear-gradient(90deg, var(--metal) 0 15%, color-mix(in srgb, var(--metal) 45%, transparent) 15% 62%, transparent);
+    content: ''; position: absolute; inset: 0 auto auto 0; height: 1px; width: var(--beam-width); pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--metal) 38%, color-mix(in srgb, var(--text) 68%, var(--metal)) 95%, var(--metal));
+    box-shadow: 0 0 7px color-mix(in srgb, var(--metal) 60%, transparent);
     transform-origin: left;
-    transform: scaleX(calc(.56 + .44 * var(--reading-presence, 1)));
-    opacity: calc(.52 + .48 * var(--reading-presence, 1));
+    transform: translateX(var(--beam-shift)) scaleX(calc(.42 + .58 * var(--reading-presence, 1)));
+    opacity: calc(.12 + .88 * var(--reading-presence, 1));
+  }
+  &::after {
+    content: ''; pointer-events: none; position: absolute; left: 0; top: -2px; height: 5px; width: 5px;
+    transform: translateX(calc(var(--beam-shift) + var(--beam-width) * (.42 + .58 * var(--reading-presence, 1)) - 3px)) rotate(45deg);
+    background: var(--metal); box-shadow: 0 0 8px 1px color-mix(in srgb, var(--metal) 70%, transparent);
+    opacity: var(--reading-presence, 1);
   }
 }
 [data-reading-long] > .article-row { position: relative; top: auto; }
@@ -463,6 +372,9 @@ onMounted(() => {
 }
 .article-row:focus-within .row-cover-link img, .article-row:hover .row-cover-link img { transform: scale(1.035); }
 .row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.row-author { transform: translate(calc(var(--phase) * 26px), calc(var(--phase) * -6px)); }
+.row-cover-link { transform: translateY(calc(var(--phase) * 16px)); }
+.home--paused .article-row, .article-row:focus-within { --reading-presence: 1 !important; }
 .pinned { color: var(--accent); font-weight: 750; }
 .row-title { margin: 7px 0 0; line-height: 1.2; font-size: clamp(1.15rem, 2.5vw, 1.83rem); letter-spacing: -.035em; overflow-wrap: anywhere; }
 .row-title a { display: inline-grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .35em; color: var(--text); text-decoration: none; }
@@ -473,18 +385,6 @@ onMounted(() => {
   .row-title-arrow { display: none; }
 }
 .row-summary { margin: 9px 0 0; color: var(--reading-ink); line-height: 1.6; overflow-wrap: anywhere; }
-.row-tags, .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.row-tags { margin-top: 10px; }
-.row-tags .filter-button { min-height: 31px; padding-block: 4px; }
-.row-tags .filter-button span { margin-inline-end: 2px; }
-.index-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; border-top: 1px solid var(--border); padding-top: 16px; color: var(--muted); font-size: .88rem; }
-.index-filters { display: flex; flex-wrap: wrap; align-items: start; gap: 14px 20px; padding-top: 8px; border-top: 1px solid var(--metal); }
-.filter-section { flex: 1 1 135px; min-width: 0; }
-.filter-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; }
-.filter-heading label, .filter-heading h2 { margin: 0; font-weight: 750; font-size: .98rem; }
-.index-filters select { width: 100%; }
-.text-button { color: var(--accent); font: inherit; font-size: .83rem; background: transparent; border: 0; padding: 3px; text-decoration: underline; cursor: pointer; }
-.filter-empty { margin: 0; color: var(--muted); font-size: .88rem; }
 
 @media (max-width: 710px) {
   .stage-reading-veil { background: linear-gradient(100deg, color-mix(in srgb, var(--background) 68%, transparent), color-mix(in srgb, var(--background) 72%, transparent) 68%, color-mix(in srgb, var(--background) 35%, transparent)); }
@@ -494,19 +394,17 @@ onMounted(() => {
   .hero h1 { font-size: clamp(2.65rem, 10vw, 4.5rem); }
   .hero-summary { max-width: 43ch; }
   .home-index { padding-inline: var(--site-edge, 18px); padding-block: 70px 54px; }
-  .index-tools { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-inline: 0; margin-bottom: 50px; }
+  .index-heading { margin-inline: 0; margin-bottom: 48px; }
   .index-heading { padding-inline-end: 44px; }
-  .index-filters { margin-right: 6%; }
   .article-results > li:nth-child(n) { width: 91%; margin-inline-start: 0; margin-block-end: clamp(48px, 10vh, 80px); }
   .article-results > li:nth-child(3n + 2) { width: 85%; margin-inline-start: 15%; }
   .article-results > li:nth-child(3n) { width: 88%; margin-inline-start: 6%; }
   .article-row--with-cover { grid-template-columns: minmax(65px, 26%) minmax(0, 1fr); }
-  .index-pager { gap: 8px 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .article-results > [data-reading-track]::after { display: none; }
   .article-results .article-row { position: relative; top: auto; }
-  .article-results .article-row::before { transform: none; opacity: 1; }
+  .article-results .article-row { --reading-presence: 1 !important; }
   .stage-finale::after { display: none; }
   .finale-frame { position: relative; top: auto; min-height: max(360px, 70svh); }
   .hero-link span, .row-cover-link img { transition: none; transform: none !important; }

@@ -9,6 +9,7 @@ import tailwindcss from '@tailwindcss/vite'
 // 「端口冲突 -> 误杀占用进程 -> 宿主被杀」的连环故障。
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
+  preview: { host: '0.0.0.0' },
   server: {
     port: Number(process.env.VITE_PORT || 5173),
     strictPort: true,

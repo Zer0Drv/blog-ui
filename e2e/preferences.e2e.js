@@ -24,7 +24,7 @@ test.describe('language and theme across public pages', () => {
   test('detects Japanese, persists manual choices, and scopes the reading override to the article', async ({ page }, info) => {
     const fixture = JSON.parse(await readFile('e2e-artifacts/fixture.json', 'utf8'))
     const html = page.locator('html')
-    const articlesHeading = page.locator('#articles-heading')
+    const openingHeading = page.locator('#home-title')
     const language = page.locator('#ui-language')
     const theme = page.locator('#ui-theme')
 
@@ -33,7 +33,7 @@ test.describe('language and theme across public pages', () => {
     await expect(html).toHaveAttribute('lang', 'ja-JP')
     await expect(html).toHaveAttribute('data-theme', 'dark')
     await expect(html).toHaveCSS('color-scheme', 'dark')
-    await expect(articlesHeading).toHaveText('記事をめくる')
+    await expect(openingHeading).toHaveText('俺の札は、表向きだ。')
     await expect(page.locator('#featured-title, .article-results .row-title').first()).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await capture(page, info, 'home-ja-system-dark-360')
@@ -44,10 +44,10 @@ test.describe('language and theme across public pages', () => {
     await expect(theme).toHaveValue('system')
     await language.selectOption('zh-CN')
     await expect(html).toHaveAttribute('lang', 'zh-CN')
-    await expect(articlesHeading).toHaveText('桌上的文章')
+    await expect(openingHeading).toHaveText('我打明牌。')
     await language.selectOption('en-US')
     await expect(html).toHaveAttribute('lang', 'en-US')
-    await expect(articlesHeading).toHaveText('On the table')
+    await expect(openingHeading).toHaveText('I play face up.')
     await theme.selectOption('light')
     await page.emulateMedia({ colorScheme: 'dark' })
     await expect(html).toHaveAttribute('data-theme', 'light')
@@ -57,7 +57,7 @@ test.describe('language and theme across public pages', () => {
     await expect(html).toHaveAttribute('lang', 'en-US')
     await expect(html).toHaveAttribute('data-theme', 'light')
     await expect(html).toHaveCSS('color-scheme', 'light')
-    await expect(articlesHeading).toHaveText('On the table')
+    await expect(openingHeading).toHaveText('I play face up.')
     await expect(page.locator('#featured-title, .article-results .row-title').first()).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await capture(page, info, 'home-en-manual-light-1280')
@@ -100,18 +100,18 @@ test.describe('unsupported browser language', () => {
   test('falls back to Simplified Chinese before any manual selection', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
-    await expect(page.locator('#articles-heading')).toHaveText('桌上的文章')
+    await expect(page.locator('#home-title')).toHaveText('我打明牌。')
   })
 })
 
 test('home and sign-in render across all three locales, both themes, and both viewport sizes', async ({ browser }) => {
   const languages = [
-    { locale: 'zh-CN', articles: '桌上的文章', signIn: '登录' },
-    { locale: 'en-US', articles: 'On the table', signIn: 'Sign in' },
-    { locale: 'ja-JP', articles: '記事をめくる', signIn: 'ログイン' }
+    { locale: 'zh-CN', opening: '我打明牌。', signIn: '登录' },
+    { locale: 'en-US', opening: 'I play face up.', signIn: 'Sign in' },
+    { locale: 'ja-JP', opening: '俺の札は、表向きだ。', signIn: 'ログイン' }
   ]
   const viewports = [{ width: 360, height: 800 }, { width: 1280, height: 900 }]
-  for (const { locale, articles, signIn } of languages) {
+  for (const { locale, opening, signIn } of languages) {
     const context = await browser.newContext({ locale, baseURL: 'http://127.0.0.1:25173', reducedMotion: 'reduce' })
     try {
       const page = await context.newPage()
@@ -122,7 +122,7 @@ test('home and sign-in render across all three locales, both themes, and both vi
           await page.goto('/')
           await expect(page.locator('html')).toHaveAttribute('lang', locale)
           await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
-          await expect(page.locator('#articles-heading')).toHaveText(articles)
+          await expect(page.locator('#home-title')).toHaveText(opening)
           await expectNoHorizontalOverflow(page)
           await page.goto('/login')
           await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme)

@@ -106,20 +106,134 @@ function mistSprites(dark: boolean) {
   return sprites
 }
 
-function displace(point: Point, wakes: MistWake[]) {
+function displace(point: Point, wakes: MistWake[], unit = 1) {
   const x = point.x, y = point.y
   for (const wake of wakes) {
     const dx = x - wake.x, dy = y - wake.y
     const rr = dx * dx + dy * dy
-    const radius = 29 + wake.strength * 15
+    const radius = (29 + wake.strength * 15) * unit
     if (rr >= radius * radius) continue
     const distance = Math.sqrt(rr) || 1
-    const influence = (1 - distance / radius) ** 2 * wake.strength
+    const influence = (1 - distance / radius) ** 2 * wake.strength * unit
     const twist = Math.tanh((wake.dx * dy - wake.dy * dx) / 11)
     point.x += influence * ((dx - dy * twist * .85) / distance * 18 + wake.dx * 5)
     point.y += influence * ((dy + dx * twist * .85) / distance * 18 + wake.dy * 5)
   }
   return point
+}
+
+const currents = [
+  [-.16, .19, .26], [.19, -.12, -.28], [.68, -.16, .38], [1.14, .13, -.27],
+  [1.16, .79, .36], [.82, 1.17, -.26], [.27, 1.12, .32], [-.17, .82, -.33]
+]
+
+export function makeAtmosphericField(w: number, h: number, dark: boolean) {
+  const stamps = mistSprites(dark)
+  const short = Math.min(w, h), unit = Math.min(2.7, Math.max(1.55, short / 315))
+  const count = w < 710 ? 10 : 15
+  const p = { x: 0, y: 0 }
+  const gradient = (ctx: Context, x: number, y: number, distance: number) => {
+    const paint = ctx.createRadialGradient(x, y, 0, x, y, distance)
+    paint.addColorStop(0, dark ? '#ffdda9' : '#986e48')
+    paint.addColorStop(.53, dark ? '#edb2c2' : '#a57391')
+    paint.addColorStop(1, dark ? '#cba2e2' : '#8872a3')
+    return paint
+  }
+  // Distant vapour is soft by design. Paint this layer below device resolution
+  // at its own cadence, keeping the optical glass and engraved lines sharp.
+  const surface = document.createElement('canvas')
+  const resolution = Math.min(.62, 800 / Math.max(w, h))
+  surface.width = Math.max(1, Math.ceil(w * resolution))
+  surface.height = Math.max(1, Math.ceil(h * resolution))
+  const field = surface.getContext('2d')
+  field?.setTransform(surface.width / w, 0, 0, surface.height / h, 0, 0)
+  function paint(ctx: Context, time: number, cx: number, cy: number, ringRadius: number, wakes: MistWake[]) {
+    ctx.save()
+    const far = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) * 1.13
+    ctx.strokeStyle = gradient(ctx, cx, cy, far)
+    const steps = 110
+    for (let i = 0; i < 5; i++) {
+      const age = fraction(.035 * time + i / 5 + .073)
+      const radius = (1 - age) * far + age * ringRadius * .35
+      const visibility = Math.sin(age * Math.PI) ** .5
+      ctx.beginPath()
+      for (let j = 0; j <= steps; j++) {
+        const angle = j * tau / steps
+        const crest = radius * (1 + .065 * Math.sin(3 * angle + age * 8) + .038 * Math.cos(5 * angle - time * .14 + i))
+        p.x = cx + Math.cos(angle) * crest
+        p.y = cy + Math.sin(angle) * crest * .96
+        displace(p, wakes, unit)
+        if (!j) ctx.moveTo(p.x, p.y)
+        else ctx.lineTo(p.x, p.y)
+      }
+      ctx.closePath()
+      ctx.lineWidth = Math.max(4, short * .009)
+      ctx.globalAlpha = visibility * (dark ? .044 : .05)
+      ctx.stroke()
+      ctx.lineWidth = Math.max(.85, short * .0019)
+      ctx.globalAlpha = visibility * (dark ? .23 : .22)
+      ctx.stroke()
+    }
+    for (let i = 0; i < currents.length; i++) {
+      const [sx, sy, curvature] = currents[i]
+      const dx = cx - sx * w, dy = cy - sy * h
+      const length = Math.hypot(dx, dy) || 1
+      const ax = dx / length, ay = dy / length
+      for (let j = 0; j < count; j++) {
+        const f = fraction((j + .73 * i) / count + time * (.022 + i % 3 * .002))
+        const envelope = Math.sin(Math.PI * f)
+        const eddy = f * 12 + i * 1.81 - time * .20
+        const bend = envelope * (length * curvature + Math.sin(eddy) * short * .045)
+        p.x = cx - dx * (1 - f) - ay * bend
+        p.y = cy - dy * (1 - f) + ax * bend
+        displace(p, wakes, unit)
+        const flowAngle = Math.atan2(dy, dx) + Math.atan(Math.PI * curvature * Math.cos(f * Math.PI))
+        const width = short * (.18 + .12 * (1 - f)) + length / count * .65
+        const height = short * (.065 + .088 * (1 - f)) * (.9 + .23 * Math.sin(eddy))
+        ctx.save()
+        ctx.translate(p.x, p.y)
+        ctx.rotate(flowAngle + .16 * Math.sin(eddy))
+        ctx.globalAlpha = (.2 + .55 * envelope) * (dark ? .32 : .28)
+        ctx.drawImage(stamps[i % 3], -width / 2, -height / 2, width, height)
+        ctx.restore()
+      }
+    }
+    // A moving fingertip also gathers the thin air between the denser streams.
+    const wake = wakes[wakes.length - 1]
+    if (wake) {
+      const side = unit * 21
+      const heading = Math.atan2(wake.dy, wake.dx) + time * .2
+      for (let i = 0; i < 6; i++) {
+        const angle = heading + i * tau / 6
+        ctx.save()
+        ctx.translate(wake.x + Math.cos(angle) * side * .76, wake.y + Math.sin(angle) * side * .76)
+        ctx.rotate(angle + 1.15)
+        ctx.globalAlpha = Math.min(.38, wake.strength * .32)
+        ctx.drawImage(stamps[i % 3], -side * .63, -side * .22, side * 1.26, side * .44)
+        ctx.restore()
+      }
+    }
+    ctx.restore()
+  }
+  let lastTime = -1, lastX = -1, lastY = -1
+  let lastTipX = -1, lastTipY = -1, lastStrength = 0
+  return (stage: Context, time: number, x: number, y: number, radius: number, wakes: MistWake[]) => {
+    if (!field) return
+    const tip = wakes[wakes.length - 1]
+    const tipX = tip?.x ?? -1, tipY = tip?.y ?? -1, strength = tip?.strength ?? 0
+    if (time < lastTime || time - lastTime >= .055 || Math.abs(x - lastX) + Math.abs(y - lastY) > 3
+      || Math.abs(tipX - lastTipX) + Math.abs(tipY - lastTipY) > 2 || Math.abs(strength - lastStrength) > .08) {
+      field.clearRect(0, 0, w, h)
+      paint(field, time, x, y, radius, wakes)
+      lastTime = time
+      lastX = x
+      lastY = y
+      lastTipX = tipX
+      lastTipY = tipY
+      lastStrength = strength
+    }
+    stage.drawImage(surface, 0, 0, w, h)
+  }
 }
 
 export function makeSealMist(dark: boolean, narrow: boolean) {

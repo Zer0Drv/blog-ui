@@ -154,7 +154,7 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
     if (finale !== undefined) {
       progress = smooth((finale - mirrorImpactAt) / (mirrorInkCompleteAt - mirrorImpactAt))
     } else if (article) {
-      progress = article.presence
+      progress = element.dataset.stageInk === 'excerpt' ? Math.max(0, (article.presence - .12) / .88) : article.presence
     } else {
       target.arrival ??= now
       const elapsed = Math.min(1, (now - target.arrival) / 890)
@@ -278,7 +278,10 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
   }
 
   const changes = new MutationObserver(records => {
-    collect()
+    // Scrambled dates and gallery cards update their own DOM without changing the ink targets.
+    const selector = '[data-stage-ink], [data-reading-track]'
+    if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(node =>
+      node instanceof Element && (node.matches(selector) || node.querySelector(selector))))) collect()
     for (const record of records) {
       const node = record.target
       const element = node instanceof Element ? node : node.parentElement

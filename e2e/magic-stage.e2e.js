@@ -8,6 +8,32 @@ async function openStage(page) {
   await expect(page.locator('.home-stage-art > canvas')).toHaveCount(3)
 }
 
+async function openReadingStage(page) {
+  // The isolated backend seeds one public article. Four summaries give the
+  // homepage two reading stops and a second card to turn to in the gallery.
+  await page.route(url => url.pathname === '/api/articles' && url.searchParams.get('page') === '1', async route => {
+    const response = await route.fetch()
+    if (!response.ok()) return route.fulfill({ response })
+    const body = await response.json()
+    const records = body.data?.records
+    if (!Array.isArray(records) || records.length === 0 || records.length >= 4) {
+      return route.fulfill({ response })
+    }
+    const padded = [...records]
+    while (padded.length < 4) {
+      const number = padded.length + 1
+      padded.push({
+        ...records[0], id: -number, slug: 'e2e-stage-card-' + number,
+        title: 'Stage reading fixture ' + number, isTop: 0, isRecommended: 0
+      })
+    }
+    await route.fulfill({ response, json: {
+      ...body, data: { ...body.data, records: padded, total: Math.max(body.data.total, padded.length) }
+    } })
+  }, { times: 1 })
+  await openStage(page)
+}
+
 function scroll(page, y) {
   return page.evaluate(top => window.scrollTo({top, behavior: 'instant'}), y)
 }
@@ -46,7 +72,7 @@ async function pixels(layer) {
 }
 
 test('reaching each article holds its position between the translucent entrance and exit', async ({ page }) => {
-  await openStage(page)
+  await openReadingStage(page)
   const rows = page.locator('[data-reading-track] > .article-row')
   const row = rows.first()
   const title = row.locator('.row-title-text')
@@ -67,6 +93,8 @@ test('reaching each article holds its position between the translucent entrance 
   await expect(row).toHaveAttribute('data-reading-state', 'held')
   await expect.poll(opacity).toBe(1)
   const seat = await row.boundingBox()
+  const beam = () => row.evaluate(el => getComputedStyle(el, '::before').transform)
+  const beamAtRest = await beam()
   const cards = page.locator('.card-flourish')
   const handAtRest = (await pixels(cards)).x
   await scroll(page, layout.start + layout.hold - 15)
@@ -76,11 +104,40 @@ test('reaching each article holds its position between the translucent entrance 
   await scroll(page, layout.start + layout.hold + 150)
   await expect(row).toHaveAttribute('data-reading-state', 'leaving')
   await expect.poll(opacity).toBeLessThan(.9)
+  await expect.poll(beam).not.toBe(beamAtRest)
   const second = rows.nth(1)
   expect(Math.abs((await second.boundingBox()).x - seat.x)).toBeGreaterThan(150)
   await scroll(page, layout.start + layout.hold / 2)
   await expect(row).toHaveAttribute('data-reading-state', 'held')
   await expect.poll(opacity).toBe(1)
+})
+
+test('the reading table opens real articles from the deck and keeps the full archive reachable', async ({ page }) => {
+  const fetched = []
+  page.on('request', request => fetched.push(new URL(request.url()).pathname))
+  await openReadingStage(page)
+  const home = page.locator('.home')
+  await expect(home.locator('[role=search], input[type=search], select, .index-pager, .row-tags, .index-filters')).toHaveCount(0)
+  expect(fetched.filter(path => /^\/api\/(categories|tags)(\/|$)/.test(path))).toEqual([])
+  await expect(home.locator('.hero-kicker .motion-text--echo .motion-text__source')).toHaveText(/\S/)
+  await expect(home.locator('.row-meta time .motion-text--decrypt').first()).toBeAttached()
+  const archive = home.locator('a[href="/archives"]')
+  await expect(archive).toHaveAttribute('href', '/archives')
+  const deck = home.locator('.arc-gallery')
+  await expect(deck.getByRole('heading')).toHaveAccessibleName(/\S/)
+  const active = deck.locator('.arc-card--active')
+  await deck.scrollIntoViewIfNeeded()
+  const first = await active.getAttribute('href')
+  const firstTitle = await active.locator('.arc-title').innerText()
+  await deck.getByRole('button').last().click()
+  await expect(active).not.toHaveAttribute('href', first)
+  await active.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(active).toHaveAttribute('href', first)
+  await expect(active).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(url => url.pathname === first)
+  await expect(page.getByRole('heading', { level: 1, name: firstTitle, exact: true })).toBeVisible()
 })
 
 test('scrubbing the finale holds and reverses the same glass cuts, impact and shards', async ({ page }) => {
