@@ -24,7 +24,12 @@ it('按 UTC 范围查询并仅导出当前已加载的报表，失败可重试',
     sources: [{ domain: null, views: 4 }],
     emptySearches: [{ term: '需要的文章', count: 3 }]
   }))
-  panel = mount(ContentAnalyticsPanel, { global: { plugins: [ElementPlus], stubs: { RouterLink: true } } })
+  panel = mount(ContentAnalyticsPanel, {
+    global: {
+      plugins: [ElementPlus],
+      stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
+    }
+  })
   await flushPromises()
 
   const from = panel.get('#analytics-from').element.value
@@ -32,7 +37,7 @@ it('按 UTC 范围查询并仅导出当前已加载的报表，失败可重试',
   const exportButton = panel.findAll('button').find(button => button.text() === '导出 CSV')
   expect(getContentAnalytics).toHaveBeenLastCalledWith({ from, to })
   expect(panel.text()).toContain('UTC')
-  expect(panel.text()).toContain('热门内容')
+  expect(panel.get('a[href="/article/7"]').text()).toBe('热门内容')
   expect(panel.text()).toContain('直接或站内访问')
   expect(panel.text()).toContain('需要的文章')
   expect(panel.get('table[aria-label="每日访问明细"]').text()).toContain(from)
