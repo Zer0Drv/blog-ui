@@ -142,3 +142,18 @@ test('offline autosave prevents route departure and preserves the draft until co
   expect(article.content).toBe(content)
   await page.screenshot({ path: info.outputPath('offline-recovered-draft.png'), fullPage: true })
 })
+
+test('loads the rich editor on selection and restores saved content after reload', async ({ page }) => {
+  const data = await login(page)
+  const content = 'Rich text saved after loading the editor.'
+  const richText = page.locator('.rich-editor [data-slate-editor="true"]')
+  await page.goto('/editor/new')
+  await titleInput(page).fill(`Rich editor ${data.runId}`)
+  await page.getByRole('radio', { name: '富文本', exact: true }).check()
+  await richText.click()
+  await richText.pressSequentially(content)
+  await page.getByRole('button', { name: '保存草稿', exact: true }).click()
+  await expect(page).toHaveURL(/\/editor\/\d+$/)
+  await page.reload()
+  await expect(richText).toHaveText(content)
+})
