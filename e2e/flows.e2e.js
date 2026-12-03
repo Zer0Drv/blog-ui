@@ -146,7 +146,7 @@ test('offline autosave prevents route departure and preserves the draft until co
 test('loads the rich editor on selection and restores saved content after reload', async ({ page }) => {
   const data = await login(page)
   const content = 'Rich text saved after loading the editor.'
-  const richText = page.locator('.rich-editor [data-slate-editor="true"]')
+  const richText = page.locator('.rich-editor [data-slate-editor][contenteditable="true"]')
   await page.goto('/editor/new')
   await titleInput(page).fill(`Rich editor ${data.runId}`)
   await page.getByRole('radio', { name: '富文本', exact: true }).check()
