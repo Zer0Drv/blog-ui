@@ -152,4 +152,13 @@ const pageTitle = computed(() => titles[route.path] || '管理后台')
 .content {
   padding: 20px;
 }
+
+@media (max-width: 600px) {
+  .admin-layout { flex-direction: column; }
+  .sidebar { width: 100%; }
+  .logo { height: 40px; }
+  .menu { display: flex; overflow-x: auto; }
+  .menu :deep(.el-menu-item) { flex-shrink: 0; height: 44px; padding-inline: 12px; }
+  .content, .topbar { padding-inline: 12px; }
+}
 </style>

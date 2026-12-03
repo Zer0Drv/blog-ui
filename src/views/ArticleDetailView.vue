@@ -156,7 +156,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MdCatalog } from 'md-editor-v3'
 import { ElMessage } from 'element-plus'
@@ -170,6 +170,7 @@ import { useAuthStore } from '../stores/auth'
 import { useDocumentTitle } from '../composables/useDocumentTitle'
 import { readingMinutes, useArticleReading } from '../composables/useArticleReading'
 import { loadArticleMetadata } from '../utils/articleMetadata'
+import { recordPublicArticleRead } from '../utils/articleAnalytics'
 import CommentSection from '../components/CommentSection.vue'
 import MdContentPreview from '../components/MdContentPreview.vue'
 import CaptchaInput from '../components/CaptchaInput.vue'
@@ -411,6 +412,10 @@ async function loadArticle() {
     loadAuthorFollowState()
     // 富文本：等 v-html 渲染完成后再提取目录（MARKDOWN 由 MdCatalog 自动联动）
     loading.value = false
+    if (!auth.isAdmin && loaded?.id && loaded.visible === true && !loaded.passwordRequired &&
+        (!loaded.visibility || loaded.visibility === 'PUBLIC')) {
+      void recordPublicArticleRead(loaded.id)
+    }
     if (article.value && !article.value.passwordRequired && article.value.editorType !== 'MARKDOWN') {
       await nextTick()
       buildRichtextToc()
@@ -420,6 +425,7 @@ async function loadArticle() {
   }
 }
 onMounted(loadArticle)
+onUnmounted(() => { loadSequence++ })
 watch(() => [route.params.id, route.params.slug], () => {
   accessToken.value = ''
   accessPassword.value = ''

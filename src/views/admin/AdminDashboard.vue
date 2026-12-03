@@ -13,6 +13,8 @@
       </el-col>
     </el-row>
 
+    <ContentAnalyticsPanel />
+
     <!-- 最新列表 -->
     <el-row :gutter="16" class="recent-row">
       <el-col :xs="24" :md="8">
@@ -76,6 +78,7 @@ import {
   View
 } from '@element-plus/icons-vue'
 import { getStatsOverview, getStatsRecent } from '../../api/admin'
+import ContentAnalyticsPanel from './ContentAnalyticsPanel.vue'
 
 const router = useRouter()
 

@@ -4,11 +4,13 @@ import { reactive } from 'vue'
 import ElementPlus from 'element-plus'
 import ArticleDetailView from '../ArticleDetailView.vue'
 import { getArticle, getArticleBySlug, verifyArticlePassword } from '../../api/article'
+import { recordPublicArticleRead } from '../../utils/articleAnalytics'
 
 const params = reactive({ id: '7', slug: undefined })
 vi.mock('vue-router', () => ({ useRoute: () => ({ params }), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('../../api/article', () => ({ getArticle: vi.fn(), getArticleBySlug: vi.fn(), verifyArticlePassword: vi.fn(), exportArticle: vi.fn() }))
 vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ user: null, isLoggedIn: false }) }))
+vi.mock('../../utils/articleAnalytics', () => ({ recordPublicArticleRead: vi.fn() }))
 vi.mock('../../composables/useDocumentTitle', () => ({ useDocumentTitle: () => ({ setTitle: vi.fn() }) }))
 vi.mock('md-editor-v3', () => ({ MdCatalog: { template: '<div />' } }))
 vi.mock('../../components/MdContentPreview.vue', () => ({ default: { props: ['content'], template: '<div class="body">{{ content }}</div>' } }))
@@ -45,6 +47,7 @@ describe('文章密码门禁', () => {
     expect(getArticle).toHaveBeenLastCalledWith('7', 'grant')
     expect(wrapper.text()).toContain('受保护正文')
     expect(wrapper.find('.comments').exists()).toBe(false)
+    expect(recordPublicArticleRead).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -86,6 +89,17 @@ describe('文章密码门禁', () => {
     getArticle.mockResolvedValue({ id: 8, title: '尚未到点', editorType: 'MARKDOWN', visibility: 'PUBLIC', visible: false })
     params.id = '8'; await flushPromises()
     expect(wrapper.find('.series-navigation').exists()).toBe(false)
+    expect(recordPublicArticleRead).toHaveBeenCalledExactlyOnceWith(7)
     wrapper.unmount()
+  })
+
+  it('离开详情后才完成的读取不触发浏览统计', async () => {
+    let resolve
+    getArticle.mockReturnValueOnce(new Promise(done => { resolve = done }))
+    const wrapper = mountView()
+    wrapper.unmount()
+    resolve({ id: 7, title: '公开文章', editorType: 'MARKDOWN', visibility: 'PUBLIC', visible: true })
+    await flushPromises()
+    expect(recordPublicArticleRead).not.toHaveBeenCalled()
   })
 })
