@@ -7,7 +7,7 @@ export default defineConfig({
   outputDir: 'e2e-artifacts/test-results',
   reporter: [['list'], ['html', { outputFolder: 'e2e-artifacts/report', open: 'never' }],
     ['junit', { outputFile: 'e2e-artifacts/results.xml' }]],
-  use: { baseURL: 'http://127.0.0.1:25173', viewport: { width: 1440, height: 1000 },
+  use: { baseURL: 'http://127.0.0.1:25173', viewport: { width: 1440, height: 1000 }, locale: 'zh-CN',
     trace: 'retain-on-failure', screenshot: 'only-on-failure', actionTimeout: 15000 },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }]
 })

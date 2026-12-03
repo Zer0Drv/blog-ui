@@ -1,64 +1,49 @@
-<template>
-  <div class="admin-sensitive-words">
-    <el-card>
-      <template #header>
-        <div class="header">
-          <span>敏感词库</span>
+<template><div class="admin-sensitive-words">
+    <section class="ui-panel"><header class="ui-panel-heading"><div class="header">
+          <h1>{{ t('nav.sensitiveAdmin') }}</h1>
           <div class="header-right">
-            <el-input
-              v-model="newWord"
-              placeholder="输入新敏感词，回车添加"
-              clearable
-              maxlength="64"
-              style="width: 260px"
-              @keyup.enter="onAdd"
-            >
-              <template #append>
-                <el-button :loading="adding" @click="onAdd">新增</el-button>
-              </template>
-            </el-input>
+            <UiInput v-model="newWord" :placeholder="t('backoffice.newBlockedWord')" :aria-label="t('backoffice.newBlockedWord')" clearable maxlength="64" style="width: 260px" @keyup.enter="onAdd"><template #append>
+                <button class="ui-button" type="button" @click="onAdd" :aria-busy="adding" :disabled="adding">{{ t('backoffice.add') }}</button>
+              </template></UiInput>
           </div>
-        </div>
-      </template>
+        </div></header>
 
-      <el-table v-loading="loading" :data="rows" stripe>
-        <el-table-column prop="id" label="ID" width="100" />
-        <el-table-column prop="word" label="敏感词" min-width="200" show-overflow-tooltip />
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" link type="danger" @click="onDelete(row)">删除</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无敏感词" />
-        </template>
-      </el-table>
+      <div class="ui-table-wrap" :aria-busy="loading">
+<table class="ui-table ui-table--responsive" role="table">
+  <thead><tr>
+    <th scope="col">ID</th>
+    <th scope="col">{{ t('backoffice.blockedWord') }}</th>
+    <th scope="col">{{ t('backoffice.createdAt') }}</th>
+    <th scope="col">{{ t('backoffice.actions') }}</th>
+  </tr></thead>
+  <tbody>
+    <tr v-for="(row, rowIndex) in rows" :key="row.id ?? rowIndex">
+      <td data-label="ID"><div>{{ row.id ?? '–' }}</div></td>
+      <td :data-label="t('backoffice.blockedWord')"><div>{{ row.word ?? '–' }}</div></td>
+      <td :data-label="t('backoffice.createdAt')"><div>{{ formatTime(row.createTime) }}</div></td>
+      <td :data-label="t('backoffice.actions')"><div class="ui-actions"><button class="ui-button ui-button--danger ui-button--text" type="button" @click="onDelete(row)">{{ t('backoffice.delete') }}</button></div></td>
+    </tr>
+    <tr v-if="!rows.length"><td colspan="4"><p class="ui-empty" role="status">{{ t('backoffice.noBlockedWords') }}</p></td></tr>
+  </tbody>
+</table>
+</div>
 
       <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          :page-sizes="[50, 100, 200]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="load"
-          @size-change="onFilter"
-        />
-      </div>
-    </el-card>
-  </div>
-</template>
+        <UiPagination v-model:current-page="page" v-model:page-size="size" :total="total" :page-sizes="[50, 100, 200]" @current-change="load" @size-change="onFilter"></UiPagination>
+      </div></section>
+  </div></template>
 
-<script setup>
+<script setup lang="ts">
+import UiInput from '../../ui/UiInput.vue'
+import UiPagination from '../../ui/UiPagination.vue'
+import { formatDate, t } from '../../i18n'
 import { onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { notify, confirmAction } from '../../ui/feedback'
 import { addSensitiveWord, deleteSensitiveWord, pageSensitiveWords } from '../../api/admin'
 
-const rows = ref([])
+type Word = Awaited<ReturnType<typeof pageSensitiveWords>>['records'][number]
+
+const rows = ref<Word[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(50)
@@ -83,15 +68,16 @@ function onFilter() {
 }
 
 async function onAdd() {
+  if (adding.value) return
   const word = newWord.value.trim()
   if (!word) {
-    ElMessage.warning('请输入敏感词')
+    notify.warning(t('backoffice.enterBlockedWord'))
     return
   }
   adding.value = true
   try {
     await addSensitiveWord(word)
-    ElMessage.success('已添加')
+    notify.success(t('backoffice.added'))
     newWord.value = ''
     page.value = 1
     load()
@@ -100,30 +86,30 @@ async function onAdd() {
   }
 }
 
-async function onDelete(row) {
+async function onDelete(row: Word) {
   try {
-    await ElMessageBox.confirm(`确认删除敏感词「${row.word}」？`, '提示', {
+    await confirmAction(t('backoffice.confirmDeleteWord', { name: row.word }), t('backoffice.notice'), {
       type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
+      confirmButtonText: t('backoffice.delete'),
+      cancelButtonText: t('backoffice.cancel')
     })
   } catch { return }
   try {
     await deleteSensitiveWord(row.id)
-    ElMessage.success('已删除')
+    notify.success(t('backoffice.deleted'))
     if (rows.value.length === 1 && page.value > 1) page.value -= 1
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
+function formatTime(time: string | null | undefined) {
+  return time ? formatDate(time) : '–'
 }
 
 onMounted(load)
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .header {
   display: flex;
   justify-content: space-between;

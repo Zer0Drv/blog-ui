@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import LoginView from '../LoginView.vue'
 import { useAuthStore } from '../../stores/auth'
 
@@ -22,7 +21,7 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const wrapper = mount(LoginView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
   const auth = useAuthStore()
@@ -37,7 +36,7 @@ describe('LoginView', () => {
 
   it('冒烟：渲染登录/注册 tab 与 GitHub 登录按钮', () => {
     const { wrapper } = mountView()
-    const tabs = wrapper.findAll('.el-tabs__item').map(t => t.text())
+    const tabs = wrapper.findAll('[role="tab"]').map(t => t.text())
 
     expect(tabs).toContain('登录')
     expect(tabs).toContain('注册')
@@ -58,10 +57,10 @@ describe('LoginView', () => {
     await wrapper.find('.forgot-link').trigger('click')
     await flushPromises()
 
-    const activeTab = wrapper.find('.el-tabs__item.is-active')
+    const activeTab = wrapper.find('[role="tab"][aria-selected="true"]')
     expect(activeTab.text()).toBe('重置密码')
     // 重置表单渲染：邮箱 / 验证码 / 新密码 / 确认密码
-    const pane = wrapper.findAll('.el-tab-pane').find(p => p.text().includes('确认密码'))
+    const pane = wrapper.findAll('[role="tabpanel"]').find(p => p.text().includes('确认密码'))
     expect(pane).toBeTruthy()
     expect(pane.findAll('input').length).toBe(4)
   })
@@ -73,18 +72,14 @@ describe('LoginView', () => {
     await wrapper.find('.forgot-link').trigger('click')
     await flushPromises()
 
-    const pane = wrapper.findAll('.el-tab-pane').find(p => p.text().includes('确认密码'))
+    const pane = wrapper.findAll('[role="tabpanel"]').find(p => p.text().includes('确认密码'))
     const inputs = pane.findAll('input')
     await inputs[0].setValue('a@b.com')
     await inputs[1].setValue('123456')
     await inputs[2].setValue('newpass1')
     await inputs[3].setValue('newpass2')
 
-    const submitBtn = pane.findAll('button').find(b => b.text() === '重置密码')
-    await submitBtn.trigger('click')
-    await flushPromises()
-    // EP 错误提示经 ~100ms debounce 渲染（validateStateDebounced）
-    await new Promise(r => setTimeout(r, 150))
+    await pane.get('form').trigger('submit')
     await flushPromises()
 
     expect(auth.resetPassword).not.toHaveBeenCalled()
@@ -98,15 +93,14 @@ describe('LoginView', () => {
     await wrapper.find('.forgot-link').trigger('click')
     await flushPromises()
 
-    const pane = wrapper.findAll('.el-tab-pane').find(p => p.text().includes('确认密码'))
+    const pane = wrapper.findAll('[role="tabpanel"]').find(p => p.text().includes('确认密码'))
     const inputs = pane.findAll('input')
     await inputs[0].setValue('a@b.com')
     await inputs[1].setValue('123456')
     await inputs[2].setValue('newpass1')
     await inputs[3].setValue('newpass1')
 
-    const submitBtn = pane.findAll('button').find(b => b.text() === '重置密码')
-    await submitBtn.trigger('click')
+    await pane.get('form').trigger('submit')
     await flushPromises()
 
     expect(auth.resetPassword).toHaveBeenCalledWith({
@@ -114,6 +108,6 @@ describe('LoginView', () => {
       code: '123456',
       newPassword: 'newpass1'
     })
-    expect(wrapper.find('.el-tabs__item.is-active').text()).toBe('登录')
+    expect(wrapper.find('[role="tab"][aria-selected="true"]').text()).toBe('登录')
   })
 })

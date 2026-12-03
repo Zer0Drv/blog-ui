@@ -1,37 +1,44 @@
 <template>
-  <el-button v-if="auth.user?.role === 'SUPER_ADMIN' && user.role === 'ADMIN'" link type="danger" @click="open = true">应急处置</el-button>
-  <el-dialog v-model="open" title="管理员应急处置" width="min(520px, calc(100vw - 32px))" append-to-body class="owner-operations-dialog" @closed="clear">
-    <p class="owner-operations-description">目标：{{ user.username }}。操作将撤销目标全部会话；所有权转移后你将降为普通管理员并退出。</p>
-    <el-form label-width="120px" @submit.prevent="submit">
-      <el-form-item label="操作"><el-select v-model="action">
-        <el-option v-for="[value,label] in actions" :key="value" :value="value" :label="label" />
-      </el-select></el-form-item>
-      <el-form-item v-if="action === 'EMAIL'" label="新邮箱"><el-input v-model="email" type="email" /></el-form-item>
-      <p v-if="action === 'RESET_PASSWORD'">现有密码会失效。目标用户须通过邮箱找回密码；已启用的二次验证仍保留。</p>
-      <el-form-item label="你的密码"><el-input v-model="password" type="password" autocomplete="current-password" /></el-form-item>
-      <el-form-item label="二次验证码"><el-input v-model="code" placeholder="已启用时必填，可用恢复码" autocomplete="one-time-code" /></el-form-item>
-      <el-form-item label="确认用户名"><el-input v-model="confirmation" :placeholder="user.username" /></el-form-item>
-      <el-button type="danger" :loading="busy" :disabled="confirmation !== user.username || !password" @click="submit">确认执行</el-button>
-    </el-form>
-  </el-dialog>
+  <button v-if="auth.user?.role === 'SUPER_ADMIN' && user.role === 'ADMIN'" type="button" class="ui-button ui-button--danger" @click="open = true">{{ tr('action') }}</button>
+  <UiDialog v-model="open" :title="tr('title')" width="32rem" class="owner-operations-dialog" @closed="clear">
+    <p class="owner-operations-description">{{ tr('target', { name: user.username }) }}</p>
+    <form class="owner-operations-form" @submit.prevent="submit">
+      <label>{{ tr('operation') }}
+        <select v-model="action" class="ui-field">
+          <option v-for="value in actions" :key="value" :value="value">{{ tr(value) }}</option>
+        </select>
+      </label>
+      <label v-if="action === 'EMAIL'">{{ tr('email') }}<input v-model="email" class="ui-field" type="email" /></label>
+      <p v-if="action === 'RESET_PASSWORD'">{{ tr('resetNote') }}</p>
+      <label>{{ tr('password') }}<input v-model="password" class="ui-field" type="password" autocomplete="current-password" /></label>
+      <label>{{ tr('code') }}<input v-model="code" class="ui-field" :placeholder="tr('codePlaceholder')" autocomplete="one-time-code" /></label>
+      <label>{{ tr('confirmName') }}<input v-model="confirmation" class="ui-field" :placeholder="user.username" /></label>
+      <button type="submit" class="ui-button ui-button--danger" :disabled="busy || confirmation !== user.username || !password">{{ tr('confirm') }}</button>
+    </form>
+  </UiDialog>
 </template>
-<script setup>
+
+<script setup lang="ts">
 import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { notify } from '../ui/feedback'
+import UiDialog from '../ui/UiDialog.vue'
+import type { User } from '../api/types'
+import { t } from '../i18n'
+const tr = (key: string, params?: Record<string, unknown>) => t(`components.owner.${key}`, params)
 import http from '../api/http'
 import { useAuthStore } from '../stores/auth'
-const props = defineProps({ user: { type: Object, required: true } })
-const emit = defineEmits(['changed'])
+const props = defineProps<{ user: Pick<User, 'id' | 'role' | 'username'> }>()
+const emit = defineEmits<{ changed: [] }>()
 const auth = useAuthStore()
 const open = ref(false), busy = ref(false), action = ref('LOGOUT'), password = ref(''), code = ref(''), confirmation = ref(''), email = ref('')
-const actions = [['FREEZE','冻结账号'],['UNFREEZE','解冻账号'],['DEMOTE','降为普通用户'],['LOGOUT','强制下线'],['RESET_PASSWORD','作废密码，要求邮箱重置'],['EMAIL','修正邮箱'],['RESET_TOTP','重置二次验证'],['TRANSFER','转移所有权（自身降权）']]
+const actions = ['FREEZE', 'UNFREEZE', 'DEMOTE', 'LOGOUT', 'RESET_PASSWORD', 'EMAIL', 'RESET_TOTP', 'TRANSFER'] as const
 function clear() { password.value = ''; code.value = ''; confirmation.value = ''; email.value = '' }
 async function submit() {
-  if (busy.value) return
+  if (busy.value || confirmation.value !== props.user.username || !password.value) return
   busy.value = true
   try {
     await http.post(`/admin/owner/users/${props.user.id}`, { action: action.value, password: password.value, code: code.value, confirmation: confirmation.value, email: email.value })
-    ElMessage.success('处置完成，目标会话已撤销')
+    notify.success(tr('done'))
     open.value = false
     emit('changed')
     if (action.value === 'TRANSFER') await auth.fetchMe()
@@ -39,8 +46,10 @@ async function submit() {
 }
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .owner-operations-description {
   overflow-wrap: anywhere;
 }
+.owner-operations-form { display: grid; justify-items: start; gap: .85rem; }
+.owner-operations-form label { display: grid; gap: .3rem; inline-size: 100%; }
 </style>

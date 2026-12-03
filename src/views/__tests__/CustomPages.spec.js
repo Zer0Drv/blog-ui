@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { reactive } from 'vue'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import { notify, confirmAction } from '../../ui/feedback'
+import { setLocale } from '../../i18n'
 import PageDetailView from '../PageDetailView.vue'
 import AdminPageEdit from '../admin/AdminPageEdit.vue'
 import { createPage, getAdminPage, getPage, updatePage } from '../../api/page'
@@ -11,21 +12,23 @@ const params = reactive({ id: undefined, slug: 'about' })
 vi.mock('vue-router', () => ({ useRoute: () => ({ params }), useRouter: () => routing, onBeforeRouteLeave: routing.leave, onBeforeRouteUpdate: vi.fn() }))
 vi.mock('../../api/page', () => ({ createPage: vi.fn(), updatePage: vi.fn(), getAdminPage: vi.fn(), getPage: vi.fn(), notifyPageNavigationChanged: vi.fn() }))
 vi.mock('../../api/upload', () => ({ uploadAndResolveUrl: vi.fn() }))
-vi.mock('../../composables/useDocumentTitle', () => ({ useDocumentTitle: () => ({ setTitle: vi.fn() }) }))
+vi.mock('../../composables/useDocumentTitle', () => ({ useDocumentTitle: () => ({ setTitle: vi.fn(), setTitleKey: vi.fn() }) }))
 vi.mock('../../lib/mdEditorConfig', () => ({}))
 vi.mock('md-editor-v3', () => ({ MdEditor: { props: ['modelValue'], emits: ['update:modelValue'], template: '<textarea class="content-input" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />' } }))
 vi.mock('../../components/RichEditor.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../../components/MdContentPreview.vue', () => ({ default: { props: ['content'], template: '<div class="markdown">{{ content }}</div>' } }))
-const mountView = view => mount(view, { global: { plugins: [ElementPlus] } })
+vi.mock('../../ui/feedback', async importOriginal => ({ ...await importOriginal(), confirmAction: vi.fn() }))
+const mountView = view => mount(view)
 const button = (wrapper, text) => wrapper.findAll('button').find(b => b.text() === text)
 
 describe('独立页面阅读和编辑', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setLocale('zh-CN')
     params.id = undefined
     params.slug = 'about'
-    vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
+    vi.spyOn(notify, 'warning').mockImplementation(() => {})
+    vi.spyOn(notify, 'success').mockImplementation(() => {})
   })
 
   it('公开详情渲染 Markdown，切换 slug 后不保留旧页面', async () => {
@@ -58,9 +61,8 @@ describe('独立页面阅读和编辑', () => {
     await flushPromises()
     await button(wrapper, '发布页面').trigger('click')
     expect(createPage).not.toHaveBeenCalled()
-    const inputs = wrapper.findAll('input.el-input__inner')
-    await inputs[0].setValue('关于我们')
-    await inputs[1].setValue('about')
+    await wrapper.get('#admin-page-title').setValue('关于我们')
+    await wrapper.get('#admin-page-slug').setValue('about')
     await wrapper.find('.content-input').setValue('# 页面正文')
     await button(wrapper, '发布页面').trigger('click')
     await flushPromises()
@@ -81,7 +83,7 @@ describe('独立页面阅读和编辑', () => {
     await flushPromises()
     expect(updatePage).toHaveBeenCalledWith('7', expect.objectContaining({ status: 'OFFLINE' }))
     await wrapper.find('.content-input').setValue('修改')
-    vi.spyOn(ElMessageBox, 'confirm').mockRejectedValueOnce('cancel')
+    confirmAction.mockRejectedValueOnce('cancel')
     expect(await routing.leave.mock.lastCall[0]()).toBe(false)
     wrapper.unmount()
   })

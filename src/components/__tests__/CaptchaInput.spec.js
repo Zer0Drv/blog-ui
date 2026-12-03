@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
 import CaptchaInput from '../CaptchaInput.vue'
 import { getCaptcha } from '../../api/captcha'
 
@@ -15,8 +14,7 @@ const IMG_B = 'data:image/png;base64,BBB'
 
 function mountCaptcha(props = {}) {
   return mount(CaptchaInput, {
-    props: { scene: 'login', modelValue: { captchaId: '', captchaCode: '' }, ...props },
-    global: { plugins: [ElementPlus] }
+    props: { scene: 'login', modelValue: { captchaId: '', captchaCode: '' }, ...props }
   })
 }
 

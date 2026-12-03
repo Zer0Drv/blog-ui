@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import FriendLinksView from '../FriendLinksView.vue'
 import { getSiteConfig } from '../../api/site'
 import { publishSiteConfig } from '../../composables/useSiteConfig'
@@ -29,7 +28,7 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   return mount(FriendLinksView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
 }

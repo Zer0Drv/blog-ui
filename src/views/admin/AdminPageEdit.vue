@@ -1,103 +1,182 @@
 <template>
-  <el-card v-loading="loading">
-    <template #header><span>{{ pageId ? '编辑页面' : '新建页面' }}</span></template>
-    <el-form label-position="top">
-      <el-form-item label="标题" required><el-input v-model="form.title" maxlength="200" /></el-form-item>
-      <el-form-item label="Slug" required><el-input v-model="form.slug" maxlength="200" placeholder="如 about；访问地址 /pages/about" /></el-form-item>
-      <el-form-item label="编辑模式">
-        <el-radio-group v-model="form.editorType" :disabled="!!pageId" @change="changeMode">
-          <el-radio value="MARKDOWN">Markdown</el-radio><el-radio value="RICHTEXT">富文本</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="正文" required>
-        <div class="editor-wrap">
-          <MdEditor v-if="form.editorType === 'MARKDOWN'" v-model="form.content" :on-upload-img="uploadImages" style="height: 500px" />
-          <RichEditor v-else v-model="form.content" />
-        </div>
-      </el-form-item>
-      <div class="actions">
-        <el-button :loading="saving" @click="save('DRAFT')">保存草稿</el-button>
-        <el-button type="primary" :loading="saving" @click="save('PUBLISHED')">发布页面</el-button>
-        <el-button v-if="savedStatus === 'PUBLISHED'" :loading="saving" @click="save('OFFLINE')">下架</el-button>
-        <el-button @click="router.push('/admin/pages')">返回列表</el-button>
+  <section class="ui-panel page-editor" :aria-busy="loading || saving">
+    <header class="page-editor-header">
+      <div>
+        <h1>{{ t(pageId ? 'pageEditor.edit' : 'pageEditor.create') }}</h1>
+        <p>{{ t('pageEditor.navigationTip') }}</p>
       </div>
-      <p class="tip">导航入口请在「站点设置」中配置；仅已发布页面公开可见。</p>
-    </el-form>
-  </el-card>
+      <div class="page-editor-actions">
+        <button class="ui-button" type="button" :disabled="loading || saving" @click="save('DRAFT')">{{ t('editor.saveDraft') }}</button>
+        <button class="ui-button ui-button--primary" type="button" :disabled="loading || saving" @click="save('PUBLISHED')">{{ t('pageEditor.publish') }}</button>
+      </div>
+    </header>
+
+    <form class="page-editor-form" :inert="loading || saving" @submit.prevent>
+      <div class="page-editor-fields">
+        <label>{{ t('editor.title') }}<UiInput v-model="form.title" id="admin-page-title" maxlength="200" required /></label>
+        <label>{{ t('editor.slug') }}<UiInput v-model="form.slug" id="admin-page-slug" maxlength="200" :placeholder="t('pageEditor.slugHint')" required /></label>
+      </div>
+      <fieldset class="ui-radio-group" :disabled="!!pageId" :aria-label="t('editor.mode')">
+        <label><input type="radio" name="page-editor-mode" value="MARKDOWN" v-model="form.editorType" @change="changeMode(form.editorType)" /> Markdown</label>
+        <label><input type="radio" name="page-editor-mode" value="RICHTEXT" v-model="form.editorType" @change="changeMode(form.editorType)" /> {{ t('editor.richText') }}</label>
+      </fieldset>
+      <div class="page-editor-body" role="group" :aria-label="t('editor.body')">
+        <MdEditor
+          v-if="form.editorType === 'MARKDOWN'"
+          v-model="form.content"
+          :language="locale"
+          :theme="resolvedTheme"
+          :on-upload-img="uploadImages"
+          :placeholder="t('editor.markdownHint')"
+          class="markdown-page"
+        />
+        <RichEditor v-else v-model="form.content" :placeholder="t('editor.bodyHint')" />
+      </div>
+      <div class="page-editor-actions">
+        <button class="ui-button" type="button" v-if="savedStatus === 'PUBLISHED'" @click="save('OFFLINE')">{{ t('pageEditor.offline') }}</button>
+        <button class="ui-button ui-button--text" type="button" @click="router.push('/admin/pages')">{{ t('pageEditor.back') }}</button>
+      </div>
+    </form>
+  </section>
 </template>
 
-<script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { MdEditor } from 'md-editor-v3'
 import '../../lib/mdEditorConfig'
 import 'md-editor-v3/lib/style.css'
+import UiInput from '../../ui/UiInput.vue'
+import { notify, confirmAction } from '../../ui/feedback'
 import RichEditor from '../../components/RichEditor.vue'
 import { createPage, getAdminPage, notifyPageNavigationChanged, updatePage } from '../../api/page'
+import type { ArticleStatus, EditorType, SitePageSave } from '../../api/types'
 import { uploadAndResolveUrl } from '../../api/upload'
 import { SLUG_PATTERN, stripHtml } from '../../utils/articleEdit'
+import { locale, t } from '../../i18n'
+import { resolvedTheme } from '../../preferences'
 
 const route = useRoute()
 const router = useRouter()
-const pageId = computed(() => route.params.id || null)
+const pageId = computed(() => typeof route.params.id === 'string' ? route.params.id : null)
 const loading = ref(false)
 const saving = ref(false)
-const savedStatus = ref('DRAFT')
-const form = reactive({ title: '', slug: '', content: '', editorType: 'MARKDOWN' })
+const savedStatus = ref<ArticleStatus>('DRAFT')
+const blank: SitePageSave = { title: '', slug: '', content: '', editorType: 'MARKDOWN' }
+const form = reactive<SitePageSave>({ ...blank })
 let cleanState = JSON.stringify(form)
-let previousMode = 'MARKDOWN'
-async function changeMode(mode) {
+let previousMode: EditorType = blank.editorType
+let sequence = 0
+let active = true
+
+async function changeMode(mode: EditorType) {
   if (form.content.trim()) {
     form.editorType = previousMode
-    try { await ElMessageBox.confirm('切换编辑模式会清空当前正文，是否继续？', '切换模式') }
+    const generation = sequence
+    try { await confirmAction(t('pageEditor.switchPrompt'), t('editor.switchMode')) }
     catch { return }
+    if (!active || generation !== sequence) return
     form.content = ''
     form.editorType = mode
   }
   previousMode = mode
 }
-async function uploadImages(files, callback) {
-  try { callback(await Promise.all(files.map(file => uploadAndResolveUrl(file)))) }
-  catch { /* 拦截器已提示 */ }
+
+async function uploadImages(files: File[], callback: (urls: string[]) => void) {
+  const generation = sequence
+  const mode = form.editorType
+  try {
+    const urls = await Promise.all(files.map(uploadAndResolveUrl))
+    if (active && generation === sequence && form.editorType === mode) callback(urls)
+  } catch { /* 拦截器已提示 */ }
 }
-async function save(status) {
-  if (!form.title.trim() || !stripHtml(form.content).trim()) { ElMessage.warning('标题和正文不能为空'); return }
-  if (!SLUG_PATTERN.test(form.slug.trim())) { ElMessage.warning('slug 仅允许小写字母、数字和连字符'); return }
+
+async function save(status: ArticleStatus) {
+  if (saving.value || loading.value) return
+  if (!form.title.trim() || !stripHtml(form.content).trim()) {
+    notify.warning(t('pageEditor.required'))
+    return
+  }
+  if (!SLUG_PATTERN.test(form.slug.trim())) {
+    notify.warning(t('pageEditor.invalidSlug'))
+    return
+  }
+
+  const generation = sequence
+  const currentId = pageId.value
   saving.value = true
   try {
     const data = { ...form, title: form.title.trim(), slug: form.slug.trim(), status }
-    const id = pageId.value ? await updatePage(pageId.value, data) : await createPage(data)
+    const id = currentId ? await updatePage(currentId, data) : await createPage(data)
+    if (!active || generation !== sequence) return
     savedStatus.value = status
     cleanState = JSON.stringify(form)
     notifyPageNavigationChanged()
-    ElMessage.success(status === 'PUBLISHED' ? '页面已发布' : status === 'OFFLINE' ? '页面已下架' : '草稿已保存')
-    if (!pageId.value) await router.replace(`/admin/pages/${id}`)
-  } catch { /* 拦截器已提示 */ } finally { saving.value = false }
+    notify.success(t(status === 'PUBLISHED' ? 'pageEditor.published' : status === 'OFFLINE' ? 'pageEditor.unpublished' : 'editor.savedDraft'))
+    saving.value = false
+    if (!currentId) await router.replace('/admin/pages/' + id)
+  } catch { /* 拦截器已提示 */ }
+  finally { if (active && generation === sequence) saving.value = false }
 }
-onMounted(async () => {
-  if (!pageId.value) return
+
+watch(pageId, async id => {
+  const generation = ++sequence
+  if (!id) {
+    Object.assign(form, blank)
+    previousMode = blank.editorType
+    savedStatus.value = 'DRAFT'
+    cleanState = JSON.stringify(form)
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
-    const data = await getAdminPage(pageId.value)
-    for (const key of Object.keys(form)) form[key] = data[key] || ''
+    const data = await getAdminPage(id)
+    if (!active || generation !== sequence) return
+    form.title = data.title || ''
+    form.slug = data.slug || ''
+    form.content = data.content || ''
+    form.editorType = data.editorType === 'RICHTEXT' ? 'RICHTEXT' : 'MARKDOWN'
+    savedStatus.value = data.status === 'PUBLISHED' || data.status === 'OFFLINE' ? data.status : 'DRAFT'
     previousMode = form.editorType
-    savedStatus.value = data.status
     cleanState = JSON.stringify(form)
-  } catch { router.replace('/admin/pages') }
-  finally { loading.value = false }
-})
+  } catch {
+    if (active && generation === sequence) router.replace('/admin/pages')
+  } finally { if (active && generation === sequence) loading.value = false }
+}, { immediate: true })
+
 async function confirmLeave() {
+  if (saving.value) return false
   if (JSON.stringify(form) === cleanState) return true
-  try { await ElMessageBox.confirm('页面有未保存的修改，确认离开？', '未保存的修改'); return true }
-  catch { return false }
+  try {
+    await confirmAction(t('pageEditor.leavePrompt'), t('editor.unsaved'))
+    return true
+  } catch { return false }
 }
+
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate(confirmLeave)
+onBeforeUnmount(() => { active = false; sequence++ })
 </script>
 
-<style scoped>
-.editor-wrap { width: 100%; }
-.actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.tip { color: #909399; font-size: 13px; }
+<style scoped lang="less">
+.page-editor { width: 100%; min-width: 0; }
+.page-editor-header, .page-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+.page-editor-header { justify-content: space-between; margin-bottom: 1.3rem; }
+.page-editor-header h1 { margin: 0; font-size: clamp(1.55rem, 2vw, 2rem); }
+.page-editor-header p { margin: .4rem 0 0; color: var(--muted); font-size: .85rem; }
+.page-editor-form { display: grid; min-width: 0; gap: 1rem; }
+.page-editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+.page-editor-fields label { min-width: 0; display: grid; gap: .4rem; }
+.page-editor-form fieldset { padding: 0; border: 0; margin: 0; }
+.page-editor-body { width: 100%; min-width: 0; isolation: isolate; }
+.markdown-page { height: clamp(26rem, 56vh, 42rem); }
+@media (max-width: 42rem) {
+  .page-editor-fields { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

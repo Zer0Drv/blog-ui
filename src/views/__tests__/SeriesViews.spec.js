@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../../ui/feedback'
+import { setLocale } from '../../i18n'
 import SeriesListView from '../SeriesListView.vue'
 import SeriesDetailView from '../SeriesDetailView.vue'
 import SeriesEditView from '../SeriesEditView.vue'
@@ -12,8 +13,8 @@ import * as api from '../../api/series'
 vi.mock('../../api/series', () => ({ pageSeries: vi.fn(), getSeries: vi.fn(), getArticleSeries: vi.fn(), pageManagedSeries: vi.fn(), getManagedSeries: vi.fn(), createSeries: vi.fn(), updateSeries: vi.fn(), deleteSeries: vi.fn(), pageSeriesCandidates: vi.fn() }))
 vi.mock('../../api/upload', () => ({ resolveUploadUrl: value => value, uploadImage: vi.fn() }))
 vi.mock('../../composables/useCurrentUser', () => ({ useCurrentUser: () => ({ isAdmin: { value: true } }) }))
-vi.mock('../../composables/useDocumentTitle', () => ({ useDocumentTitle: () => ({ setTitle: vi.fn() }) }))
-vi.mock('element-plus', () => ({ ElMessageBox: { confirm: vi.fn() } }))
+vi.mock('../../composables/useDocumentTitle', () => ({ useDocumentTitle: () => ({ setTitle: vi.fn(), setTitleKey: vi.fn() }) }))
+vi.mock('../../ui/feedback', async importOriginal => ({ ...await importOriginal(), confirmAction: vi.fn() }))
 const chapter = (id, visible = true) => ({ id, slug: `chapter-${id}`, title: `章节${id}`, visible, status: visible ? 'PUBLISHED' : 'DRAFT', visibility: 'PUBLIC' })
 const detail = extra => ({ id: 7, title: '学习系列', slug: 'learning', description: '循序渐进', cover: '', status: 'PUBLISHED', revision: 4, ownerId: 2, ownerName: '作者', articleCount: 2, articles: [chapter(1), chapter(2)], ...extra })
 const page = records => ({ records, total: records.length, page: 1, size: 10 })
@@ -33,6 +34,7 @@ const button = name => wrapper.findAll('button').find(node => node.text() === na
 const field = name => wrapper.findAll('label').find(label => label.text().startsWith(name)).find('input,textarea,select')
 beforeEach(() => {
   vi.resetAllMocks()
+  setLocale('zh-CN')
   api.pageSeries.mockResolvedValue(page([detail()]))
   api.getSeries.mockResolvedValue(detail())
   api.pageManagedSeries.mockResolvedValue(page([detail()]))
@@ -42,7 +44,7 @@ beforeEach(() => {
   api.createSeries.mockImplementation(async body => detail({ ...body, revision: 1, articles: body.articleIds.map(id => chapter(id)) }))
   api.updateSeries.mockImplementation(async (_id, body) => detail({ ...body, revision: body.revision + 1, articles: body.articleIds.map(id => chapter(id)) }))
   api.deleteSeries.mockResolvedValue(null)
-  ElMessageBox.confirm.mockResolvedValue('confirm')
+  confirmAction.mockResolvedValue('confirm')
 })
 afterEach(() => { wrapper?.unmount(); document.body.innerHTML = '' })
 
@@ -123,7 +125,7 @@ it('版本冲突保留元数据和章节顺序，不自动重试；显式重新�
   expect(api.updateSeries).toHaveBeenCalledTimes(1)
   api.getManagedSeries.mockResolvedValueOnce(detail({ revision: 6, title: '服务器版本' }))
   await button('重新加载系列').trigger('click'); await flushPromises()
-  expect(ElMessageBox.confirm).toHaveBeenCalled()
+  expect(confirmAction).toHaveBeenCalled()
   expect(field('系列标题').element.value).toBe('服务器版本')
   await wrapper.get('form').trigger('submit'); await flushPromises()
   expect(api.updateSeries).toHaveBeenLastCalledWith('7', expect.objectContaining({ revision: 6 }))
@@ -132,14 +134,14 @@ it('版本冲突保留元数据和章节顺序，不自动重试；显式重新�
 it('未保存时取消离开保留原稿；保存成功后离开不再提示', async () => {
   await open('/my/series/7')
   await field('系列标题').setValue('本地标题')
-  ElMessageBox.confirm.mockRejectedValueOnce(new Error('cancel'))
+  confirmAction.mockRejectedValueOnce(new Error('cancel'))
   await router.push('/series'); await flushPromises()
   expect(router.currentRoute.value.path).toBe('/my/series/7')
   expect(field('系列标题').element.value).toBe('本地标题')
   await wrapper.get('form').trigger('submit'); await flushPromises()
-  ElMessageBox.confirm.mockClear()
+  confirmAction.mockClear()
   await router.push('/series'); await flushPromises()
-  expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+  expect(confirmAction).not.toHaveBeenCalled()
 })
 
 it('删除带当前版本，冲突不跳转；成功只回系列列表', async () => {
@@ -170,7 +172,7 @@ it('拒绝保留地址，空章节系列可保存且失败保留表单', async (
 it('删除确认期间切换到另一系列，迟到确认不得删除新系列或原系列', async () => {
   const confirmation = deferred()
   await open('/my/series/7')
-  ElMessageBox.confirm.mockReturnValueOnce(confirmation.promise)
+  confirmAction.mockReturnValueOnce(confirmation.promise)
   await button('删除系列').trigger('click')
   api.getManagedSeries.mockResolvedValueOnce(detail({ id: 8, title: '另一个系列', revision: 10 }))
   await router.push('/my/series/8'); await flushPromises()

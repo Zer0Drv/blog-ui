@@ -1,66 +1,50 @@
 <template>
-  <div class="notifications">
-    <el-card>
-      <template #header>
-        <div class="header">
-          <span class="title">通知中心</span>
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            :disabled="!items.length"
-            :loading="markingAll"
-            @click="onMarkAllRead"
-          >全部已读</el-button>
-        </div>
-      </template>
+  <section class="notifications" aria-labelledby="notifications-title">
+    <header class="header">
+      <h1 id="notifications-title">{{ tr('title') }}</h1>
+      <button class="ui-button" type="button" :disabled="markingAll || !items.length" :aria-busy="markingAll" @click="onMarkAllRead">
+        {{ tr('markAll') }}
+      </button>
+    </header>
 
-      <el-tabs v-model="activeType" @tab-change="onTypeChange">
-        <el-tab-pane v-for="t in typeTabs" :key="t.value" :label="t.label" :name="t.value" />
-      </el-tabs>
-
-      <el-skeleton v-if="loading" :rows="6" animated />
-      <template v-else>
-        <el-empty v-if="!items.length" description="暂无通知" />
-        <div
-          v-for="n in items"
-          :key="n.id"
-          class="notify-item"
-          :class="{ unread: !n.readFlag }"
-          @click="onClick(n)"
-        >
-          <el-avatar :size="36" :src="resolveUploadUrl(n.actor?.avatar) || undefined">
-            {{ (n.actor?.nickname || n.actor?.username || '系')[0] }}
-          </el-avatar>
-          <div class="notify-body">
-            <div class="notify-line">
-              <span class="actor">{{ n.actor?.nickname || n.actor?.username || '系统' }}</span>
-              <span class="action">{{ actionText(n.type) }}</span>
-              <span v-if="!n.readFlag" class="dot" />
-            </div>
-            <div v-if="n.summary" class="summary">{{ n.summary }}</div>
-            <div class="time">{{ formatTime(n.createTime) }}</div>
-          </div>
-        </div>
-        <div class="pager">
-          <el-pagination
-            v-model:current-page="page"
-            :total="total"
-            :page-size="size"
-            layout="total, prev, pager, next"
-            background
-            @current-change="load"
-          />
-        </div>
+    <UiTabs v-model="activeType" :options="typeTabs" :label="tr('title')" @tab-change="onTypeChange">
+      <template #default="{ value }">
+        <template v-if="value === activeType">
+          <p v-if="loading" class="ui-empty" role="status">{{ t('common.loading') }}</p>
+          <p v-else-if="!items.length" class="ui-empty" role="status">{{ tr('empty') }}</p>
+          <ul v-else class="notification-list">
+            <li v-for="item in items" :key="item.id">
+              <button type="button" class="notify-item" :class="{ unread: !item.readFlag }" @click="onClick(item)">
+                <UiAvatar :name="actorName(item)" :size="36" :src="resolveUploadUrl(item.actor?.avatar)" />
+                <span class="notify-body">
+                  <span class="notify-line">
+                    <strong>{{ actorName(item) }}</strong>
+                    <span class="action">{{ tr(actionKeys[item.type] || 'update') }}</span>
+                    <span v-if="!item.readFlag" class="unread-label">{{ tr('unread') }}</span>
+                  </span>
+                  <span v-if="item.summary" class="summary">{{ item.summary }}</span>
+                  <time v-if="item.createTime" class="time" :datetime="item.createTime">{{ formatDateTime(item.createTime) }}</time>
+                </span>
+              </button>
+            </li>
+          </ul>
+          <UiPagination v-model:current-page="page" :total="total" :page-size="size" hide-on-single-page @current-change="load" />
+        </template>
       </template>
-    </el-card>
-  </div>
+    </UiTabs>
+  </section>
 </template>
 
-<script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+<script setup lang="ts">
+import UiAvatar from '../ui/UiAvatar.vue'
+import UiPagination from '../ui/UiPagination.vue'
+import UiTabs from '../ui/UiTabs.vue'
+import { t } from '../i18n'
+import { formatDateTime } from '../utils/format'
+import type { Notification } from '../api/types'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { notify } from '../ui/feedback'
 import { pageNotifications, markRead, markAllRead } from '../api/notification'
 import { resolveUploadUrl } from '../api/upload'
 import { useRealtimeTopic } from '../composables/useRealtimeTopic'
@@ -71,40 +55,39 @@ import { notifyUnreadChanged } from '../utils/unreadSync'
 const router = useRouter()
 const realtime = useRealtimeStore()
 
-const typeTabs = [
-  { label: '全部', value: '' },
-  { label: '回复', value: 'COMMENT_REPLY' },
-  { label: '@', value: 'MENTION' },
-  { label: '点赞', value: 'ARTICLE_LIKE' },
-    { label: '订阅', value: 'ARTICLE_PUBLISHED' },
-  { label: '关注', value: 'FOLLOW' },
-  { label: '私信', value: 'PRIVATE_MESSAGE' }
-]
+const tr = (key: string) => t(`social.notifications.${key}`)
+const typeTabs = computed(() => [
+  { label: tr('all'), value: '' },
+  { label: tr('replies'), value: 'COMMENT_REPLY' },
+  { label: tr('mentions'), value: 'MENTION' },
+  { label: tr('likes'), value: 'ARTICLE_LIKE' },
+  { label: tr('subscription'), value: 'ARTICLE_PUBLISHED' },
+  { label: tr('follows'), value: 'FOLLOW' },
+  { label: tr('messages'), value: 'PRIVATE_MESSAGE' }
+])
 
 const activeType = ref('')
-const items = ref([])
+const items = ref<Notification[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = 10
 const loading = ref(false)
 const markingAll = ref(false)
 
-function actionText(type) {
-  return {
-    COMMENT_REPLY: '回复了你的评论',
-    MENTION: '在评论中提到了你',
-    ARTICLE_LIKE: '点赞了你的文章',
-      ARTICLE_PUBLISHED: '发布了新文章',
-    COMMENT_LIKE: '点赞了你的评论',
-    FOLLOW: '关注了你',
-    PRIVATE_MESSAGE: '给你发来私信',
-    ARTICLE_FORCE_DELETED: '删除了你的文章',
-    SYSTEM: '系统通知'
-  }[type] || '有新动态'
+const actionKeys: Record<string, string> = {
+  COMMENT_REPLY: 'replied',
+  MENTION: 'mentioned',
+  ARTICLE_LIKE: 'articleLiked',
+  ARTICLE_PUBLISHED: 'published',
+  COMMENT_LIKE: 'commentLiked',
+  FOLLOW: 'followed',
+  PRIVATE_MESSAGE: 'sent',
+  ARTICLE_FORCE_DELETED: 'removed',
+  SYSTEM: 'systemMessage'
 }
 
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
+function actorName(item: Notification) {
+  return item.actor?.nickname || item.actor?.username || tr('system')
 }
 
 let loadGeneration = 0
@@ -127,7 +110,7 @@ function onTypeChange() {
 }
 
 // 单条点击：未读先标记，再按类型跳转
-async function onClick(n) {
+async function onClick(n: Notification) {
   if (!n.readFlag) {
     try {
       await markRead(n.id)
@@ -135,10 +118,9 @@ async function onClick(n) {
       notifyUnreadChanged() // 通知导航栏立即刷新未读徽标
     } catch { /* 拦截器已提示 */ }
   }
-  if (n.type === 'ARTICLE_FORCE_DELETED') {
-    // 文章已被管理员删除：只标记已读，详情已不存在，不跳转
-  } else if (n.contentState && n.contentState !== 'AVAILABLE') {
-    ElMessage.info(n.summary || '相关内容暂不可访问')
+  if (n.type === 'ARTICLE_FORCE_DELETED') return
+  if (n.contentState && n.contentState !== 'AVAILABLE') {
+    notify.info(n.summary || tr('unavailable'))
   } else if (n.type === 'PRIVATE_MESSAGE') {
     router.push('/messages')
   } else if (n.type === 'FOLLOW' && n.actor?.id) {
@@ -155,14 +137,14 @@ async function onMarkAllRead() {
     await markAllRead()
     items.value.forEach(n => { n.readFlag = 1 })
     notifyUnreadChanged() // 通知导航栏立即刷新未读徽标
-    ElMessage.success('已全部标记为已读')
+    notify.success(tr('allRead'))
   } catch { /* 拦截器已提示 */ } finally {
     markingAll.value = false
   }
 }
 
 // Always reload from the authoritative API; late frames must not resurrect withdrawn content.
-function onRealtimeNotification(n) {
+function onRealtimeNotification(n: Notification | null) {
   if (!n) return
   void load()
 }
@@ -172,7 +154,7 @@ useRealtimeTopic('notification', onRealtimeNotification, { poll: load, interval:
 
 // 资料变更（头像/昵称等）时重新拉取通知列表，actor 头像即时刷新
 const offProfileUpdated = onProfileUpdated(load)
-let refreshTimer
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 
 onMounted(() => {
   load()
@@ -180,82 +162,28 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  loadGeneration += 1
   offProfileUpdated()
   clearInterval(refreshTimer)
 })
 </script>
 
-<style scoped>
-.notifications {
-  max-width: 860px;
-  margin: 0 auto;
-}
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.title {
-  font-weight: 600;
-  color: #303133;
-}
+<style scoped lang="less">
+.notifications { max-width: 52rem; margin-inline: auto; }
+.header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-block-end: 1rem; }
+.header h1 { margin: 0; }
+.notification-list { padding: 0; list-style: none; margin: 0 0 1rem; }
 .notify-item {
-  display: flex;
-  gap: 12px;
-  padding: 14px 12px;
-  border-bottom: 1px solid #ebeef5;
-  cursor: pointer;
-  border-radius: 4px;
+  display: flex; align-items: start; gap: .8rem; width: 100%; min-height: 4.25rem; padding: .85rem .65rem;
+  border: 0; border-block-end: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: start; font: inherit; cursor: pointer;
 }
-.notify-item:hover {
-  background: #f5f7fa;
-}
-.notify-item.unread {
-  background: #ecf5ff;
-}
-.notify-item.unread:hover {
-  background: #d9ecff;
-}
-.notify-body {
-  flex: 1;
-  min-width: 0;
-}
-.notify-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  color: #303133;
-}
-.actor {
-  font-weight: 600;
-}
-.action {
-  color: #606266;
-}
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #f56c6c;
-  margin-left: auto;
-}
-.summary {
-  margin-top: 4px;
-  color: #909399;
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.time {
-  margin-top: 4px;
-  color: #c0c4cc;
-  font-size: 12px;
-}
-.pager {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
-}
+.notify-item:hover, .notify-item.unread { background: var(--surface-raised); }
+.notify-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.notify-body { flex: 1; min-width: 0; }
+.notify-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .35rem; }
+.action, .summary, .time { color: var(--muted); }
+.summary, .time { display: block; margin-block-start: .25rem; overflow-wrap: anywhere; }
+.summary { font-size: .9rem; }
+.time { font-size: .8rem; }
+.unread-label { margin-inline-start: auto; font-size: .75rem; border: 1px solid var(--border); border-radius: var(--radius); padding: .05rem .35rem; }
 </style>

@@ -1,3 +1,8 @@
+import { beforeEach as setUp } from 'vitest'
+import { setLocale } from '../../i18n'
+
+setUp(() => setLocale('zh-CN'))
+
 import { expect, it } from 'vitest'
 import { contentAnalyticsCsv } from '../contentAnalyticsCsv'
 

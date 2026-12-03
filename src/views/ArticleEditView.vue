@@ -1,154 +1,167 @@
 <template>
-  <div class="editor-page">
-    <el-card v-loading="pageLoading">
-      <div v-if="loadFailed" role="alert" class="editor-alert">文章工作区无法加载。<el-button @click="loadExisting">重试加载</el-button></div>
-      <div v-if="articleId && !pageLoading && !loadFailed" class="working-state" role="status">
-        <p v-if="isPublished">当前编辑与线上版本分开保存，只有点击「更新发布」才会替换生效内容。</p>
-        <p v-if="hasWorkingCopy">存在未发布的修改草稿{{ workingCopyUpdatedAt ? `（${formatDate(workingCopyUpdatedAt)}）` : '' }}。</p>
-        <p v-if="isScheduled">当前定时发布计划：{{ formatDate(activePublishTime) }}。保存和更新发布均保留此计划。</p>
+  <section class="editor-page" aria-labelledby="editor-workspace-title" :aria-busy="pageLoading">
+    <header class="workspace-header">
+      <div class="workspace-heading">
+        <h1 id="editor-workspace-title">{{ t(articleId ? 'routes.editor-edit' : 'routes.editor-new') }}</h1>
+        <p v-if="autosaveTip" class="autosave-tip" role="status">{{ autosaveTip }}</p>
       </div>
-      <div v-if="conflicted" class="editor-alert" role="alert">
-        <p>服务器已有较新版本，本地修改已保留。请先对比，再决定是否重新加载。</p>
-        <el-button :loading="comparing" @click="compareLatest">对比服务器版本</el-button>
-        <el-button :disabled="saving" @click="reloadLatest">重新加载最新稿</el-button>
+      <div class="actions">
+        <button class="ui-button" type="button" :aria-busy="saving" :disabled="actionsDisabled" @click="onSave('DRAFT')">
+          {{ t(isPublished ? 'editor.saveWorking' : 'editor.saveDraft') }}
+        </button>
+        <button class="ui-button ui-button--primary" type="button" :aria-busy="saving" :disabled="actionsDisabled" @click="openPublishDialog">
+          {{ t(isPublished ? 'editor.publishUpdate' : 'editor.publish') }}
+        </button>
       </div>
-      <el-form label-position="top" :disabled="pageLoading || saving || loadFailed" :inert="pageLoading || saving || loadFailed">
-        <el-form-item label="标题" required>
-          <el-input v-model="form.title" maxlength="200" show-word-limit placeholder="请输入文章标题" />
-        </el-form-item>
-        <el-form-item label="摘要">
-          <el-input
-            v-model="form.summary"
-            type="textarea"
-            :rows="2"
-            maxlength="500"
-            show-word-limit
-            placeholder="留空则自动截取正文前 200 字"
-          />
-        </el-form-item>
-        <!-- 固定链接（Zer0Drv/blog#14）：留空由后端按标题自动生成；编辑留空保持现状 -->
-        <el-form-item label="固定链接（slug）">
-          <el-input
-            v-model="form.slug"
-            maxlength="200"
-            placeholder="留空自动生成；仅小写字母、数字与连字符，如 my-first-post"
-          />
-        </el-form-item>
-        <div class="row">
-          <el-form-item label="封面" class="row-item">
-            <div class="cover-box">
-              <img v-if="form.cover" :src="resolveUploadUrl(form.cover)" class="cover-preview" alt="cover" />
-              <el-upload
-                :show-file-list="false"
-                accept="image/jpeg,image/png,image/gif,image/webp"
-                :http-request="onCoverUpload"
-              >
-                <el-button :loading="coverUploading">{{ form.cover ? '更换封面' : '上传封面' }}</el-button>
-              </el-upload>
-              <el-button @click="pickerVisible = true">从附件库选择</el-button>
-              <el-button v-if="form.cover" link type="danger" @click="form.cover = ''">移除</el-button>
-            </div>
-          </el-form-item>
-          <el-form-item label="分类" class="row-item">
-            <el-tree-select
-              v-model="form.categoryId"
-              :data="categories"
-              :props="{ label: 'name', children: 'children' }"
-              node-key="id"
-              check-strictly
-              clearable
-              :render-after-expand="false"
-              placeholder="选择分类"
-              class="full-width"
-            />
-          </el-form-item>
-          <el-form-item label="标签" class="row-item">
-            <el-select v-model="form.tagIds" multiple clearable placeholder="选择标签" class="full-width">
-              <el-option v-for="t in tags" :key="t.id" :label="t.name" :value="t.id" />
-            </el-select>
-          </el-form-item>
+    </header>
+
+    <div v-if="loadFailed" role="alert" class="workspace-alert">
+      <p>{{ t('editor.loadError') }}</p>
+      <button class="ui-button" type="button" @click="loadExisting">{{ t('editor.retry') }}</button>
+    </div>
+    <div v-if="articleId && !pageLoading && !loadFailed && (isPublished || hasWorkingCopy)" class="working-state" role="status">
+      <p v-if="isPublished">{{ t('editor.onlineSeparate') }}</p>
+      <p v-if="hasWorkingCopy">
+        {{ workingCopyUpdatedAt ? t('editor.workingSince', { time: formatDateTime(workingCopyUpdatedAt) }) : t('editor.workingExists') }}
+      </p>
+      <p v-if="isScheduled">{{ t('editor.keepSchedule', { time: formatDateTime(activePublishTime) }) }}</p>
+    </div>
+    <div v-if="conflicted" class="workspace-alert" role="alert">
+      <p>{{ t('editor.conflict') }}</p>
+      <div class="actions">
+        <button class="ui-button" type="button" :aria-busy="comparing" :disabled="comparing" @click="compareLatest">{{ t('editor.compareLatest') }}</button>
+        <button class="ui-button" type="button" :disabled="saving" @click="reloadLatest">{{ t('editor.reloadLatest') }}</button>
+      </div>
+    </div>
+
+    <div class="workspace-tools" :inert="workspaceLocked">
+      <button class="ui-button ui-button--text" type="button" :aria-busy="importing" :disabled="importing" @click="triggerImport">{{ t('editor.import') }}</button>
+      <input ref="importInput" type="file" :accept="IMPORT_ACCEPT" hidden @change="onImportFile" />
+      <template v-if="articleId">
+        <button class="ui-button ui-button--text" type="button" :aria-busy="exporting" :disabled="exporting" @click="onExport">{{ t('editor.export') }}</button>
+        <button class="ui-button ui-button--text" type="button" :disabled="actionsDisabled" @click="historyVisible = true">{{ t('editor.history') }}</button>
+        <button class="ui-button ui-button--text" type="button" :disabled="actionsDisabled" @click="previewWorkingCopy">{{ t('editor.preview') }}</button>
+        <button class="ui-button ui-button--danger ui-button--text" type="button" v-if="hasWorkingCopy || autosave.dirty.value" :disabled="actionsDisabled" @click="discardWorkingCopy">
+          {{ t('editor.discard') }}
+        </button>
+      </template>
+    </div>
+
+    <form class="editor-grid" :inert="workspaceLocked" @submit.prevent>
+      <section class="ui-panel manuscript">
+        <div class="editor-field">
+          <label for="article-title">{{ t('editor.title') }}</label>
+          <UiInput v-model="form.title" id="article-title" maxlength="200" :placeholder="t('editor.titleHint')" required />
         </div>
+        <div class="editor-field">
+          <label for="article-summary">{{ t('editor.summary') }}</label>
+          <UiInput v-model="form.summary" id="article-summary" type="textarea" :rows="2" maxlength="500" :placeholder="t('editor.summaryHint')" />
+        </div>
+        <div class="manuscript-heading">
+          <h2 id="article-body-label">{{ t('editor.body') }}</h2>
+          <fieldset class="ui-radio-group editor-mode" :disabled="modeLocked" :aria-label="t('editor.mode')" :aria-describedby="modeLocked ? 'article-mode-lock' : undefined">
+            <label><input type="radio" name="form-editorType" value="MARKDOWN" v-model="form.editorType" @change="onEditorTypeChange(form.editorType)" /> Markdown</label>
+            <label><input type="radio" name="form-editorType" value="RICHTEXT" v-model="form.editorType" @change="onEditorTypeChange(form.editorType)" /> {{ t('editor.richText') }}</label>
+          </fieldset>
+        </div>
+        <p v-if="modeLocked" class="field-note" id="article-mode-lock">{{ t('editor.modeLocked') }}</p>
+        <div class="editor-wrap" role="group" aria-labelledby="article-body-label">
+          <MdEditor
+            v-if="form.editorType === 'MARKDOWN'"
+            v-model="mdContent"
+            :editor-id="mdEditorId"
+            :language="locale"
+            :theme="resolvedTheme"
+            :on-upload-img="onMdUploadImg"
+            :placeholder="t('editor.markdownHint')"
+            class="markdown-editor"
+          />
+          <RichEditor v-else v-model="htmlContent" :placeholder="t('editor.bodyHint')" />
+        </div>
+      </section>
 
-        <el-form-item label="可见性">
-          <el-radio-group v-model="form.visibility" @change="form.accessPassword = ''">
-            <el-radio value="PUBLIC">公开</el-radio>
-            <el-radio value="PASSWORD">密码保护</el-radio>
-            <el-radio value="PRIVATE">私密（仅作者和管理员）</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item v-if="form.visibility === 'PASSWORD'" label="访问口令" :required="!form.hasAccessPassword">
-          <el-input v-model="form.accessPassword" type="password" show-password maxlength="64"
-            autocomplete="new-password" :placeholder="form.hasAccessPassword ? '留空保留原口令；填写则更换口令' : '设置 4~64 个字符的访问口令'" />
-        </el-form-item>
-        <el-form-item label="编辑模式">
-          <el-radio-group
-            v-model="form.editorType"
-            :disabled="modeLocked"
-            @change="onEditorTypeChange"
-          >
-            <el-radio-button value="MARKDOWN">Markdown</el-radio-button>
-            <el-radio-button value="RICHTEXT">富文本</el-radio-button>
-          </el-radio-group>
-          <span v-if="modeLocked" class="lock-tip">编辑已有文章时模式已锁定（{{ form.editorType }}）</span>
-        </el-form-item>
-
-        <el-form-item label="正文" required>
-          <div class="editor-wrap">
-            <MdEditor
-              v-if="form.editorType === 'MARKDOWN'"
-              v-model="mdContent"
-              :editor-id="mdEditorId"
-              :on-upload-img="onMdUploadImg"
-              placeholder="支持 Markdown 语法，可直接粘贴/上传图片"
-              style="height: 520px"
-            />
-            <RichEditor v-else v-model="htmlContent" />
+      <aside class="ui-panel metadata" :aria-label="t('editor.details')">
+        <h2>{{ t('editor.details') }}</h2>
+        <div class="editor-field">
+          <label for="article-slug">{{ t('editor.slug') }}</label>
+          <UiInput v-model="form.slug" id="article-slug" maxlength="200" placeholder="my-first-post" aria-describedby="article-slug-hint" />
+          <p class="field-note" id="article-slug-hint">{{ t('editor.slugHint') }}</p>
+        </div>
+        <div class="editor-field">
+          <label for="article-category">{{ t('editor.category') }}</label>
+          <select v-model="form.categoryId" id="article-category" class="ui-field">
+            <option :value="null">{{ t('editor.noCategory') }}</option>
+            <option v-if="form.categoryId != null && !categoryOptions.some(item => item.id === form.categoryId)" :value="form.categoryId">
+              {{ t('editor.missingCategory', { id: form.categoryId }) }}
+            </option>
+            <option v-for="item in categoryOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
+          </select>
+        </div>
+        <details class="tag-picker">
+          <summary>{{ t('editor.tags') }} <span v-if="form.tagIds.length">{{ formatNumber(form.tagIds.length) }}</span></summary>
+          <label class="tag-search">
+            <span class="sr-only">{{ t('editor.findTags') }}</span>
+            <UiInput v-model="tagQuery" type="search" :placeholder="t('editor.findTags')" />
+          </label>
+          <div class="tag-list">
+            <label v-for="tag in filteredTags" :key="tag.id"><input type="checkbox" v-model="form.tagIds" :value="tag.id" /> {{ tag.name }}</label>
+            <p v-if="!filteredTags.length" class="field-note">{{ t('editor.noTags') }}</p>
           </div>
-        </el-form-item>
+          <button v-if="form.tagIds.length" class="ui-button ui-button--text" type="button" @click="form.tagIds = []">{{ t('editor.clearTags') }}</button>
+        </details>
 
-        <div class="actions">
-          <span v-if="autosaveTip" class="autosave-tip">{{ autosaveTip }}</span>
-          <!-- 导入 .md/.zip：创建新草稿并跳转；导出：仅已保存的文章可导出 -->
-          <el-button :loading="importing" @click="triggerImport">导入</el-button>
-          <input
-            ref="importInput"
-            type="file"
-            :accept="IMPORT_ACCEPT"
-            style="display: none"
-            @change="onImportFile"
+        <fieldset class="editor-field visibility-field">
+          <legend>{{ t('editor.visibility') }}</legend>
+          <label v-for="option in visibilityOptions" :key="option.value">
+            <input type="radio" name="form-visibility" :value="option.value" v-model="form.visibility" @change="form.accessPassword = ''" />
+            {{ t(option.label) }}
+          </label>
+        </fieldset>
+        <div class="editor-field" v-if="form.visibility === 'PASSWORD'">
+          <label for="article-access-password">{{ t('editor.accessPassword') }}</label>
+          <UiInput
+            v-model="form.accessPassword"
+            id="article-access-password"
+            type="password"
+            show-password
+            maxlength="64"
+            autocomplete="new-password"
+            :required="!form.hasAccessPassword"
+            :placeholder="t(form.hasAccessPassword ? 'editor.keepPassword' : 'editor.newPassword')"
           />
-          <el-button v-if="articleId" :loading="exporting" @click="onExport">导出</el-button>
-          <el-button v-if="articleId" :disabled="actionsDisabled" @click="historyVisible = true">历史版本</el-button>
-          <el-button v-if="articleId" :disabled="actionsDisabled" @click="previewWorkingCopy">预览修改</el-button>
-          <el-button v-if="articleId && (hasWorkingCopy || autosave.dirty.value)" :disabled="actionsDisabled" @click="discardWorkingCopy">放弃修改</el-button>
-          <el-button :loading="saving" :disabled="actionsDisabled" @click="onSave('DRAFT')">{{ isPublished ? '保存修改草稿' : '保存草稿' }}</el-button>
-          <el-button type="primary" :loading="saving" :disabled="actionsDisabled" @click="openPublishDialog">{{ isPublished ? '更新发布' : '发布' }}</el-button>
         </div>
-      </el-form>
-    </el-card>
+        <div class="editor-field">
+          <h3>{{ t('editor.cover') }}</h3>
+          <img v-if="form.cover" :src="resolveUploadUrl(form.cover)" class="cover-preview" :alt="t('editor.cover')" />
+          <div class="cover-box">
+            <UiFilePicker accept="image/jpeg,image/png,image/gif,image/webp" :request="onCoverUpload">
+              <button class="ui-button" type="button" :aria-busy="coverUploading" :disabled="coverUploading">
+                {{ t(form.cover ? 'editor.replaceCover' : 'editor.uploadCover') }}
+              </button>
+            </UiFilePicker>
+            <button class="ui-button" type="button" @click="pickerVisible = true">{{ t('editor.chooseCover') }}</button>
+            <button class="ui-button ui-button--danger ui-button--text" type="button" v-if="form.cover" @click="form.cover = ''">{{ t('editor.removeCover') }}</button>
+          </div>
+        </div>
+      </aside>
+    </form>
 
-    <!-- 发布方式弹窗：立即 / 定时 -->
-    <el-dialog v-model="publishDialogVisible" title="发布文章" width="420px">
-      <el-radio-group v-model="publishMode">
-        <el-radio value="now">立即发布</el-radio>
-        <el-radio value="schedule">定时发布</el-radio>
-      </el-radio-group>
-      <div v-if="publishMode === 'schedule'" class="schedule-box">
-        <el-date-picker
-          v-model="publishTime"
-          type="datetime"
-          placeholder="选择发布时间"
-          :disabled-date="disabledPublishDate"
-        />
-        <div class="schedule-tip">发布时间需晚于当前时间至少 5 分钟</div>
+    <UiDialog v-model="publishDialogVisible" :title="t('editor.publishArticle')" width="420px">
+      <fieldset class="ui-radio-group" :aria-label="t('editor.publishWhen')">
+        <label><input type="radio" name="publishMode" value="now" v-model="publishMode" /> {{ t('editor.publishNow') }}</label>
+        <label><input type="radio" name="publishMode" value="schedule" v-model="publishMode" /> {{ t('editor.schedule') }}</label>
+      </fieldset>
+      <div v-if="publishMode === 'schedule'" class="editor-field schedule-box">
+        <label for="article-publish-time">{{ t('editor.scheduleTime') }}</label>
+        <input v-model="publishTime" id="article-publish-time" class="ui-field" type="datetime-local" :min="earliestPublishTime" step="1" aria-describedby="article-schedule-hint" />
+        <p class="field-note" id="article-schedule-hint">{{ t('articleDraft.invalidSchedule') }}</p>
       </div>
       <template #footer>
-        <el-button @click="publishDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="confirmPublish">确认发布</el-button>
+        <button class="ui-button" type="button" @click="publishDialogVisible = false">{{ t('editor.cancel') }}</button>
+        <button class="ui-button ui-button--primary" type="button" :aria-busy="saving" :disabled="saving" @click="confirmPublish">{{ t('editor.confirmPublish') }}</button>
       </template>
-    </el-dialog>
+    </UiDialog>
 
-    <!-- 历史版本抽屉 -->
     <VersionHistoryDrawer
       v-if="articleId"
       v-model:visible="historyVisible"
@@ -157,30 +170,33 @@
       @restore="restoreVersion"
     />
 
-    <el-dialog v-model="previewVisible" title="修改草稿预览" width="min(800px, 94vw)">
+    <UiDialog v-model="previewVisible" :title="t('editor.workingPreview')" width="min(800px, 94vw)">
       <template v-if="preview">
-        <h2>{{ preview.title }}</h2><p>{{ preview.summary }}</p>
-        <MdContentPreview v-if="preview.editorType === 'MARKDOWN'" :content="preview.content || ''" :editor-id="`working-preview-${articleId}`" />
-        <div v-else class="rich-preview" v-html="sanitizeHtml(preview.content || '')"></div>
+        <h2>{{ preview.title }}</h2>
+        <p>{{ preview.summary }}</p>
+        <MdContentPreview v-if="preview.editorType === 'MARKDOWN'" :content="preview.content || ''" :editor-id="'working-preview-' + articleId" />
+        <div v-else class="rich-preview" v-html="sanitizeHtml(preview.content || '')" />
       </template>
-    </el-dialog>
-    <el-dialog v-model="comparisonVisible" title="版本对比" width="min(1100px, 96vw)">
+    </UiDialog>
+    <UiDialog v-model="comparisonVisible" :title="t('editor.versionCompare')" width="min(1100px, 96vw)">
       <div v-if="comparison" class="comparison-grid">
-        <section><h3>本地修改</h3><p>{{ form.title }}</p><textarea aria-label="本地正文" readonly :value="currentContent()" /></section>
-        <section><h3>服务器版本</h3><p>{{ comparison.title }}</p><textarea aria-label="服务器正文" readonly :value="comparison.content || ''" /></section>
+        <section><h3>{{ t('editor.localChanges') }}</h3><p>{{ form.title }}</p><textarea :aria-label="t('editor.localBody')" readonly :value="currentContent()" /></section>
+        <section><h3>{{ t('editor.serverVersion') }}</h3><p>{{ comparison.title }}</p><textarea :aria-label="t('editor.serverBody')" readonly :value="comparison.content || ''" /></section>
       </div>
-      <p>对比不会覆盖本地内容。复制需要保留的内容后，可重新加载最新稿。</p>
-    </el-dialog>
+      <p>{{ t('editor.compareHelp') }}</p>
+    </UiDialog>
 
-    <!-- 封面附件库选择 -->
     <AttachmentPicker v-model:visible="pickerVisible" @select="onPickCover" />
-  </div>
+  </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import UiInput from '../ui/UiInput.vue'
+import UiFilePicker from '../ui/UiFilePicker.vue'
+import UiDialog from '../ui/UiDialog.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { notify, confirmAction } from '../ui/feedback'
 import { MdEditor } from 'md-editor-v3'
 import '../lib/mdEditorConfig'
 import 'md-editor-v3/lib/style.css'
@@ -207,6 +223,7 @@ import { sanitizeHtml } from '../utils/sanitize'
 import { IMPORT_ACCEPT, useArticleImport } from '../composables/useArticleImport'
 import {
   DRAFT_NEW_KEY,
+  PUBLISH_LEAD_MS,
   articleToFormState,
   buildAutosaveBody,
   canEditArticle,
@@ -220,41 +237,60 @@ import {
   validatePublishTime
 } from '../utils/articleEdit'
 import { useArticleAutosave } from '../composables/useArticleAutosave'
+import type { Article, ArticleDraft, ArticleSave, ArticleStatus, ArticleVisibility, Category, EditorType, Id, Tag } from '../api/types'
+import { locale, t } from '../i18n'
+import { resolvedTheme } from '../preferences'
+import { formatDateTime, formatNumber } from '../utils/format'
+
+interface WorkspaceContext { id: Id | null; generation: number }
+interface ArticleForm {
+  title: string
+  summary: string
+  slug: string
+  cover: string
+  categoryId: Id | null
+  tagIds: Id[]
+  editorType: EditorType
+  visibility: ArticleVisibility
+  accessPassword: string
+  hasAccessPassword: boolean
+}
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
 // MainLayout 按编辑路径重建组件；ID 固定属于本次表单，卸载时不能读取目标路由的 ID。
-const articleId = ref(route.params.id || null)
+const articleId = ref<Id | null>(typeof route.params.id === 'string' ? route.params.id : null)
 let active = true
 let documentGeneration = 0
 let contentGeneration = 0
 let coverUploadSequence = 0
-const captureContext = () => ({ id: articleId.value, generation: documentGeneration })
-const ownsContext = context => active && context.id === articleId.value && context.generation === documentGeneration
+const captureContext = (): WorkspaceContext => ({ id: articleId.value, generation: documentGeneration })
+const ownsContext = (context: WorkspaceContext) => active && context.id === articleId.value && context.generation === documentGeneration
 onBeforeUnmount(() => { active = false })
 const modeLocked = ref(false)
 const pageLoading = ref(true)
 const saving = ref(false)
 const coverUploading = ref(false)
 const loadFailed = ref(false)
-const editRevision = ref(null)
-const activeStatus = ref('DRAFT')
-const activePublishTime = ref(null)
+const editRevision = ref<number | null>(null)
+const activeStatus = ref<ArticleStatus>('DRAFT')
+const activePublishTime = ref<string | null>(null)
 const hasWorkingCopy = ref(false)
-const workingCopyUpdatedAt = ref(null)
+const workingCopyUpdatedAt = ref<string | null>(null)
 const conflicted = ref(false)
 const comparing = ref(false)
 const comparisonVisible = ref(false)
-const comparison = ref(null)
+const comparison = ref<Article | null>(null)
 const previewVisible = ref(false)
-const preview = ref(null)
+const preview = ref<Article | null>(null)
 const isPublished = computed(() => activeStatus.value === 'PUBLISHED')
-const actionsDisabled = computed(() => pageLoading.value || saving.value || loadFailed.value || conflicted.value)
+const workspaceLocked = computed(() => pageLoading.value || saving.value || loadFailed.value)
+const actionsDisabled = computed(() => workspaceLocked.value || conflicted.value)
 const isScheduled = computed(() => isPublished.value && activePublishTime.value && new Date(activePublishTime.value).getTime() > Date.now())
 
-const form = reactive({
+const form = reactive<ArticleForm>({
   title: '',
   summary: '',
   slug: '',
@@ -268,13 +304,30 @@ const form = reactive({
 })
 const mdContent = ref('')
 const htmlContent = ref('')
-const categories = ref([])
-const tags = ref([])
+const categories = ref<Category[]>([])
+const tags = ref<Tag[]>([])
+const tagQuery = ref('')
+const filteredTags = computed(() => {
+  const keyword = tagQuery.value.trim().toLocaleLowerCase(locale.value)
+  return tags.value.filter(tag => tag.name.toLocaleLowerCase(locale.value).includes(keyword))
+})
+function flattenCategories(nodes: Category[], depth = 0): { id: Id; label: string }[] {
+  return nodes.flatMap(node => [
+    { id: node.id, label: '– '.repeat(depth) + node.name },
+    ...flattenCategories(node.children ?? [], depth + 1)
+  ])
+}
+const categoryOptions = computed(() => flattenCategories(categories.value))
+const visibilityOptions = [
+  { value: 'PUBLIC', label: 'editor.public' },
+  { value: 'PASSWORD', label: 'editor.restricted' },
+  { value: 'PRIVATE', label: 'editor.private' }
+] as const
 
 const mdEditorId = `md-editor-${articleId.value || 'new'}`
 
 /* ---------- Markdown 图片上传 ---------- */
-async function onMdUploadImg(files, callback) {
+async function onMdUploadImg(files: File[], callback: (urls: string[]) => void) {
   const context = captureContext()
   const generation = contentGeneration
   try {
@@ -284,7 +337,7 @@ async function onMdUploadImg(files, callback) {
 }
 
 /* ---------- 封面上传 ---------- */
-async function onCoverUpload({ file }) {
+async function onCoverUpload({ file }: { file: File }) {
   const context = captureContext()
   const generation = contentGeneration
   const sequence = ++coverUploadSequence
@@ -293,16 +346,16 @@ async function onCoverUpload({ file }) {
     const data = await uploadImage(file)
     if (!ownsContext(context) || generation !== contentGeneration || sequence !== coverUploadSequence) return
     form.cover = data.url
-    ElMessage.success('封面上传成功')
+    notify.success(t('editor.coverUploaded'))
   } catch { /* 拦截器已提示 */ } finally {
     if (ownsContext(context) && sequence === coverUploadSequence) coverUploading.value = false
   }
 }
 
 /* ---------- 模式切换 ---------- */
-const prevEditorType = ref('MARKDOWN')
+const prevEditorType = ref<EditorType>('MARKDOWN')
 
-function onEditorTypeChange(val) {
+function onEditorTypeChange(val: EditorType) {
   const context = captureContext()
   const generation = contentGeneration
   const prev = prevEditorType.value
@@ -316,10 +369,10 @@ function onEditorTypeChange(val) {
   }
   // 先回滚，确认后再切换
   form.editorType = prev
-  ElMessageBox.confirm(
-    'Markdown 与富文本内容不互通，切换后原内容不会自动转换，确认切换？',
-    '切换编辑模式',
-    { type: 'warning', confirmButtonText: '切换', cancelButtonText: '取消' }
+  confirmAction(
+    t('editor.switchHelp'),
+    t('editor.switchMode'),
+    { type: 'warning', confirmButtonText: t('editor.switch'), cancelButtonText: t('editor.cancel') }
   ).then(() => {
     if (!ownsContext(context) || generation !== contentGeneration) return
     form.editorType = val
@@ -335,7 +388,7 @@ const autosave = useArticleAutosave({
     ...(articleId.value && form.visibility === 'PASSWORD' && form.accessPassword ? { accessPassword: form.accessPassword } : {})
   }),
   saveRemote: async (id, body) => {
-    if (conflicted.value) throw Object.assign(new Error('编辑冲突'), { code: '40901' })
+    if (conflicted.value) throw Object.assign(new Error(t('editor.conflict')), { code: '40901' })
     const context = captureContext()
     // Only our own successful writes advance this token, including queued teardown saves.
     const data = await autosaveArticle(id, { ...body, editRevision: editRevision.value })
@@ -345,11 +398,11 @@ const autosave = useArticleAutosave({
   onError: handleSaveError
 })
 const autosaveTip = computed(() => !articleId.value && form.accessPassword
-  ? '正文草稿可保存到本地；访问口令需正式保存'
+  ? t('editor.passwordDraft')
   : autosave.tip.value)
 
-function receiveRevision(data) {
-  if (!data || data.editRevision == null) throw new Error('文章工作区缺少修订号，请重新加载')
+function receiveRevision(data: Article) {
+  if (!data || data.editRevision == null) throw new Error(t('editor.missingRevision'))
   editRevision.value = data.editRevision
   if (!active) return
   hasWorkingCopy.value = !!data.hasWorkingCopy
@@ -359,16 +412,16 @@ function receiveRevision(data) {
   if (data.visibility === form.visibility && data.passwordConfigured != null) form.hasAccessPassword = data.passwordConfigured
 }
 
-function handleSaveError(error) {
-  if (active && String(error.code) === '40901') conflicted.value = true
+function handleSaveError(error: unknown) {
+  if (active && error && typeof error === 'object' && 'code' in error && String(error.code) === '40901') conflicted.value = true
 }
 
 async function protectDraft() {
   if (saving.value) return false
   if (await autosave.flush()) return true
   try {
-    await ElMessageBox.confirm('草稿未能保存，离开将丢失未保存的修改，仍要离开？', '未保存的修改', {
-      type: 'warning', confirmButtonText: '仍然离开', cancelButtonText: '继续编辑'
+    await confirmAction(t('editor.leavePrompt'), t('editor.unsaved'), {
+      type: 'warning', confirmButtonText: t('editor.leave'), cancelButtonText: t('editor.continue')
     })
     autosave.markClean()
     return true
@@ -384,13 +437,13 @@ watch(
   autosave.notifyChanged
 )
 
-function beforeUnload(event) {
+function beforeUnload(event: BeforeUnloadEvent) {
   if (autosave.dirty.value || saving.value) { event.preventDefault(); event.returnValue = '' }
 }
 window.addEventListener('beforeunload', beforeUnload)
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 
-function fillDraft(draft) {
+function fillDraft(draft: ArticleDraft) {
   invalidateUploads()
   const { content, ...formPatch } = draftToFormPatch(draft)
   Object.assign(form, formPatch)
@@ -405,13 +458,13 @@ function currentContent() {
   return form.editorType === 'MARKDOWN' ? mdContent.value : htmlContent.value
 }
 
-async function onSave(status, publishTime) {
+async function onSave(status: 'DRAFT' | 'PUBLISHED', publishTime?: string) {
   if (!active || pageLoading.value || loadFailed.value || saving.value || conflicted.value) return
   const context = captureContext()
   const content = currentContent()
   const v = validateArticle(form, content)
   if (!v.ok) {
-    ElMessage.warning(v.message)
+    notify.warning(v.message)
     return
   }
   saving.value = true
@@ -419,7 +472,7 @@ async function onSave(status, publishTime) {
     // 正式保存必须排在自动保存之后，防止旧草稿在服务端清场后才写入。
     if (!await autosave.flush()) return
     if (!ownsContext(context)) return
-    const body = {
+    const body: ArticleSave = {
       title: form.title.trim(),
       content,
       editorType: form.editorType,
@@ -436,9 +489,9 @@ async function onSave(status, publishTime) {
     }
     // 定时发布：仅在发布且选择了未来时间时携带（草稿忽略）
     if (status === 'PUBLISHED' && publishTime && !isPublished.value) body.publishTime = publishTime
-    let newId = null
+    let newId: Id | null = null
     const wasPublished = isPublished.value
-    if (articleId.value) {
+    if (context.id != null) {
       const data = status === 'PUBLISHED'
         ? await publishArticle(context.id, body)
         : await updateArticle(context.id, body)
@@ -455,11 +508,9 @@ async function onSave(status, publishTime) {
     await nextTick()
     autosave.clearDraft()
     publishDialogVisible.value = false
-    ElMessage.success(
-      status === 'PUBLISHED'
-        ? (wasPublished ? '更新发布成功' : publishTime ? '已设置定时发布' : '发布成功')
-        : wasPublished ? '修改草稿已保存' : '草稿已保存'
-    )
+    notify.success(t(status === 'PUBLISHED'
+      ? (wasPublished ? 'editor.updateSuccess' : publishTime ? 'editor.scheduledSuccess' : 'editor.publishSuccess')
+      : wasPublished ? 'editor.savedWorking' : 'editor.savedDraft'))
     if (newId) {
       // 先清场、退出 saving，再导航；路由守卫不会重复保存本地草稿。
       saving.value = false
@@ -472,39 +523,34 @@ async function onSave(status, publishTime) {
 
 /* ---------- 发布弹窗（立即/定时） ---------- */
 const publishDialogVisible = ref(false)
-const publishMode = ref('now')
-const publishTime = ref(null)
+const publishMode = ref<'now' | 'schedule'>('now')
+const publishTime = ref('')
+const earliestPublishTime = ref('')
 
 async function openPublishDialog() {
   const context = captureContext()
   if (isPublished.value) {
     try {
-      await ElMessageBox.confirm(`更新发布会替换生效内容${isScheduled.value ? '，并保留当前定时发布计划' : '，发布时间保持不变'}。确认继续？`,
-        '更新发布', { type: 'warning', confirmButtonText: '确认更新', cancelButtonText: '取消' })
+      await confirmAction(t(isScheduled.value ? 'editor.updateScheduledPrompt' : 'editor.updatePrompt'),
+        t('editor.publishUpdate'), { type: 'warning', confirmButtonText: t('editor.confirmUpdate'), cancelButtonText: t('editor.cancel') })
     } catch { return }
     if (ownsContext(context)) onSave('PUBLISHED')
     return
   }
   publishMode.value = 'now'
-  publishTime.value = null
+  publishTime.value = ''
+  earliestPublishTime.value = formatLocalDateTime(new Date(Date.now() + PUBLISH_LEAD_MS))
   publishDialogVisible.value = true
-}
-
-// 禁选今天以前的日期；具体时刻在确认时校验
-function disabledPublishDate(date) {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  return date.getTime() < today.getTime()
 }
 
 function confirmPublish() {
   if (publishMode.value === 'schedule') {
     const v = validatePublishTime(publishTime.value)
     if (!v.ok) {
-      ElMessage.warning(v.message)
+      notify.warning(v.message)
       return
     }
-    onSave('PUBLISHED', formatLocalDateTime(publishTime.value))
+    onSave('PUBLISHED', formatLocalDateTime(new Date(publishTime.value)))
   } else {
     onSave('PUBLISHED')
   }
@@ -513,14 +559,14 @@ function confirmPublish() {
 /* ---------- 封面：附件库选择 ---------- */
 const pickerVisible = ref(false)
 
-function onPickCover(url) {
+function onPickCover(url: string) {
   form.cover = url
 }
 
 /* ---------- 导入 / 导出（issue #16）---------- */
 // 导入创建新草稿并跳到其编辑页（当前编辑内容由自动保存/本地草稿链路保护）；
 // 批量导入结果无单篇可跳，回我的文章列表看草稿清单
-const importInput = ref(null)
+const importInput = ref<HTMLInputElement | null>(null)
 const { importing, handleFile: handleImportFile } = useArticleImport({
   onImported: item => active && router.push(`/editor/${item.id}`),
   onBatchDone: () => active && router.push({ name: 'my-articles' })
@@ -530,9 +576,10 @@ function triggerImport() {
   importInput.value?.click()
 }
 
-async function onImportFile(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
+async function onImportFile(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const file = event.target.files?.[0]
+  event.target.value = ''
   await handleImportFile(file)
 }
 
@@ -540,6 +587,7 @@ async function onImportFile(e) {
 const exporting = ref(false)
 
 async function onExport() {
+  if (articleId.value == null) return
   exporting.value = true
   try {
     await exportArticle(articleId.value, form.editorType === 'RICHTEXT' ? 'html' : 'md')
@@ -551,18 +599,19 @@ async function onExport() {
 /* ---------- 历史版本 ---------- */
 const historyVisible = ref(false)
 
-async function applySaved(data) {
+async function applySaved(data: Article) {
   fillArticle(data)
   await nextTick()
   autosave.markClean()
 }
 
-async function restoreVersion(version) {
+async function restoreVersion(version: number) {
   if (!active || saving.value || conflicted.value) return
   const context = captureContext()
+  if (context.id == null) return
   try {
-    await ElMessageBox.confirm(`确认恢复到版本 v${version}？这会替换当前编辑内容，包括未保存的修改。${isPublished.value ? '恢复内容将作为修改草稿，线上版本保持不变。' : ''}`,
-      '恢复版本', { type: 'warning', confirmButtonText: '恢复', cancelButtonText: '取消' })
+    await confirmAction(t(isPublished.value ? 'editor.restoreWorkingPrompt' : 'editor.restorePrompt', { version }),
+      t('editor.restoreVersion'), { type: 'warning', confirmButtonText: t('editor.restore'), cancelButtonText: t('editor.cancel') })
   } catch { return }
   if (!ownsContext(context)) return
   saving.value = true
@@ -572,7 +621,7 @@ async function restoreVersion(version) {
     if (!ownsContext(context)) return
     await applySaved(data)
     historyVisible.value = false
-    ElMessage.success(isPublished.value ? '历史版本已恢复为修改草稿' : '历史版本已恢复')
+    notify.success(t(isPublished.value ? 'editor.restoredWorking' : 'editor.restoredVersion'))
   } catch (error) { handleSaveError(error) }
   finally { if (ownsContext(context)) saving.value = false }
 }
@@ -580,9 +629,10 @@ async function restoreVersion(version) {
 async function discardWorkingCopy() {
   if (!active || saving.value || conflicted.value) return
   const context = captureContext()
+  if (context.id == null) return
   try {
-    await ElMessageBox.confirm('放弃修改会移除工作稿及当前未保存的编辑，已生效的文章内容保持不变。', '放弃修改',
-      { type: 'warning', confirmButtonText: '确认放弃', cancelButtonText: '继续编辑' })
+    await confirmAction(t('editor.discardPrompt'), t('editor.discard'),
+      { type: 'warning', confirmButtonText: t('editor.confirmDiscard'), cancelButtonText: t('editor.continue') })
   } catch { return }
   if (!ownsContext(context)) return
   saving.value = true
@@ -592,7 +642,7 @@ async function discardWorkingCopy() {
     const data = await discardArticleWorkingCopy(context.id, editRevision.value)
     if (!ownsContext(context)) return
     await applySaved(data)
-    ElMessage.success('已放弃修改，生效内容保持不变')
+    notify.success(t('editor.discardSuccess'))
   } catch (error) { handleSaveError(error) }
   finally { if (ownsContext(context)) saving.value = false }
 }
@@ -600,6 +650,7 @@ async function discardWorkingCopy() {
 async function previewWorkingCopy() {
   if (!active || saving.value || conflicted.value) return
   const context = captureContext()
+  if (context.id == null) return
   saving.value = true
   try {
     if (!await autosave.flush() || !ownsContext(context)) return
@@ -615,6 +666,7 @@ async function previewWorkingCopy() {
 async function compareLatest() {
   if (!active || comparing.value) return
   const context = captureContext()
+  if (context.id == null) return
   comparing.value = true
   try {
     const data = await getArticleEditing(context.id)
@@ -626,9 +678,10 @@ async function compareLatest() {
 async function reloadLatest() {
   if (!active || saving.value) return
   const context = captureContext()
+  if (context.id == null) return
   try {
-    await ElMessageBox.confirm('重新加载会替换本地修改，请先复制需要保留的内容。', '重新加载最新稿',
-      { type: 'warning', confirmButtonText: '放弃本地修改', cancelButtonText: '继续编辑' })
+    await confirmAction(t('editor.reloadPrompt'), t('editor.reloadLatest'),
+      { type: 'warning', confirmButtonText: t('editor.discardLocal'), cancelButtonText: t('editor.continue') })
   } catch { return }
   if (!ownsContext(context)) return
   saving.value = true
@@ -644,7 +697,7 @@ async function reloadLatest() {
   finally { if (ownsContext(context)) saving.value = false }
 }
 
-function fillArticle(a) {
+function fillArticle(a: Article) {
   invalidateUploads()
   receiveRevision(a)
   const s = articleToFormState(a)
@@ -673,11 +726,10 @@ function invalidateUploads() {
 }
 
 /* ---------- 初始化 ---------- */
-function formatDate(value) { return value ? String(value).replace('T', ' ').slice(0, 16) : '' }
-
 async function loadExisting() {
   documentGeneration++
   const context = captureContext()
+  if (context.id == null) return
   pageLoading.value = true
   loadFailed.value = false
   let recoveredLegacy = false
@@ -685,7 +737,7 @@ async function loadExisting() {
     const a = await getArticleEditing(context.id)
     if (!ownsContext(context)) return
     if (!canEditArticle(auth.user, a)) {
-      ElMessage.warning('只能编辑自己的文章')
+      notify.warning(t('editor.authorOnly'))
       router.replace({ name: 'my-articles' })
       return
     }
@@ -695,9 +747,9 @@ async function loadExisting() {
       try {
         const draft = await getAutosave(context.id)
         if (!ownsContext(context)) return
-        if (shouldOfferServerDraft(draft, a.updateTime)) {
-          await ElMessageBox.confirm(`检测到旧自动保存草稿（${formatClock(draft.savedAt)}），恢复到当前编辑？线上内容不会改变。`,
-            '恢复草稿', { type: 'info', confirmButtonText: '恢复', cancelButtonText: '不恢复' })
+        if (draft && draft.savedAt != null && shouldOfferServerDraft(draft, a.updateTime)) {
+          await confirmAction(t('editor.legacyDraft', { time: formatClock(draft.savedAt) }),
+            t('editor.restoreDraft'), { type: 'info', confirmButtonText: t('editor.restore'), cancelButtonText: t('editor.skipRestore') })
             .then(() => { if (ownsContext(context)) { fillDraft(draft); recoveredLegacy = true } }).catch(() => {})
         }
       } catch { /* 旧缓存不可用不影响已加载的持久工作区 */ }
@@ -722,10 +774,10 @@ onMounted(async () => {
     // 新文章：检测 localStorage 草稿（缺失/损坏直接忽略）
     const draft = parseLocalDraft(localStorage.getItem(DRAFT_NEW_KEY))
     if (draft) {
-      await ElMessageBox.confirm(
-        `检测到本地草稿（${draft.savedAt ? formatClock(draft.savedAt) : '未知时间'}），恢复？`,
-        '恢复草稿',
-        { type: 'info', confirmButtonText: '恢复', cancelButtonText: '不恢复' }
+      await confirmAction(
+        t('editor.localDraft', { time: draft.savedAt ? formatClock(draft.savedAt) : t('editor.unknownTime') }),
+        t('editor.restoreDraft'),
+        { type: 'info', confirmButtonText: t('editor.restore'), cancelButtonText: t('editor.skipRestore') }
       ).then(() => { if (active) fillDraft(draft) }).catch(() => {
         if (active) localStorage.removeItem(DRAFT_NEW_KEY)
       })
@@ -740,90 +792,74 @@ onMounted(async () => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .editor-page {
   width: 100%;
-  max-width: 960px;
   min-width: 0;
-  margin: 0 auto;
+  max-width: 78rem;
+  margin-inline: auto;
 }
-.editor-page :deep(.el-form-item__content) {
-  min-width: 0;
-}
-.row {
+.workspace-header, .workspace-tools, .actions, .cover-box, .manuscript-heading {
   display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-.row-item {
-  flex: 1 1 220px;
-  min-width: 0;
-}
-.full-width {
-  width: 100%;
-}
-.cover-box {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-}
-.cover-preview {
-  width: 120px;
-  height: 80px;
-  object-fit: cover;
-  border-radius: 4px;
-  border: 1px solid #e4e7ed;
-}
-.lock-tip {
-  margin-left: 12px;
-  color: #909399;
-  font-size: 12px;
-}
-.editor-wrap {
-  width: 100%;
-  min-width: 0;
-}
-/* Keep the Markdown theme's sticky code controls below editor dialogs. */
-.editor-wrap :deep(.md-editor-preview-wrapper) {
-  isolation: isolate;
-}
-.actions {
-  display: flex;
+  gap: .65rem;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 12px;
 }
-.actions :deep(.el-button + .el-button) {
-  margin-left: 0;
+.workspace-header {
+  justify-content: space-between;
+  gap: .8rem 1.4rem;
+  margin-block-end: 1.1rem;
 }
-.autosave-tip {
-  margin-right: auto;
-  color: #909399;
-  font-size: 12px;
+.workspace-heading { min-width: 0; }
+.workspace-heading h1 { margin: 0; font-size: clamp(1.65rem, 2vw, 2.35rem); line-height: 1.2; }
+.autosave-tip { margin: .35rem 0 0; color: var(--muted); font-size: .85rem; }
+.workspace-tools { margin-block: 1rem .8rem; }
+.editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15.5rem, 19rem); gap: 1.25rem; }
+.manuscript, .metadata { min-width: 0; align-self: start; display: grid; gap: 1rem; padding: clamp(1rem, 2vw, 1.5rem); }
+.editor-field { min-width: 0; display: grid; gap: .45rem; }
+.editor-field input, .editor-field select { min-width: 0; max-width: 100%; }
+.editor-field > label:only-of-type, .editor-field > legend { font-weight: 650; }
+.metadata h2, .metadata h3, .manuscript-heading h2 { margin: 0; font-size: 1rem; }
+.manuscript-heading { justify-content: space-between; }
+.editor-mode { margin: 0; border: 0; padding: 0; }
+.visibility-field { padding: 0; border: 0; margin: 0; }
+.visibility-field legend { padding: 0; margin-bottom: .35rem; }
+.visibility-field label { display: flex; align-items: flex-start; gap: .5rem; }
+.field-note { margin: 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+.cover-preview { width: 100%; max-height: 11rem; object-fit: cover; border-radius: .5rem; }
+.tag-picker { min-width: 0; }
+.tag-picker summary { width: fit-content; cursor: pointer; font-weight: 650; }
+.tag-picker summary span { color: var(--muted); margin-inline-start: .3rem; font-weight: normal; }
+.tag-search { display: block; margin-block: .6rem; }
+.tag-list { display: grid; gap: .35rem; max-height: 10rem; overflow-y: auto; margin-block: .5rem; }
+.tag-list label { display: flex; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
+.editor-wrap { min-width: 0; width: 100%; isolation: isolate; }
+.editor-wrap :deep(.md-editor-preview-wrapper) { isolation: isolate; }
+.markdown-editor { width: 100%; height: clamp(26rem, 56vh, 42rem); }
+.working-state, .workspace-alert {
+  display: grid;
+  gap: .4rem;
+  margin-block: 0 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+  background: var(--surface-raised);
 }
-.schedule-box {
-  margin-top: 14px;
-}
-.schedule-tip {
-  margin-top: 8px;
-  color: #909399;
-  font-size: 12px;
-}
-.working-state, .editor-alert { padding: 12px 16px; margin-bottom: 16px; background: #f0f7ff; border-radius: 6px; }
-.editor-alert { background: #fff4e5; color: #8a4b08; }
-.comparison-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.comparison-grid textarea { width: 100%; min-height: 350px; resize: vertical; box-sizing: border-box; }
+.working-state p, .workspace-alert p { margin: 0; }
+.workspace-alert { border-color: var(--accent); }
+.workspace-alert > button { width: fit-content; }
+.schedule-box { margin-top: 1rem; }
+.comparison-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.comparison-grid textarea { width: 100%; min-height: 18rem; resize: vertical; box-sizing: border-box; }
 .rich-preview { overflow-wrap: anywhere; }
-@media (max-width: 600px) {
-  .comparison-grid { grid-template-columns: 1fr; }
-  .row-item { flex-basis: 100%; }
-  .actions { justify-content: flex-start; }
-  .autosave-tip { flex-basis: 100%; }
-  .lock-tip { margin-left: 0; width: 100%; }
-  .editor-page :deep(.el-radio-group) { gap: 4px 12px; }
-  .editor-page :deep(.el-radio) { margin-right: 0; max-width: 100%; }
-  .editor-page :deep(.el-radio__label) { white-space: normal; }
+@media (max-width: 55rem) {
+  .editor-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 38rem) {
+  .workspace-header { align-items: flex-start; }
+  .workspace-heading, .workspace-header .actions { width: 100%; }
+  .workspace-header .actions > button { flex: 1 1 auto; }
+  .manuscript-heading { align-items: flex-start; }
+  .comparison-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

@@ -1,169 +1,100 @@
 <template>
-  <div class="my-favorites">
-    <h2 class="page-title">我的收藏</h2>
-    <el-skeleton v-if="loading" :rows="6" animated />
+  <section class="article-stream" aria-labelledby="saved-posts-title">
+    <h1 id="saved-posts-title">{{ tr('title') }}</h1>
+    <p v-if="loading" class="ui-empty" role="status">{{ t('common.loading') }}</p>
+    <p v-else-if="!articles.length" class="ui-empty" role="status">{{ tr('empty') }}</p>
     <template v-else>
-      <el-empty v-if="!articles.length" description="暂无收藏的文章" />
-      <el-card
-        v-for="a in articles"
-        :key="a.id"
-        class="article-card"
-        :class="{ 'is-offline': a.visible === false }"
-        shadow="hover"
-        @click="onCardClick(a)"
-      >
-        <el-tag v-if="a.visible === false" type="info" size="small" class="offline-badge">已下架</el-tag>
-        <div class="card-body">
-          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" alt="cover" />
-          <div class="info">
-            <h3 class="title">{{ a.title }}</h3>
-            <p class="summary">{{ a.summary }}</p>
-            <div class="meta">
-              <span>{{ a.author?.nickname || a.author?.username }}</span>
-              <span>{{ formatTime(a.publishTime || a.createTime) }}</span>
-              <el-tag
-                v-for="t in a.tags || []"
-                :key="t.id"
-                size="small"
-                class="tag"
-              >{{ t.name }}</el-tag>
-            </div>
+      <article v-for="article in articles" :key="article.id" class="article-card" :class="{ 'is-offline': article.visible === false }">
+        <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" alt="" loading="lazy" />
+        <div class="info">
+          <header class="card-heading">
+            <h2>
+              <button v-if="article.visible === false" type="button" class="article-link offline-title" @click="notify.warning(tr('warning'))">{{ article.title }}</button>
+              <RouterLink v-else class="article-link" :to="articlePath(article)">{{ article.title }}</RouterLink>
+            </h2>
+            <span v-if="article.visible === false" class="offline-badge">{{ tr('offline') }}</span>
+          </header>
+          <p v-if="article.summary" class="summary">{{ article.summary }}</p>
+          <div class="meta">
+            <span v-if="article.author">{{ article.author.nickname || article.author.username }}</span>
+            <time v-if="article.publishTime || article.createTime" :datetime="article.publishTime || article.createTime || undefined">
+              {{ formatDateTime(article.publishTime || article.createTime) }}
+            </time>
+            <ul v-if="article.tags?.length" class="tags">
+              <li v-for="tag in article.tags" :key="tag.id" class="ui-tag">{{ tag.name }}</li>
+            </ul>
           </div>
         </div>
-      </el-card>
-      <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="load"
-          @size-change="onSizeChange"
-        />
-      </div>
+      </article>
+      <UiPagination
+        v-model:current-page="page"
+        v-model:page-size="size"
+        :total="total"
+        :page-sizes="[10, 20, 50]"
+        @current-change="load"
+        @size-change="onSizeChange"
+      />
     </template>
-  </div>
+  </section>
 </template>
 
-<script setup>
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { pageMyFavorites } from '../api/interaction'
+<script setup lang="ts">
+import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import UiPagination from '../ui/UiPagination.vue'
+import { t } from '../i18n'
+import { pageMyFavorites as requestArticles } from '../api/interaction'
+import type { ArticleSummary } from '../api/types'
 import { articlePath } from '../utils/articleLink'
 import { resolveUploadUrl } from '../api/upload'
+import { formatDateTime } from '../utils/format'
+import { notify } from '../ui/feedback'
 
-const router = useRouter()
-
-const articles = ref([])
+const tr = (key: string) => t(`social.favorites.${key}`)
+const articles = ref<ArticleSummary[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
-const loading = ref(false)
+const loading = ref(true)
+let latest = 0
 
 async function load() {
+  const request = ++latest
   loading.value = true
   try {
-    const data = await pageMyFavorites(page.value, size.value)
+    const data = await requestArticles(page.value, size.value)
+    if (request !== latest) return
     articles.value = data.records || []
     total.value = Number(data.total) || 0
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
+  } catch { /* Shared HTTP feedback. */ } finally {
+    if (request === latest) loading.value = false
   }
 }
 
 function onSizeChange() {
   page.value = 1
-  load()
-}
-
-// 已下架/定时中（visible === false）的文章保留展示但不可进入详情
-function onCardClick(a) {
-  if (a.visible === false) {
-    ElMessage.warning('文章已下架')
-    return
-  }
-  goDetail(a)
-}
-
-function goDetail(article) {
-  router.push(articlePath(article))
-}
-
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
+  void load()
 }
 
 onMounted(load)
+onBeforeUnmount(() => { latest += 1 })
 </script>
 
-<style scoped>
-.page-title {
-  margin: 0 0 16px;
-  color: #303133;
-}
-.article-card {
-  position: relative;
-  margin-bottom: 14px;
-  cursor: pointer;
-}
-/* 已下架：内容灰化 + 不可点（角标保持实色可读） */
-.article-card.is-offline {
-  cursor: default;
-}
-.article-card.is-offline .card-body {
-  opacity: 0.55;
-}
-.article-card.is-offline .cover {
-  filter: grayscale(1);
-}
-.offline-badge {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  z-index: 1;
-}
-.card-body {
-  display: flex;
-  gap: 16px;
-}
-.cover {
-  width: 160px;
-  height: 110px;
-  object-fit: cover;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-.info {
-  min-width: 0;
-}
-.title {
-  margin: 0 0 8px;
-  font-size: 18px;
-  color: #303133;
-}
-.summary {
-  margin: 0 0 10px;
-  color: #909399;
-  font-size: 13px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #909399;
-  font-size: 12px;
-  flex-wrap: wrap;
-}
-.pager {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
-}
+<style scoped lang="less">
+.article-stream { max-width: 54rem; margin-inline: auto; }
+.article-card { display: flex; align-items: start; gap: clamp(.65rem, 4vw, 1.45rem); padding-block: 1.2rem; border-block-end: 1px solid var(--border); }
+.cover { width: min(27%, 9rem); aspect-ratio: 3 / 2; object-fit: cover; border: 1px solid var(--border); }
+.info { flex: 1; min-width: 0; }
+.card-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .7rem; }
+.card-heading h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; overflow-wrap: anywhere; }
+.article-link { color: var(--text); text-decoration: none; }
+.article-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+.summary, .meta { color: var(--muted); overflow-wrap: anywhere; }
+.summary { margin-block: .35rem; }
+.meta, .tags { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem .7rem; font-size: .875rem; }
+.tags { list-style: none; margin: 0; padding: 0; }
+.article-stream :deep(.ui-pagination) { margin-block-start: 1rem; }
+.is-offline .cover { filter: grayscale(1); }
+.offline-title { padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; text-align: start; cursor: pointer; }
+.offline-badge { font-size: .75rem; padding-inline: .35rem; border: 1px solid var(--border); border-radius: var(--radius); }
 </style>

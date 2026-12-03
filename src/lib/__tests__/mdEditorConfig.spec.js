@@ -12,6 +12,10 @@ describe('mdEditorConfig', () => {
     globalConfig = config({})
   })
 
+  it('日语工具栏包含依赖未提供的仅预览标签', () => {
+    expect(globalConfig.editorConfig.languageUserDefined['ja-JP'].toolbarTips.previewOnly).toBe('プレビューのみ')
+  })
+
   it('注入 highlight.js 打包实例（含高亮能力）', () => {
     const hljs = globalConfig.editorExtensions.highlight.instance
     expect(hljs).toBeTruthy()

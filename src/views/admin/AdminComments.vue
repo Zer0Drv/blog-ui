@@ -1,132 +1,82 @@
-<template>
-  <div class="admin-comments">
-    <el-card>
-      <template #header>
-        <div class="header">
-          <span>评论治理</span>
+<template><div class="admin-comments">
+    <section class="ui-panel"><header class="ui-panel-heading"><div class="header">
+          <h1>{{ t('nav.commentsAdmin') }}</h1>
           <div class="header-right">
-            <el-select
-              v-model="status"
-              placeholder="全部状态"
-              clearable
-              style="width: 130px"
-              @change="onFilter"
-            >
-              <el-option label="正常" value="NORMAL" />
-              <el-option label="已折叠" value="FOLDED" />
-            </el-select>
-            <el-input
-              v-model="keyword"
-              placeholder="搜索评论内容"
-              clearable
-              style="width: 220px"
-              @keyup.enter="onFilter"
-              @clear="onFilter"
-            >
-              <template #append>
-                <el-button @click="onFilter">搜索</el-button>
-              </template>
-            </el-input>
+            <select class="ui-field" v-model="status" style="width: 130px" @change="onFilter" :aria-label="t('backoffice.allStatuses')"><option value="">{{ t('backoffice.allStatuses') }}</option><option value="NORMAL">{{ t('backoffice.normal') }}</option>
+              <option value="FOLDED">{{ t('backoffice.folded') }}</option>
+              <option value="PENDING">{{ t('backoffice.pending') }}</option>
+              <option value="TRASH">{{ t('backoffice.trash') }}</option></select>
+            <UiInput v-model="keyword" :placeholder="t('backoffice.searchComments')" :aria-label="t('backoffice.searchComments')" clearable style="width: 220px" @keyup.enter="onFilter" @clear="onFilter"><template #append>
+                <button class="ui-button" type="button" @click="onFilter">{{ t('backoffice.search') }}</button>
+              </template></UiInput>
           </div>
-        </div>
-      </template>
+        </div></header>
 
-      <el-table v-loading="loading" :data="rows" stripe>
-        <el-table-column prop="content" label="内容" min-width="220" show-overflow-tooltip />
-        <el-table-column label="用户" width="110" show-overflow-tooltip>
-          <template #default="{ row }">
-            {{ row.username || row.user?.nickname || row.user?.username || '-' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="文章" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-link v-if="row.articleId" type="primary" @click="router.push(`/article/${row.articleId}`)">
-              {{ row.articleTitle || `#${row.articleId}` }}
-            </el-link>
-            <span v-else>{{ row.articleTitle || '-' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="likeCount" label="点赞数" width="80" align="right">
-          <template #default="{ row }">{{ row.likeCount ?? 0 }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag v-if="status === 'TRASH'" type="info" size="small">已删除</el-tag>
-            <el-tag v-else-if="row.status === 'PENDING'" type="warning" size="small">待审核</el-tag>
-            <el-tag v-else :type="row.status === 'FOLDED' ? 'warning' : 'success'" size="small">
-              {{ row.status === 'FOLDED' ? '已折叠' : '正常' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="时间" width="160">
-          <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" link @click="showNotifications(row)">关联通知</el-button>
-            <!-- 待审核：通过 / 拒绝 -->
-            <template v-if="row.status === 'PENDING'">
-              <el-button size="small" link type="success" @click="onApprove(row)">通过</el-button>
-              <el-button size="small" link type="danger" @click="onReject(row)">拒绝</el-button>
-            </template>
-            <!-- 回收站：恢复 / 彻底删除 -->
-            <template v-else-if="row.status === 'TRASH' || status === 'TRASH'">
-              <el-button size="small" link type="success" @click="onRestore(row)">恢复</el-button>
-              <el-button size="small" link type="danger" @click="onForceDelete(row)">彻底删除</el-button>
-            </template>
-            <template v-else>
-              <el-button
-                v-if="row.status !== 'FOLDED'"
-                size="small"
-                link
-                type="warning"
-                @click="onFold(row)"
-              >折叠</el-button>
-              <el-button
-                v-else
-                size="small"
-                link
-                type="success"
-                @click="onUnfold(row)"
-              >恢复</el-button>
-              <el-button size="small" link type="danger" @click="onDelete(row)">删除</el-button>
-            </template>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无评论" />
-        </template>
-      </el-table>
+      <div class="ui-table-wrap" :aria-busy="loading">
+<table class="ui-table ui-table--responsive" role="table">
+  <thead><tr>
+    <th scope="col">{{ t('backoffice.content') }}</th>
+    <th scope="col">{{ t('backoffice.user') }}</th>
+    <th scope="col">{{ t('backoffice.article') }}</th>
+    <th scope="col">{{ t('backoffice.likes') }}</th>
+    <th scope="col">{{ t('backoffice.status') }}</th>
+    <th scope="col">{{ t('backoffice.time') }}</th>
+    <th scope="col">{{ t('backoffice.actions') }}</th>
+  </tr></thead>
+  <tbody>
+    <tr v-for="(row, rowIndex) in rows" :key="row.id ?? rowIndex">
+      <td :data-label="t('backoffice.content')"><div>{{ row.content ?? '–' }}</div></td>
+      <td :data-label="t('backoffice.user')"><div>{{ row.username || row.user?.nickname || row.user?.username || '-' }}</div></td>
+      <td :data-label="t('backoffice.article')"><div><RouterLink v-if="row.articleId" :to="'/article/' + row.articleId">{{ row.articleTitle || `#${row.articleId}` }}</RouterLink>
+      <span v-else>{{ row.articleTitle || '-' }}</span></div></td>
+      <td :data-label="t('backoffice.likes')"><div>{{ row.likeCount ?? 0 }}</div></td>
+      <td :data-label="t('backoffice.status')"><div><span class="ui-tag" v-if="isTrashed(row)">{{ t('backoffice.deleted') }}</span>
+      <span class="ui-tag" v-else-if="row.status === 'PENDING'">{{ t('backoffice.pending') }}</span>
+      <span class="ui-tag" v-else>{{ t(row.status === 'FOLDED' ? 'backoffice.folded' : 'backoffice.normal') }}</span></div></td>
+      <td :data-label="t('backoffice.time')"><div>{{ formatTime(row.createTime) }}</div></td>
+      <td :data-label="t('backoffice.actions')"><div class="ui-actions"><button class="ui-button ui-button--text" type="button" @click="showNotifications(row)">{{ t('backoffice.notificationHistory') }}</button>
+      <!-- 回收站：恢复 / 彻底删除 -->
+      <template v-if="isTrashed(row)">
+      <button class="ui-button ui-button--text" type="button" @click="onRestore(row)">{{ t('backoffice.restore') }}</button>
+      <button class="ui-button ui-button--danger ui-button--text" type="button" @click="onForceDelete(row)">{{ t('backoffice.deleteForever') }}</button>
+      </template>
+      <!-- 待审核：通过 / 拒绝 -->
+      <template v-else-if="row.status === 'PENDING'">
+      <button class="ui-button ui-button--text" type="button" @click="onApprove(row)">{{ t('backoffice.approve') }}</button>
+      <button class="ui-button ui-button--danger ui-button--text" type="button" @click="onReject(row)">{{ t('backoffice.reject') }}</button>
+      </template>
+      <template v-else>
+      <button class="ui-button ui-button--text" type="button" v-if="row.status !== 'FOLDED'" @click="onFold(row)">{{ t('backoffice.fold') }}</button>
+      <button class="ui-button ui-button--text" type="button" v-else @click="onUnfold(row)">{{ t('backoffice.restore') }}</button>
+      <button class="ui-button ui-button--danger ui-button--text" type="button" @click="onDelete(row)">{{ t('backoffice.delete') }}</button>
+      </template></div></td>
+    </tr>
+    <tr v-if="!rows.length"><td colspan="7"><p class="ui-empty" role="status">{{ t('backoffice.noComments') }}</p></td></tr>
+  </tbody>
+</table>
+</div>
 
       <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="load"
-          @size-change="onFilter"
-        />
-      </div>
-    </el-card>
-    <el-dialog v-model="notificationsOpen" title="关联通知（最近 100 条）" width="600px">
-      <p>删除评论保留提醒历史；撤回会移除指定通知。已发送的站外邮件无法收回。</p>
+        <UiPagination v-model:current-page="page" v-model:page-size="size" :total="total" :page-sizes="[10, 20, 50]" @current-change="load" @size-change="onFilter"></UiPagination>
+      </div></section>
+    <UiDialog v-model="notificationsOpen" :title="t('backoffice.recentNotifications')" width="600px"><p>{{ t('backoffice.notificationsIntro') }}</p>
       <div v-for="item in notifications" :key="item.id">
         <span>#{{ item.id }} · {{ item.summary }} · {{ formatTime(item.createTime) }}</span>
-        <el-button type="danger" link @click="retract(item)">撤回此通知</el-button>
+        <button class="ui-button ui-button--danger ui-button--text" type="button" @click="retract(item)">{{ t('backoffice.retractNotification') }}</button>
       </div>
-      <el-empty v-if="!notifications.length" description="暂无关联通知" />
-    </el-dialog>
-  </div>
-</template>
+      <p class="ui-empty" role="status" v-if="!notifications.length">{{ t('backoffice.noNotifications') }}</p></UiDialog>
+  </div></template>
 
-<script setup>
+<script setup lang="ts">
+import UiInput from '../../ui/UiInput.vue'
+import UiPagination from '../../ui/UiPagination.vue'
+import UiDialog from '../../ui/UiDialog.vue'
+import { formatDate, t } from '../../i18n'
 import { adminCommentNotifications, retractNotification } from '../../api/notification'
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { RouterLink } from 'vue-router'
+import type { Comment, Notification } from '../../api/types'
+import { notify, confirmAction } from '../../ui/feedback'
 import {
   approveComment,
   deleteAdminComment,
@@ -138,15 +88,18 @@ import {
   unfoldComment
 } from '../../api/admin'
 
-const router = useRouter()
 
-const rows = ref([])
+const rows = ref<Comment[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
 const status = ref('')
 const keyword = ref('')
 const loading = ref(false)
+
+function isTrashed(row: Comment) {
+  return status.value === 'TRASH' || row.status === 'TRASH'
+}
 
 async function load() {
   loading.value = true
@@ -169,106 +122,106 @@ function onFilter() {
   load()
 }
 
-async function onFold(row) {
+async function onFold(row: Comment) {
   try {
     await foldComment(row.id)
-    ElMessage.success('已折叠')
+    notify.success(t('backoffice.folded'))
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
-async function onUnfold(row) {
+async function onUnfold(row: Comment) {
   try {
     await unfoldComment(row.id)
-    ElMessage.success('已恢复')
+    notify.success(t('backoffice.restored'))
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
-async function onDelete(row) {
+async function onDelete(row: Comment) {
   try {
-    await ElMessageBox.confirm('确认删除该评论？删除后可在回收站恢复。', '警告', {
+    await confirmAction(t('backoffice.confirmDeleteComment'), t('backoffice.warning'), {
       type: 'error',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
+      confirmButtonText: t('backoffice.delete'),
+      cancelButtonText: t('backoffice.cancel')
     })
   } catch { return }
   try {
     await deleteAdminComment(row.id)
-    ElMessage.success('已删除')
+    notify.success(t('backoffice.deleted'))
     if (rows.value.length === 1 && page.value > 1) page.value -= 1
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
 // P0 审核：仅 PENDING 可通过（通过后会补发评论通知）
-async function onApprove(row) {
+async function onApprove(row: Comment) {
   try {
     await approveComment(row.id)
-    ElMessage.success('已通过')
+    notify.success(t('backoffice.approved'))
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
 // P0 审核：拒绝后评论进入已折叠（不通知）
-async function onReject(row) {
+async function onReject(row: Comment) {
   try {
     await rejectComment(row.id)
-    ElMessage.success('已拒绝')
+    notify.success(t('backoffice.rejected'))
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
 // P0 回收站：恢复（主评论的已删回复一并恢复）
-async function onRestore(row) {
+async function onRestore(row: Comment) {
   try {
     await restoreComment(row.id)
-    ElMessage.success('已恢复')
+    notify.success(t('backoffice.restored'))
     if (rows.value.length === 1 && page.value > 1) page.value -= 1
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
 // P0 回收站：彻底删除（物理删除，不可恢复）
-async function onForceDelete(row) {
+async function onForceDelete(row: Comment) {
   try {
-    await ElMessageBox.confirm('彻底删除将物理清除该评论及其回复，不可恢复，确认继续？', '警告', {
+    await confirmAction(t('backoffice.confirmForceDeleteComment'), t('backoffice.warning'), {
       type: 'error',
-      confirmButtonText: '彻底删除',
-      cancelButtonText: '取消'
+      confirmButtonText: t('backoffice.deleteForever'),
+      cancelButtonText: t('backoffice.cancel')
     })
   } catch { return }
   try {
     await forceDeleteComment(row.id)
-    ElMessage.success('已彻底删除')
+    notify.success(t('backoffice.permanentlyDeleted'))
     if (rows.value.length === 1 && page.value > 1) page.value -= 1
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
+function formatTime(time: string | null | undefined) {
+  return time ? formatDate(time) : '–'
 }
 
 onMounted(load)
-const notificationsOpen = ref(false), notifications = ref([])
-async function showNotifications(row) {
+const notificationsOpen = ref(false), notifications = ref<Notification[]>([])
+async function showNotifications(row: Comment) {
   try {
     notifications.value = await adminCommentNotifications(row.id)
     notificationsOpen.value = true
   } catch { /* API displays failure */ }
 }
-async function retract(item) {
+async function retract(item: Notification) {
   try {
-    await ElMessageBox.confirm('撤回后接收者将无法在通知中心查看此提醒，确认撤回？', '撤回通知', { type: 'warning' })
+    await confirmAction(t('backoffice.confirmRetract'), t('backoffice.retract'), { type: 'warning' })
     await retractNotification(item.id)
     notifications.value = notifications.value.filter(n => n.id !== item.id)
-    ElMessage.success('通知已撤回')
+    notify.success(t('backoffice.retracted'))
   } catch { /* cancellation or API failure */ }
 }
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .header {
   display: flex;
   justify-content: space-between;
@@ -278,6 +231,7 @@ async function retract(item) {
 }
 .header-right {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
 }
 .pager {

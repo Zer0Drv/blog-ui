@@ -17,18 +17,20 @@ vi.mock('axios', () => ({
   }
 }))
 
-vi.mock('element-plus', () => ({
-  ElMessage: { error: vi.fn() }
+vi.mock('../../ui/feedback', () => ({
+  notify: { error: vi.fn() }
 }))
 
 // 动态导入确保 mock 先生效
 const httpModule = await import('../http')
 const http = httpModule.default
 const { setUnauthorizedHandler } = httpModule
+const { setLocale } = await import('../../i18n')
 
 describe('http 拦截器', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setLocale('zh-CN')
     refreshMocks.post.mockRejectedValue(new Error('No refresh session'))
     setUnauthorizedHandler(null)
   })
@@ -75,8 +77,8 @@ describe('http 拦截器', () => {
     expect(err).toBeInstanceOf(Error)
     expect(err.message).toBe('操作过于频繁，请完成图形验证')
     expect(err.code).toBe('40050')
-    const { ElMessage } = await import('element-plus')
-    expect(ElMessage.error).toHaveBeenCalledWith('操作过于频繁，请完成图形验证')
+    const { notify } = await import('../../ui/feedback')
+    expect(notify.error).toHaveBeenCalledWith('操作过于频繁，请完成图形验证')
   })
 
   it('HTTP 层错误：reject 前把 response.data.code 挂到 err 上', async () => {
@@ -109,8 +111,8 @@ describe('http 拦截器', () => {
     }
     await expect(handlers.bad(err)).rejects.toBe(err)
     expect(err.code).toBe('40010')
-    const { ElMessage } = await import('element-plus')
-    expect(ElMessage.error).toHaveBeenCalledWith('文件大小不能超过 2MB')
+    const { notify } = await import('../../ui/feedback')
+    expect(notify.error).toHaveBeenCalledWith('文件大小不能超过 2MB')
   })
 
   it('401 非探测请求触发装配层注册的回调（不再整页跳转）', async () => {

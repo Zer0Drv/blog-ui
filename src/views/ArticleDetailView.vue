@@ -1,169 +1,135 @@
 <template>
-  <div class="detail" :class="{ 'with-toc': hasToc }">
-    <el-skeleton v-if="loading" :rows="10" animated />
-    <el-card v-else-if="article?.passwordRequired" class="password-gate">
-      <h1>这篇文章需要访问口令</h1>
-      <p>请输入作者提供的口令以阅读全文。</p>
-      <form @submit.prevent="unlockArticle">
-        <el-input v-model="accessPassword" type="password" show-password maxlength="64"
-          autocomplete="off" aria-label="访问口令" placeholder="请输入访问口令" />
+  <div class="detail" :aria-busy="loading">
+    <p v-if="loading" class="reading-placeholder" role="status">{{ t('public.loading') }}</p>
+    <section v-else-if="article?.passwordRequired" class="password-gate ui-panel" aria-labelledby="password-gate-title">
+      <h1 id="password-gate-title">{{ t('public.passwordRequired') }}</h1>
+      <p>{{ t('public.passwordIntro') }}</p>
+      <form class="grid gap-3" @submit.prevent="unlockArticle">
+        <label for="article-password">{{ t('public.password') }}</label>
+        <div class="password-field flex items-center gap-2">
+          <input id="article-password" v-model="accessPassword" class="ui-field" :type="showPassword ? 'text' : 'password'" maxlength="64"
+            autocomplete="off" :placeholder="t('public.enterPassword')">
+          <button type="button" class="ui-button" :aria-pressed="showPassword" @click="showPassword = !showPassword">
+            {{ t(showPassword ? 'public.hidePassword' : 'public.showPassword') }}
+          </button>
+        </div>
         <CaptchaInput v-if="captchaRequired" ref="captchaRef" v-model="captcha" scene="article-password" />
-        <el-button native-type="submit" type="primary" :loading="unlocking">解锁文章</el-button>
+        <button type="submit" class="ui-button password-submit" :disabled="unlocking">{{ t('public.unlock') }}</button>
       </form>
-    </el-card>
+    </section>
     <template v-else-if="article">
-      <div class="content-wrap">
-        <div class="main-col">
-          <el-card class="reading-card" :class="{ 'reading-dark': readingTheme === 'dark' }">
-        <h1 class="title">{{ article.title }}</h1>
-        <div class="meta">
-          <span
-            class="author clickable"
-            @click="article.author?.id && router.push(`/users/${article.author.id}`)"
-          >{{ article.author?.nickname || article.author?.username }}</span>
-          <!-- M4 关注按钮：登录且非本人显示 -->
-          <el-button
-            v-if="showFollow"
-            size="small"
-            :type="authorFollowed ? 'default' : 'primary'"
-            :plain="!!authorFollowed"
-            round
-            :loading="followLoading"
-            @click="toggleFollowAuthor"
-          >{{ authorFollowed ? '已关注' : '+ 关注' }}</el-button>
-          <span>发布于 {{ formatTime(article.publishTime || article.createTime) }}</span>
-          <el-tag v-if="article.categoryName" size="small" type="info">{{ article.categoryName }}</el-tag>
-          <el-tag
-            v-for="t in article.tags || []"
-            :key="t.id"
-            size="small"
-            class="tag"
-          >{{ t.name }}</el-tag>
-          <template v-if="canManage">
-            <el-tag size="small" :type="statusType(article.status)">{{ statusText(article.status) }}</el-tag>
-            <el-button size="small" type="primary" link @click="router.push(`/editor/${article.id}`)">
-              编辑
-            </el-button>
-          </template>
-          <!-- 导出：公开文章任何人可导出（契约同详情可见性），格式按编辑器类型 -->
-          <el-button v-if="canManage || article.visibility === 'PUBLIC' || !article.visibility" size="small" link :loading="exporting" @click="onExport">导出</el-button>
-        </div>
-        <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" alt="cover" />
-        <el-divider />
-        <div class="reading-tools">
-          <span>预计阅读 {{ minutes }} 分钟</span>
-          <label class="progress-label">
-            <span>阅读进度 {{ progress }}%</span>
-            <progress :value="progress" max="100" aria-label="阅读进度" />
-          </label>
-          <el-button v-if="resume !== null" size="small" @click="continueReading">继续上次阅读</el-button>
-          <details>
-            <summary>阅读设置</summary>
-            <div class="reading-options">
-              <div>
-                <label for="reading-theme">主题</label>
-                <select id="reading-theme" v-model="preferences.theme">
-                  <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
-                </select>
-              </div>
-              <div>
-                <label for="reading-size">字号</label>
-                <select id="reading-size" v-model="preferences.size">
-                  <option value="small">较小</option><option value="normal">标准</option><option value="large">较大</option>
-                </select>
-              </div>
-              <div>
-                <label for="reading-spacing">行距</label>
-                <select id="reading-spacing" v-model="preferences.spacing">
-                  <option value="normal">标准</option><option value="relaxed">宽松</option>
-                </select>
-              </div>
-            </div>
-          </details>
-        </div>
-        <div ref="readingBody" class="reading-body" tabindex="-1" :class="[`reading-size-${preferences.size}`, `reading-spacing-${preferences.spacing}`]">
-        <!-- 渲染前统一 DOMPurify 消毒（#9 存储型 XSS 防护，sanitize 收口于 MdContentPreview） -->
-        <MdContentPreview
-          v-if="article.editorType === 'MARKDOWN'"
-          :content="article.content || ''"
-          :editor-id="previewId"
-          :theme="readingTheme"
-          @get-catalog="onGetCatalog"
-        />
-        <!-- RICHTEXT 模式渲染消毒后的 HTML（<script>/on* 事件等已被移除） -->
-        <div v-else ref="richtextRef" class="richtext" v-html="sanitizedContent" />
-        </div>
-
-        <!-- M3 互动栏：浏览量/点赞/收藏/评论数 -->
-        <div v-if="!article.visibility || article.visibility === 'PUBLIC'" class="interaction-bar">
-          <span class="stat">
-            <el-icon><View /></el-icon>
-            {{ article.viewCount || 0 }} 浏览
-          </span>
-          <el-button
-            :type="article.liked ? 'primary' : 'default'"
-            :plain="!article.liked"
-            round
-            :loading="liking"
-            @click="toggleLike"
-          >
-            <el-icon><Pointer /></el-icon>
-            {{ article.liked ? '已点赞' : '点赞' }} {{ article.likeCount || 0 }}
-          </el-button>
-          <el-button
-            :type="article.favorited ? 'warning' : 'default'"
-            :plain="!article.favorited"
-            round
-            :loading="favoriting"
-            @click="toggleFavorite"
-          >
-            <el-icon><Star /></el-icon>
-            {{ article.favorited ? '已收藏' : '收藏' }} {{ article.favoriteCount || 0 }}
-          </el-button>
-          <span class="stat">
-            <el-icon><ChatDotRound /></el-icon>
-            {{ article.commentCount || 0 }} 评论
-          </span>
-        </div>
-      </el-card>
-
-          <ArticleSeriesNavigation v-if="article.visible === true" :key="article.id" :article-id="article.id" />
-          <CommentSection v-if="!article.visibility || article.visibility === 'PUBLIC'" :article-id="article.id" @change="onCommentChange" />
-        </div>
-
-        <!-- P0 目录：宽屏（≥1100px）右侧 sticky，窄屏由 CSS order 收起到正文上方；无标题不渲染 -->
-        <aside v-if="hasToc" class="toc-aside">
-          <div class="toc-box" :class="{ 'reading-dark': readingTheme === 'dark' }">
-            <div class="toc-title">目录</div>
-            <!-- MARKDOWN：MdCatalog 通过 editorId 与页内 MdContentPreview 联动，默认文档滚动 -->
-            <MdCatalog v-if="isMarkdown" :editor-id="previewId" :theme="readingTheme" :scroll-element-offset-top="70" />
-            <!-- 富文本：渲染完成后从正文提取 h2/h3（≤20 条），点击平滑滚动 -->
-            <ul v-else class="toc-list">
-              <li
-                v-for="item in tocItems"
-                :key="item.id"
-                :class="`toc-lv-${item.level}`"
-              >
-                <a class="toc-link" :href="`#${item.id}`" @click.prevent="scrollToHeading(item)">{{ item.text }}</a>
-              </li>
-            </ul>
+      <article class="reading-card" :class="{ 'reading-dark': readingTheme === 'dark' }" :data-reading-theme="readingTheme">
+        <header class="reading-header">
+          <h1 class="title">{{ article.title }}</h1>
+          <div class="meta flex flex-wrap items-center gap-3">
+            <RouterLink v-if="article.author?.id != null" class="author" :to="'/users/' + article.author.id">
+              {{ article.author.nickname || article.author.username }}
+            </RouterLink>
+            <span v-else-if="article.author" class="author">{{ article.author.nickname || article.author.username }}</span>
+            <button v-if="showFollow" type="button" class="ui-button" :aria-pressed="authorFollowed" :disabled="followLoading" @click="toggleFollowAuthor">
+              {{ t(authorFollowed ? 'public.followed' : 'public.follow') }}
+            </button>
+            <time v-if="publishedTime" :datetime="publishedTime">{{ t('public.publishedAt', { date: formatDate(publishedTime) }) }}</time>
+            <span v-if="article.categoryName" class="metadata-tag">{{ article.categoryName }}</span>
+            <span v-for="tag in article.tags || []" :key="tag.id" class="metadata-tag">{{ tag.name }}</span>
+            <template v-if="canManage">
+              <span v-if="article.status" class="metadata-tag">{{ t(statusLabels[article.status]) }}</span>
+              <RouterLink class="text-link" :to="'/editor/' + article.id">{{ t('public.edit') }}</RouterLink>
+            </template>
+            <button v-if="canManage || article.visibility === 'PUBLIC' || !article.visibility" type="button" class="text-action"
+              :disabled="exporting" @click="onExport">{{ t('public.export') }}</button>
           </div>
-        </aside>
+          <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" alt="" fetchpriority="high" decoding="async">
+        </header>
+        <div class="reading-layout" :class="{ 'has-toc': hasToc }">
+          <aside v-if="hasToc" class="toc-aside" :aria-label="t('public.contents')">
+            <details class="toc-box" :open="wideToc">
+              <summary class="toc-title">{{ t('public.contents') }}</summary>
+              <MdCatalog v-if="isMarkdown" :editor-id="previewId" :theme="readingTheme" :scroll-element-offset-top="wideToc ? 86 : 108" />
+              <ul v-else class="toc-list">
+                <li v-for="item in tocItems" :key="item.id" :class="'toc-lv-' + item.level">
+                  <a class="toc-link" :href="'#' + item.id" @click.prevent="scrollToHeading(item)">{{ item.text }}</a>
+                </li>
+              </ul>
+            </details>
+          </aside>
+          <div class="reading-main min-w-0">
+            <div class="reading-tools flex flex-wrap items-center gap-3">
+              <span>{{ t('public.readingMinutes', { minutes }) }}</span>
+              <label class="progress-label">
+                <span>{{ t('public.readingProgress') }} {{ progress }}%</span>
+                <progress :value="progress" max="100" :aria-label="t('public.readingProgress')" />
+              </label>
+              <button v-if="resume !== null" type="button" class="ui-button" @click="continueReading">{{ t('public.resume') }}</button>
+              <details class="reading-preferences">
+                <summary>{{ t('public.readingSettings') }}</summary>
+                <div class="reading-options">
+                  <div class="ui-form-field">
+                    <label for="reading-theme">{{ t('public.theme') }}</label>
+                    <select id="reading-theme" v-model="preferences.theme">
+                      <option value="system">{{ t('public.followSite') }}</option>
+                      <option value="light">{{ t('common.light') }}</option>
+                      <option value="dark">{{ t('common.dark') }}</option>
+                    </select>
+                  </div>
+                  <div class="ui-form-field">
+                    <label for="reading-size">{{ t('public.fontSize') }}</label>
+                    <select id="reading-size" v-model="preferences.size">
+                      <option value="small">{{ t('public.small') }}</option>
+                      <option value="normal">{{ t('public.normal') }}</option>
+                      <option value="large">{{ t('public.large') }}</option>
+                    </select>
+                  </div>
+                  <div class="ui-form-field">
+                    <label for="reading-spacing">{{ t('public.spacing') }}</label>
+                    <select id="reading-spacing" v-model="preferences.spacing">
+                      <option value="normal">{{ t('public.normal') }}</option>
+                      <option value="relaxed">{{ t('public.relaxed') }}</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+            </div>
+            <div ref="readingBody" class="reading-body" tabindex="-1"
+              :class="['reading-size-' + preferences.size, 'reading-spacing-' + preferences.spacing]">
+              <MdContentPreview v-if="isMarkdown" :content="article.content || ''"
+                :editor-id="previewId" :theme="readingTheme" @get-catalog="onGetCatalog" />
+              <div v-else ref="richtextRef" class="richtext" v-html="sanitizedContent" />
+            </div>
+            <div v-if="!article.visibility || article.visibility === 'PUBLIC'" class="interaction-bar flex flex-wrap items-center gap-3">
+              <span class="stat">{{ t('public.views', { count: article.viewCount || 0 }) }}</span>
+              <ClickSpark :disabled="liking || !auth.isLoggedIn">
+                <button type="button" class="ui-button" :aria-pressed="Boolean(article.liked)" :disabled="liking" @click="toggleLike">
+                  {{ t(article.liked ? 'public.liked' : 'public.like') }} {{ article.likeCount || 0 }}
+                </button>
+              </ClickSpark>
+              <ClickSpark ref="favoriteMotion" manual>
+                <button type="button" class="ui-button" :aria-pressed="Boolean(article.favorited)" :disabled="favoriting" @click="toggleFavorite">
+                  {{ t(article.favorited ? 'public.favorited' : 'public.favorite') }} {{ article.favoriteCount || 0 }}
+                </button>
+              </ClickSpark>
+              <span class="stat">{{ t('public.comments', { count: article.commentCount || 0 }) }}</span>
+            </div>
+          </div>
+        </div>
+      </article>
+      <div class="reading-after">
+        <ArticleSeriesNavigation v-if="article.visible === true" :key="article.id" :article-id="article.id" />
+        <CommentSection v-if="!article.visibility || article.visibility === 'PUBLIC'" :article-id="article.id" @change="onCommentChange" />
       </div>
     </template>
-    <el-empty v-else description="文章不存在或已删除" />
+    <p v-else class="reading-placeholder">{{ t('public.articleMissing') }}</p>
   </div>
 </template>
 
-<script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { MdCatalog } from 'md-editor-v3'
-import { ElMessage } from 'element-plus'
-import { View, Pointer, Star, ChatDotRound } from '@element-plus/icons-vue'
 import { getArticle, getArticleBySlug, exportArticle, verifyArticlePassword } from '../api/article'
 import { likeArticle, unlikeArticle, favoriteArticle, unfavoriteArticle } from '../api/interaction'
 import { follow, unfollow, getUserProfile } from '../api/social'
+import type { Article, ArticleStatus } from '../api/types'
 import { resolveUploadUrl } from '../api/upload'
 import { sanitizeHtml } from '../utils/sanitize'
 import { useAuthStore } from '../stores/auth'
@@ -175,53 +141,68 @@ import CommentSection from '../components/CommentSection.vue'
 import MdContentPreview from '../components/MdContentPreview.vue'
 import CaptchaInput from '../components/CaptchaInput.vue'
 import ArticleSeriesNavigation from '../components/ArticleSeriesNavigation.vue'
+import ClickSpark from '../ui/motion/ClickSpark.vue'
+import { notify } from '../ui/feedback'
+import { prefersReducedMotion } from '../preferences'
+import { formatDate, t } from '../i18n'
+
+interface HeadingLink { id: string; text: string; level: number }
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-
-// 页签标题：文章加载完成后覆盖为文章标题，离开页面自动恢复路由标题
 const { setTitle } = useDocumentTitle()
-
-const article = ref(null)
-const readingBody = ref(null)
+const article = ref<Article | null>(null)
+const readingBody = ref<HTMLElement | null>(null)
 const { preferences, theme: readingTheme, progress, resume, continueReading, updateLayout } =
   useArticleReading(article, readingBody)
 const loading = ref(true)
-// slug 固定链接路由（Zer0Drv/blog#14）与 id 路由共用本组件：按路由参数分流取数
-const previewId = computed(() => `preview-${route.params.id || route.params.slug}`)
+const wideToc = ref(false)
+let tocMedia: MediaQueryList | undefined
+const previewId = computed(() => 'preview-' + (route.params.id || route.params.slug))
 const accessPassword = ref('')
 const accessToken = ref('')
 const unlocking = ref(false)
+const showPassword = ref(false)
 const captchaRequired = ref(false)
-const captchaRef = ref(null)
+const captchaRef = ref<InstanceType<typeof CaptchaInput> | null>(null)
 const captcha = ref({ captchaId: '', captchaCode: '' })
-// 令牌仅驻留当前页面内存，离开或切换文章即清除。
 let loadSequence = 0
+let unlockSequence = 0
+
+const statusLabels: Record<ArticleStatus, string> = {
+  DRAFT: 'public.draft', PUBLISHED: 'public.published', OFFLINE: 'public.offline'
+}
 
 async function unlockArticle() {
-  if (!accessPassword.value) { ElMessage.warning('请输入访问口令'); return }
+  if (!article.value?.passwordRequired || unlocking.value) return
+  if (!accessPassword.value) { notify.warning(t('public.enterPassword')); return }
   const sequence = loadSequence
+  const attempt = ++unlockSequence
   unlocking.value = true
   try {
     const grant = await verifyArticlePassword(article.value.id, { password: accessPassword.value, ...captcha.value })
     if (sequence !== loadSequence) return
     accessToken.value = grant.accessToken
     accessPassword.value = ''
+    showPassword.value = false
     await loadArticle()
-  } catch (e) {
+  } catch (error: unknown) {
     if (sequence !== loadSequence) return
-    if (String(e.code) === '40066') captchaRequired.value = true
-    captchaRef.value?.refresh()
-  } finally { unlocking.value = false }
+    if (error && typeof error === 'object' && 'code' in error && String(error.code) === '40066') {
+      captchaRequired.value = true
+    }
+    void captchaRef.value?.refresh()
+  } finally {
+    if (attempt === unlockSequence) unlocking.value = false
+  }
 }
 
-// #9：RICHTEXT 正文渲染前经 DOMPurify 消毒，杜绝 <img onerror> / <script> 等存储型 XSS
+const isMarkdown = computed(() => article.value?.editorType === 'MARKDOWN')
+const publishedTime = computed(() => article.value?.publishTime || article.value?.createTime)
 const sanitizedContent = computed(() => sanitizeHtml(article.value?.content || ''))
 const minutes = computed(() => {
-  if (article.value?.editorType === 'MARKDOWN') {
-    return readingMinutes((article.value?.content || '').replace(/\[([^\[\]\r\n]*)\]\([^)\r\n]*\)/g, '$1'))
-  }
+  if (isMarkdown.value) return readingMinutes((article.value?.content || '').replace(/\[([^\[\]\r\n]*)\]\([^)\r\n]*\)/g, '$1'))
   const template = document.createElement('template')
   template.innerHTML = sanitizedContent.value
   return readingMinutes(template.content.textContent || '')
@@ -229,76 +210,50 @@ const minutes = computed(() => {
 
 const canManage = computed(() => {
   if (!auth.user || !article.value) return false
-  return auth.isAdmin ||
-    (auth.canWrite && auth.user.id === article.value.author?.id)
+  return auth.isAdmin || (auth.canWrite && String(auth.user.id) === String(article.value.author?.id))
 })
-
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
-}
-
-function statusText(s) {
-  return { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下架' }[s] || s
-}
-
-function statusType(s) {
-  return { DRAFT: 'info', PUBLISHED: 'success', OFFLINE: 'warning' }[s] || 'info'
-}
-
-// 导出：MARKDOWN→md，RICHTEXT→html；文件名由后端 Content-Disposition 提供
 const exporting = ref(false)
 
 async function onExport() {
-  if (!article.value) return
+  if (!article.value || exporting.value) return
   exporting.value = true
   try {
     await exportArticle(article.value.id, article.value.editorType === 'MARKDOWN' ? 'md' : 'html')
-  } catch { /* 拦截器已提示 */ } finally {
-    exporting.value = false
-  }
+  } catch { /* The request handler reports the error. */ } finally { exporting.value = false }
 }
 
-// P0 文章目录（TOC）：MARKDOWN 走 MdCatalog（onGetCatalog 判空），富文本自行提取 h2/h3
-const isMarkdown = computed(() => article.value?.editorType === 'MARKDOWN')
-const mdCatalogList = ref([])
-const tocItems = ref([])
-const richtextRef = ref(null)
-const hasToc = computed(() =>
-  isMarkdown.value ? mdCatalogList.value.length > 0 : tocItems.value.length > 0)
+const mdCatalogList = ref<unknown[]>([])
+const tocItems = ref<HeadingLink[]>([])
+const richtextRef = ref<HTMLElement | null>(null)
+const hasToc = computed(() => isMarkdown.value ? mdCatalogList.value.length > 0 : tocItems.value.length > 0)
 
-// MdContentPreview 渲染完成后吐出标题列表；为空则不渲染目录块
-function onGetCatalog(list) {
-  mdCatalogList.value = list || []
+function onGetCatalog(list: unknown) {
+  mdCatalogList.value = Array.isArray(list) ? list : []
   updateLayout()
 }
 
-// 富文本目录：从正文容器提取 h2/h3，补 id（toc-0...）供锚点滚动，最多 20 条
 function buildRichtextToc() {
-  tocItems.value = []
-  const root = richtextRef.value
-  if (!root) return
-  const items = []
-  root.querySelectorAll('h2, h3').forEach(h => {
-    if (items.length >= 20) return
-    const id = `toc-${items.length}`
-    h.id = id
-    items.push({ id, text: (h.textContent || '').trim(), level: Number(h.tagName.slice(1)) })
+  const headings = richtextRef.value?.querySelectorAll<HTMLElement>('h2, h3') ?? []
+  tocItems.value = Array.from(headings).slice(0, 20).map((heading, index) => {
+    const id = 'toc-' + index
+    heading.id = id
+    return { id, text: (heading.textContent || '').trim(), level: Number(heading.tagName.slice(1)) }
   })
-  tocItems.value = items
 }
 
-function scrollToHeading(item) {
-  richtextRef.value?.querySelector(`#${item.id}`)?.scrollIntoView({ behavior: 'smooth' })
+function scrollToHeading(item: HeadingLink) {
+  const target = richtextRef.value?.querySelector<HTMLElement>('#' + item.id)
+  target?.scrollIntoView({ behavior: prefersReducedMotion.value ? 'instant' : 'smooth' })
 }
 
-let appliedAnchor = null
+let appliedAnchor: string | null = null
 watch([() => route.hash, article], () => { appliedAnchor = null }, { flush: 'sync' })
 watch([() => route.hash, readingBody, mdCatalogList, tocItems], async () => {
   const hash = route.hash
   if (!hash || appliedAnchor === hash || !readingBody.value) return
   await nextTick()
   if (hash !== route.hash || appliedAnchor === hash || !readingBody.value) return
-  let id
+  let id: string
   try { id = decodeURIComponent(hash.slice(1)) } catch { return }
   const target = Array.from(readingBody.value.querySelectorAll('[id]')).find(node => node.id === id)
   if (target) {
@@ -307,278 +262,208 @@ watch([() => route.hash, readingBody, mdCatalogList, tocItems], async () => {
   }
 })
 
-// M3 互动：点赞/收藏（匿名点击跳登录）
 const liking = ref(false)
 const favoriting = ref(false)
-
+const favoriteMotion = useTemplateRef<InstanceType<typeof ClickSpark>>('favoriteMotion')
 function requireLogin() {
   if (auth.isLoggedIn) return true
-  ElMessage.info('请先登录')
-  router.push('/login')
+  notify.info(t('public.signInFirst'))
+  void router.push('/login')
   return false
 }
 
 async function toggleLike() {
-  if (!requireLogin()) return
+  const current = article.value
+  if (!current || liking.value || !requireLogin()) return
   liking.value = true
+  const next = !current.liked
   try {
-    if (article.value.liked) {
-      await unlikeArticle(article.value.id)
-      article.value.liked = false
-      article.value.likeCount = Math.max(0, (article.value.likeCount || 0) - 1)
-    } else {
-      await likeArticle(article.value.id)
-      article.value.liked = true
-      article.value.likeCount = (article.value.likeCount || 0) + 1
-    }
-  } catch { /* 拦截器已提示 */ } finally {
-    liking.value = false
+    await (next ? likeArticle(current.id) : unlikeArticle(current.id))
+    if (article.value !== current) return
+    current.liked = next
+    current.likeCount = Math.max(0, (current.likeCount || 0) + (next ? 1 : -1))
+  } catch { /* The request handler reports the error. */ } finally {
+    if (article.value === current) liking.value = false
   }
 }
 
 async function toggleFavorite() {
-  if (!requireLogin()) return
+  const current = article.value
+  if (!current || favoriting.value || !requireLogin()) return
   favoriting.value = true
+  const next = !current.favorited
   try {
-    if (article.value.favorited) {
-      await unfavoriteArticle(article.value.id)
-      article.value.favorited = false
-      article.value.favoriteCount = Math.max(0, (article.value.favoriteCount || 0) - 1)
-      ElMessage.success('已取消收藏')
-    } else {
-      await favoriteArticle(article.value.id)
-      article.value.favorited = true
-      article.value.favoriteCount = (article.value.favoriteCount || 0) + 1
-      ElMessage.success('收藏成功')
-    }
-  } catch { /* 拦截器已提示 */ } finally {
-    favoriting.value = false
+    await (next ? favoriteArticle(current.id) : unfavoriteArticle(current.id))
+    if (article.value !== current) return
+    current.favorited = next
+    current.favoriteCount = Math.max(0, (current.favoriteCount || 0) + (next ? 1 : -1))
+    if (next) favoriteMotion.value?.pulse()
+    notify.success(t(next ? 'public.addFavorite' : 'public.removeFavorite'))
+  } catch { /* The request handler reports the error. */ } finally {
+    if (article.value === current) favoriting.value = false
   }
 }
 
-// 评论区发表/删除评论时同步详情 VO 的评论数
-function onCommentChange(delta) {
+function onCommentChange(delta: number) {
   if (!article.value) return
   article.value.commentCount = Math.max(0, (article.value.commentCount || 0) + delta)
 }
 
-// M4 关注作者：登录且非本人才显示按钮
 const authorFollowed = ref(false)
 const followLoading = ref(false)
-const showFollow = computed(() =>
-  auth.isLoggedIn && article.value?.author?.id && auth.user?.id !== article.value.author.id)
+const authorId = computed(() => article.value?.author?.id)
+const showFollow = computed(() => auth.isLoggedIn && authorId.value != null && String(auth.user?.id) !== String(authorId.value))
 
 async function loadAuthorFollowState() {
-  if (!showFollow.value) return
+  const id = authorId.value
+  if (id == null || !showFollow.value) return
   try {
-    const profile = await getUserProfile(article.value.author.id)
-    authorFollowed.value = !!Number(profile?.followed)
-  } catch { /* 非关键路径，失败仅不显示关注态 */ }
+    const profile = await getUserProfile(id)
+    if (profile && id === authorId.value) authorFollowed.value = Boolean(Number(profile.followed))
+  } catch { /* Following is a separate operation from reading the article. */ }
 }
 
 async function toggleFollowAuthor() {
-  if (!requireLogin()) return
+  const id = authorId.value
+  if (id == null || followLoading.value || !requireLogin()) return
   followLoading.value = true
+  const next = !authorFollowed.value
   try {
-    if (authorFollowed.value) {
-      await unfollow(article.value.author.id)
-      authorFollowed.value = false
-      ElMessage.success('已取消关注')
-    } else {
-      await follow(article.value.author.id)
-      authorFollowed.value = true
-      ElMessage.success('关注成功')
-    }
-  } catch { /* 拦截器已提示 */ } finally {
-    followLoading.value = false
+    await (next ? follow(id) : unfollow(id))
+    if (id !== authorId.value) return
+    authorFollowed.value = next
+    notify.success(t(next ? 'public.followSuccess' : 'public.unfollowSuccess'))
+  } catch { /* The request handler reports the error. */ } finally {
+    if (id === authorId.value) followLoading.value = false
   }
 }
 
+function scalar(param: string | string[] | undefined) {
+  return Array.isArray(param) ? param[0] : param
+}
+
 async function loadArticle() {
-  void loadArticleMetadata(route.params.slug || route.params.id)
+  const slug = scalar(route.params.slug)
+  const id = scalar(route.params.id)
+  const key = slug || id
+  if (key) void loadArticleMetadata(key)
   const sequence = ++loadSequence
   loading.value = true
   article.value = null
   mdCatalogList.value = []
   tocItems.value = []
-  setTitle('文章详情')
+  liking.value = false
+  favoriting.value = false
+  authorFollowed.value = false
+  followLoading.value = false
+  setTitle(t('public.articleDetails'))
   try {
-    const loaded = route.params.slug
-      ? await getArticleBySlug(route.params.slug, accessToken.value)
-      : await getArticle(route.params.id, accessToken.value)
+    if (!key) return
+    const loaded = slug
+      ? await getArticleBySlug(slug, accessToken.value)
+      : await getArticle(key, accessToken.value)
     if (sequence !== loadSequence) return
     article.value = loaded
-    setTitle(article.value?.passwordRequired ? '文章需要访问口令' : article.value?.title)
-    loadAuthorFollowState()
-    // 富文本：等 v-html 渲染完成后再提取目录（MARKDOWN 由 MdCatalog 自动联动）
+    setTitle(loaded?.passwordRequired ? t('public.passwordRequired') : loaded?.title)
+    void loadAuthorFollowState()
     loading.value = false
     if (!auth.isAdmin && loaded?.id && loaded.visible === true && !loaded.passwordRequired &&
         (!loaded.visibility || loaded.visibility === 'PUBLIC')) {
       void recordPublicArticleRead(loaded.id)
     }
-    if (article.value && !article.value.passwordRequired && article.value.editorType !== 'MARKDOWN') {
+    if (loaded && !loaded.passwordRequired && loaded.editorType !== 'MARKDOWN') {
       await nextTick()
-      buildRichtextToc()
+      if (sequence === loadSequence) buildRichtextToc()
     }
-  } catch { /* 拦截器已提示 */ } finally {
+  } catch { /* The request handler reports the error. */ } finally {
     if (sequence === loadSequence) loading.value = false
   }
 }
-onMounted(loadArticle)
-onUnmounted(() => { loadSequence++ })
+function adaptToc() {
+  wideToc.value = tocMedia?.matches ?? false
+}
+onMounted(() => {
+  tocMedia = window.matchMedia?.('(min-width: 1050px)')
+  tocMedia?.addEventListener?.('change', adaptToc)
+  adaptToc()
+  void loadArticle()
+})
+onUnmounted(() => {
+  loadSequence++
+  tocMedia?.removeEventListener?.('change', adaptToc)
+})
 watch(() => [route.params.id, route.params.slug], () => {
+  unlockSequence++
   accessToken.value = ''
   accessPassword.value = ''
+  showPassword.value = false
+  unlocking.value = false
   captchaRequired.value = false
   captcha.value = { captchaId: '', captchaCode: '' }
-  loadArticle()
+  void loadArticle()
 })
 </script>
 
-<style scoped>
-.password-gate { max-width: 480px; margin: 40px auto; }
-.password-gate h1 { font-size: 22px; }
-.password-gate form { display: grid; gap: 16px; }
-.detail {
-  max-width: 860px;
-  margin: 0 auto;
-}
-/* 有目录时放宽整页宽度，给右侧目录留位 */
-.detail.with-toc {
-  max-width: 1120px;
-}
-.content-wrap {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-}
-.main-col {
-  flex: 1;
-  min-width: 0;
-}
-.toc-aside {
-  width: 240px;
-  flex-shrink: 0;
-  position: sticky;
-  top: 76px;
-}
-.toc-box {
-  background: #fff;
-  border: 1px solid #e4e7ed;
-  border-radius: 4px;
-  padding: 14px 16px;
-  max-height: calc(100vh - 110px);
-  overflow-y: auto;
-}
-.toc-title {
-  font-weight: 600;
-  font-size: 14px;
-  color: #303133;
-  margin-bottom: 10px;
-}
-.toc-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.toc-list li {
-  margin: 6px 0;
-}
-.toc-lv-3 {
-  padding-left: 14px;
-}
-.toc-link {
-  cursor: pointer;
-  color: #606266;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.toc-link:hover {
-  color: #2865a4;
-}
-.toc-box:not(.reading-dark) :deep(.md-editor-catalog-active > span),
-.toc-box:not(.reading-dark) :deep(.md-editor-catalog-link span:hover) { color: #2e7d32; }
-/* 窄屏：目录收起到正文上方，取消 sticky */
-@media (max-width: 1099px) {
-  .content-wrap {
-    flex-direction: column;
-  }
-  .toc-aside {
-    order: -1;
-    width: 100%;
-    position: static;
-  }
-  .main-col {
-    width: 100%;
-  }
-  .toc-box {
-    max-height: 300px;
-  }
-}
-.title {
-  margin: 0 0 12px;
-  color: #303133;
-}
-.meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #606266;
-  font-size: 13px;
-  flex-wrap: wrap;
-}
-.author {
-  color: #606266;
-  font-weight: 600;
-}
-.cover {
-  max-width: 100%;
-  margin-top: 16px;
-  border-radius: 4px;
-}
-.richtext :deep(img) {
-  max-width: 100%;
-}
-.reading-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; font-size: .875rem; }
-.reading-tools summary { cursor: pointer; }
-.progress-label { display: inline-flex; align-items: center; gap: 6px; }
-.progress-label progress { width: 75px; accent-color: var(--el-color-primary); }
-.reading-options { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
-.reading-options > div { display: grid; gap: 4px; }
-.reading-options select { min-height: 32px; font: inherit; color: inherit; background: var(--el-bg-color); border: 1px solid var(--el-border-color); border-radius: 4px; }
-.reading-body { --reading-size: 1rem; --reading-spacing: 1.7; min-width: 0; overflow-wrap: anywhere; }
-.reading-body:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 4px; }
+<style scoped lang="less">
+.detail { width: min(100%, 1260px); margin-inline: auto; }
+.reading-placeholder { min-height: 48vh; max-width: 800px; margin-inline: auto; color: var(--muted); }
+.password-gate { max-width: 530px; margin: 32px auto; }
+.password-gate h1 { margin: 0; font-size: clamp(1.8rem, 4.8vw, 2.4rem); line-height: 1.16; }
+.password-gate p { color: var(--muted); line-height: 1.58; }
+.password-field { flex-wrap: wrap; }
+.password-field input { flex: 1 1 155px; min-width: 0; padding: 9px; }
+.password-submit { justify-self: start; background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+.reading-card { padding: clamp(16px, 4.1vw, 52px); color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.reading-header, .reading-main { max-width: 842px; margin-inline: auto; width: 100%; }
+.reading-header { margin-bottom: clamp(18px, 4vw, 37px); }
+.title { margin: 0 0 16px; font-size: clamp(2.35rem, 6vw, 5.2rem); font-weight: 835; line-height: 1.02; letter-spacing: -.06em; }
+.meta { color: var(--muted); font-size: .91rem; }
+.author { color: var(--text); font-weight: 750; }
+.metadata-tag { padding: 4px 7px; border: 1px solid var(--border); border-radius: 4px; }
+.meta .ui-button { min-height: 34px; font-size: .83rem; }
+.text-action, .text-link { color: var(--accent); border: 0; padding: 5px 0; background: transparent; text-decoration: underline; text-underline-offset: .2em; }
+.cover { display: block; width: 100%; aspect-ratio: 2.3; margin-top: 21px; border-radius: 6px; object-fit: cover; }
+.reading-layout { min-width: 0; }
+.reading-tools { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding-block: 12px; margin-bottom: 20px; color: var(--muted); font-size: .85rem; }
+.reading-tools summary, .toc-title { cursor: pointer; color: var(--text); font-weight: 700; }
+.progress-label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.progress-label progress { width: 78px; accent-color: var(--accent); }
+.reading-preferences { max-width: 100%; }
+.reading-options { display: flex; flex-wrap: wrap; gap: 7px; padding-block: 8px; }
+.reading-options label { display: grid; gap: 4px; }
+.reading-options select { min-height: 38px; padding: 4px 5px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control-border); border-radius: 4px; }
+.reading-body { --reading-size: 1rem; --reading-spacing: 1.7; min-width: 0; line-height: var(--reading-spacing); overflow-wrap: anywhere; }
+.reading-body:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .reading-size-small { --reading-size: .9rem; }
 .reading-size-large { --reading-size: 1.2rem; }
 .reading-spacing-relaxed { --reading-spacing: 2; }
 .reading-body .richtext, .reading-body :deep(.md-editor-preview) { font-size: var(--reading-size); line-height: var(--reading-spacing); }
-.reading-body :deep(pre), .reading-body :deep(.katex-display) { max-width: 100%; overflow: auto; }
-.reading-body :deep(svg) { max-width: 100%; }
-.reading-body .richtext :deep(pre), .reading-body .richtext :deep(blockquote) { background: var(--el-fill-color-light); padding: 8px 12px; }
-.reading-body .richtext :deep(table) { max-width: 100%; border-collapse: collapse; }
-.reading-body .richtext :deep(td), .reading-body .richtext :deep(th) { border: 1px solid var(--el-border-color); padding: 4px 8px; }
-.reading-body .richtext :deep(th) { background: var(--el-fill-color-light); }
-.reading-body .richtext :deep(a) { color: var(--el-color-primary); }
-.reading-dark {
-  color-scheme: dark;
-  --el-bg-color: #1c232d;
-  --el-bg-color-overlay: #1c232d;
-  --el-fill-color-blank: #1c232d;
-  --el-fill-color: #293340;
-  --el-fill-color-light: #293340;
-  --el-border-color: #627183;
-  --el-border-color-light: #526071;
-  --el-text-color-primary: #f4f6f8;
-  --el-text-color-regular: #d3dce6;
-  --el-color-primary: #9fcdff;
-  background-color: var(--el-bg-color);
-  color: var(--el-text-color-primary);
-}
-.reading-dark .title, .reading-dark .toc-title { color: var(--el-text-color-primary); }
-.reading-dark .meta, .reading-dark .author, .reading-dark .toc-link { color: var(--el-text-color-regular); }
-.reading-dark .toc-link:hover { color: var(--el-color-primary); }
-.reading-dark .reading-body :deep(.md-editor-previewOnly) {
-  --md-bk-color: var(--el-bg-color);
-  --md-color: var(--el-text-color-primary);
+.reading-body :deep(.md-editor-previewOnly) { --md-bk-color: var(--surface); --md-color: var(--text); }
+.reading-body :deep(pre), .reading-body :deep(.katex-display), .reading-body :deep(.md-editor-mermaid) { max-width: 100%; overflow: auto; }
+.reading-body :deep(img), .reading-body :deep(svg) { max-width: 100%; }
+.reading-body :deep([id]) { scroll-margin-top: 110px; }
+.richtext :deep(pre), .richtext :deep(blockquote) { background: var(--surface-raised); padding: 8px 12px; }
+.richtext :deep(table) { display: block; max-width: 100%; border-collapse: collapse; overflow-x: auto; }
+.richtext :deep(td), .richtext :deep(th) { border: 1px solid var(--border); padding: 4px 8px; }
+.richtext :deep(th) { background: var(--surface-raised); }
+.richtext :deep(a) { color: var(--accent); }
+.toc-aside { max-width: 842px; margin: 0 auto 13px; }
+.toc-box { background: var(--surface-raised); border: 1px solid var(--border); border-radius: 5px; padding: 11px 13px; }
+.toc-title { font-size: .92rem; }
+.toc-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.toc-list li { margin: 6px 0; }
+.toc-lv-3 { padding-inline-start: 14px; }
+.toc-link { color: var(--muted); font-size: .88rem; line-height: 1.4; }
+.toc-link:hover { color: var(--accent); }
+.toc-box :deep(.md-editor-catalog-active > span), .toc-box :deep(.md-editor-catalog-link span:hover) { color: var(--accent); }
+.interaction-bar { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 12px; }
+.interaction-bar .ui-button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.stat { font-size: .88rem; color: var(--muted); }
+.reading-after { max-width: 905px; margin: 24px auto 0; }
+@media (min-width: 1050px) {
+  .has-toc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(168px, 220px); column-gap: 29px; align-items: start; }
+  .has-toc .reading-main { grid-area: 1 / 1; }
+  .toc-aside { grid-area: 1 / 2; position: sticky; top: 92px; width: 100%; }
+  .toc-box { max-height: calc(100dvh - 110px); overflow-y: auto; }
 }
 </style>

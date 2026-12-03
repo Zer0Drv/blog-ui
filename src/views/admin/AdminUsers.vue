@@ -1,144 +1,80 @@
-<template>
-  <div class="admin-users">
-    <el-card>
-      <template #header>
-        <div class="header">
-          <span>用户管理</span>
+<template><div class="admin-users">
+    <section class="ui-panel"><header class="ui-panel-heading"><div class="header">
+          <h1>{{ t('nav.usersAdmin') }}</h1>
           <div class="header-right">
-            <el-select
-              v-model="role"
-              placeholder="全部角色"
-              clearable
-              style="width: 120px"
-              @change="onFilter"
-            >
-              <el-option label="用户" value="USER" />
-              <el-option label="作者" value="AUTHOR" />
-              <el-option label="管理员" value="ADMIN" />
-            </el-select>
-            <el-select
-              v-model="status"
-              placeholder="全部状态"
-              clearable
-              style="width: 120px"
-              @change="onFilter"
-            >
-              <el-option label="正常" value="0" />
-              <el-option label="已封禁" value="1" />
-            </el-select>
-            <el-input
-              v-model="keyword"
-              placeholder="用户名 / 昵称 / 邮箱"
-              clearable
-              style="width: 220px"
-              @keyup.enter="onFilter"
-              @clear="onFilter"
-            >
-              <template #append>
-                <el-button @click="onFilter">搜索</el-button>
-              </template>
-            </el-input>
+            <select class="ui-field" v-model="role" style="width: 120px" @change="onFilter" :aria-label="t('backoffice.allRoles')"><option :value="null">{{ t('backoffice.allRoles') }}</option><option value="USER">{{ t('backoffice.user') }}</option>
+              <option value="AUTHOR">{{ t('backoffice.author') }}</option>
+              <option value="ADMIN">{{ t('backoffice.administrator') }}</option></select>
+            <select class="ui-field" v-model="status" style="width: 120px" @change="onFilter" :aria-label="t('backoffice.allStatuses')"><option :value="null">{{ t('backoffice.allStatuses') }}</option><option :value="0">{{ t('backoffice.normal') }}</option>
+              <option :value="1">{{ t('backoffice.banned') }}</option></select>
+            <UiInput v-model="keyword" :placeholder="t('backoffice.searchUsers')" :aria-label="t('backoffice.searchUsers')" clearable style="width: 220px" @keyup.enter="onFilter" @clear="onFilter"><template #append>
+                <button class="ui-button" type="button" @click="onFilter">{{ t('backoffice.search') }}</button>
+              </template></UiInput>
           </div>
-        </div>
-      </template>
+        </div></header>
 
-      <el-table v-loading="loading" :data="rows" stripe>
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column label="头像" width="100">
-          <template #default="{ row }"><ObjectPreview :src="row.avatar" label="用户头像" /></template>
-        </el-table-column>
-        <el-table-column prop="username" label="用户名" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="nickname" label="昵称" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.nickname || '-' }}</template>
-        </el-table-column>
-        <el-table-column prop="email" label="邮箱" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.email || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="角色" width="100">
-          <template #default="{ row }">
-            <el-tag :type="roleType(row.role)" size="small">{{ roleText(row.role) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="Number(row.status) === 1 ? 'danger' : 'success'" size="small">
-              {{ Number(row.status) === 1 ? '已封禁' : '正常' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="注册时间" width="160">
-          <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
-          <template #default="{ row }">
-            <OwnerUserOperations :user="row" @changed="load" />
-            <template v-if="!['ADMIN', 'SUPER_ADMIN'].includes(row.role)">
-              <el-button
-                v-if="Number(row.status) !== 1"
-                size="small"
-                link
-                type="danger"
-                @click="onBan(row)"
-              >封禁</el-button>
-              <el-button
-                v-else
-                size="small"
-                link
-                type="success"
-                @click="onUnban(row)"
-              >解封</el-button>
-              <el-select
-                :model-value="row.role"
-                size="small"
-                style="width: 96px; margin-left: 8px"
-                :loading="row._roleLoading"
-                @change="val => onChangeRole(row, val)"
-              >
-                <el-option label="用户" value="USER" />
-                <el-option label="作者" value="AUTHOR" />
-                <el-option label="管理员" value="ADMIN" />
-              </el-select>
-            </template>
-            <el-tooltip v-else content="管理员账号不可操作" placement="left">
-              <span class="admin-tip">-</span>
-            </el-tooltip>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无用户" />
-        </template>
-      </el-table>
+      <div class="ui-table-wrap" :aria-busy="loading">
+<table class="ui-table ui-table--responsive" role="table">
+  <thead><tr>
+    <th scope="col">ID</th>
+    <th scope="col">{{ t('backoffice.avatar') }}</th>
+    <th scope="col">{{ t('backoffice.username') }}</th>
+    <th scope="col">{{ t('backoffice.nickname') }}</th>
+    <th scope="col">{{ t('backoffice.email') }}</th>
+    <th scope="col">{{ t('backoffice.role') }}</th>
+    <th scope="col">{{ t('backoffice.status') }}</th>
+    <th scope="col">{{ t('backoffice.joinedAt') }}</th>
+    <th scope="col">{{ t('backoffice.actions') }}</th>
+  </tr></thead>
+  <tbody>
+    <tr v-for="(row, rowIndex) in rows" :key="row.id ?? rowIndex">
+      <td data-label="ID"><div>{{ row.id ?? '–' }}</div></td>
+      <td :data-label="t('backoffice.avatar')"><div><ObjectPreview :src="row.avatar ?? undefined" :label="t('backoffice.userAvatar')" /></div></td>
+      <td :data-label="t('backoffice.username')"><div>{{ row.username ?? '–' }}</div></td>
+      <td :data-label="t('backoffice.nickname')"><div>{{ row.nickname || '-' }}</div></td>
+      <td :data-label="t('backoffice.email')"><div>{{ row.email || '-' }}</div></td>
+      <td :data-label="t('backoffice.role')"><div><span class="ui-tag">{{ roleText(row.role) }}</span></div></td>
+      <td :data-label="t('backoffice.status')"><div><span class="ui-tag">{{ t(Number(row.status) === 1 ? 'backoffice.banned' : 'backoffice.normal') }}</span></div></td>
+      <td :data-label="t('backoffice.joinedAt')"><div>{{ formatTime(row.createTime) }}</div></td>
+      <td :data-label="t('backoffice.actions')"><div class="ui-actions"><OwnerUserOperations :user="row" @changed="load" />
+      <template v-if="!['ADMIN', 'SUPER_ADMIN'].includes(row.role)">
+      <button class="ui-button ui-button--danger ui-button--text" type="button" v-if="Number(row.status) !== 1" @click="onBan(row)">{{ t('backoffice.ban') }}</button>
+      <button class="ui-button ui-button--text" type="button" v-else @click="onUnban(row)">{{ t('backoffice.unban') }}</button>
+      <select class="ui-field" :value="row.role" :aria-label="t('backoffice.role') + ': ' + row.username" @change="onChangeRole(row, $event)"><option value="USER">{{ t('backoffice.user') }}</option>
+      <option value="AUTHOR">{{ t('backoffice.author') }}</option>
+      <option value="ADMIN">{{ t('backoffice.administrator') }}</option></select>
+      </template>
+      <span :title="t('backoffice.protectedAccount')" v-else><span class="admin-tip">-</span></span></div></td>
+    </tr>
+    <tr v-if="!rows.length"><td colspan="9"><p class="ui-empty" role="status">{{ t('backoffice.noUsers') }}</p></td></tr>
+  </tbody>
+</table>
+</div>
 
       <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="load"
-          @size-change="onFilter"
-        />
-      </div>
-    </el-card>
-  </div>
-</template>
+        <UiPagination v-model:current-page="page" v-model:page-size="size" :total="total" :page-sizes="[10, 20, 50]" @current-change="load" @size-change="onFilter"></UiPagination>
+      </div></section>
+  </div></template>
 
-<script setup>
+<script setup lang="ts">
+import UiInput from '../../ui/UiInput.vue'
+import UiPagination from '../../ui/UiPagination.vue'
+import { formatDate, t } from '../../i18n'
 import ObjectPreview from '../../components/ObjectPreview.vue'
 import OwnerUserOperations from '../../components/OwnerUserOperations.vue'
 import { onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import type { User } from '../../api/types'
+import { ROLES, type Role } from '../../constants/roles'
+import { notify, confirmAction } from '../../ui/feedback'
 import { banUser, pageAdminUsers, unbanUser, updateUserRole } from '../../api/admin'
 
-const rows = ref([])
+const rows = ref<User[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
 const keyword = ref('')
-const role = ref('')
-const status = ref('')
+const role = ref<Role | null>(null)
+const status = ref<number | null>(null)
 const loading = ref(false)
 
 async function load() {
@@ -149,7 +85,7 @@ async function load() {
       size: size.value,
       keyword: keyword.value || undefined,
       role: role.value || undefined,
-      status: status.value === '' ? undefined : status.value
+      status: status.value ?? undefined
     })
     rows.value = data.records || []
     total.value = Number(data.total) || 0
@@ -163,73 +99,69 @@ function onFilter() {
   load()
 }
 
-async function onBan(row) {
+async function onBan(row: User) {
   try {
-    await ElMessageBox.confirm(
-      `确认封禁用户「${row.nickname || row.username}」？封禁后将无法登录。`,
-      '警告',
-      { type: 'warning', confirmButtonText: '封禁', cancelButtonText: '取消' }
+    await confirmAction(
+      t('backoffice.confirmBan', { name: row.nickname || row.username }),
+      t('backoffice.warning'),
+      { type: 'warning', confirmButtonText: t('backoffice.ban'), cancelButtonText: t('backoffice.cancel') }
     )
   } catch { return }
   try {
     await banUser(row.id)
-    ElMessage.success('已封禁')
+    notify.success(t('backoffice.banned'))
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
-async function onUnban(row) {
+async function onUnban(row: User) {
   try {
-    await ElMessageBox.confirm(`确认解封用户「${row.nickname || row.username}」？`, '提示', {
+    await confirmAction(t('backoffice.confirmUnban', { name: row.nickname || row.username }), t('backoffice.notice'), {
       type: 'info',
-      confirmButtonText: '解封',
-      cancelButtonText: '取消'
+      confirmButtonText: t('backoffice.unban'),
+      cancelButtonText: t('backoffice.cancel')
     })
   } catch { return }
   try {
     await unbanUser(row.id)
-    ElMessage.success('已解封')
+    notify.success(t('backoffice.unbanned'))
     load()
   } catch { /* 拦截器已提示 */ }
 }
 
-async function onChangeRole(row, val) {
-  const action = { USER: '设为普通用户', AUTHOR: '设为作者', ADMIN: '提拔为管理员' }[val] || '变更角色'
+const roleLabels: Record<Role, string> = {
+  USER: 'backoffice.user', AUTHOR: 'backoffice.author',
+  ADMIN: 'backoffice.administrator', SUPER_ADMIN: 'backoffice.superAdministrator'
+}
+function roleText(role: Role) { return t(roleLabels[role]) }
+async function onChangeRole(row: User, event: Event) {
+  const select = event.currentTarget
+  if (!(select instanceof HTMLSelectElement)) return
+  const next = select.value
+  select.value = row.role
+  if (next === row.role || (next !== ROLES.USER && next !== ROLES.AUTHOR && next !== ROLES.ADMIN)) return
+  select.disabled = true
   try {
-    await ElMessageBox.confirm(
-      `确认将用户「${row.nickname || row.username}」${action}？角色变更后其所有登录态将被吊销，需重新登录。`,
-      '提示',
-      { type: 'warning' }
+    await confirmAction(
+      t('backoffice.confirmRole', { name: row.nickname || row.username, action: roleText(next) }),
+      t('backoffice.notice'), { type: 'warning' }
     )
-  } catch { return }
-  row._roleLoading = true
-  try {
-    await updateUserRole(row.id, val)
-    row.role = val
-    ElMessage.success('角色已更新')
-  } catch {
-    load()
-  } finally {
-    row._roleLoading = false
+    await updateUserRole(row.id, next)
+    row.role = next
+    notify.success(t('backoffice.updateRole'))
+  } catch { /* Dismissal and failed requests leave the current role selected. */ } finally {
+    select.disabled = false
   }
 }
 
-function roleText(r) {
-  return { USER: '用户', AUTHOR: '作者', ADMIN: '管理员', SUPER_ADMIN: '超级管理员' }[r] || r
-}
-
-function roleType(r) {
-  return { USER: 'info', AUTHOR: 'primary', ADMIN: 'danger' }[r] || 'info'
-}
-
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
+function formatTime(time: string | null | undefined) {
+  return time ? formatDate(time) : '–'
 }
 
 onMounted(load)
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .header {
   display: flex;
   justify-content: space-between;
@@ -243,7 +175,7 @@ onMounted(load)
   flex-wrap: wrap;
 }
 .admin-tip {
-  color: #909399;
+  color: var(--muted);
   margin-left: 8px;
 }
 .pager {

@@ -1,112 +1,78 @@
 <template>
-  <div class="archives">
-    <h2 class="page-title">文章归档</h2>
-    <el-skeleton v-if="loading" :rows="8" animated />
-    <el-empty v-else-if="!months.length" description="暂无归档文章" />
-    <el-timeline v-else class="timeline">
-      <el-timeline-item
-        v-for="m in months"
-        :key="m.month"
-        placement="top"
-      >
-        <!-- 月标题：2026年09月（N） -->
-        <template #dot>
-          <el-icon class="dot-icon"><Calendar /></el-icon>
-        </template>
-        <h3 class="month-title">{{ formatMonth(m.month) }}（{{ m.count }}）</h3>
-        <el-card shadow="hover" class="month-card">
-          <div
-            v-for="a in m.articles || []"
-            :key="a.id"
-            class="archive-item"
-            @click="router.push(articlePath(a))"
-          >
-            <span class="date">{{ formatDay(a.publishTime) }}</span>
-            <span class="name">{{ a.title }}</span>
-          </div>
-        </el-card>
-      </el-timeline-item>
-    </el-timeline>
-  </div>
+  <section class="archives">
+    <h1 class="page-title">{{ t('public.archives') }}</h1>
+    <p v-if="loading" role="status" class="muted">{{ t('public.loading') }}</p>
+    <p v-else-if="!months.length" class="muted">{{ t('public.noArchives') }}</p>
+    <div v-else class="archive-months grid gap-8">
+      <section v-for="month in months" :key="month.month" class="archive-month">
+        <h2 class="month-title">{{ formatMonth(month.month) }} <span>{{ t('public.monthCount', { count: month.count }) }}</span></h2>
+        <ul class="month-articles">
+          <li v-for="article in month.articles || []" :key="article.id">
+            <RouterLink :to="articlePath(article)" class="archive-item">
+              <span class="archive-title">{{ article.title }}</span>
+              <time v-if="article.publishTime" :datetime="article.publishTime">{{ formatDay(article.publishTime) }}</time>
+              <span class="archive-arrow" aria-hidden="true">↗</span>
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { Calendar } from '@element-plus/icons-vue'
 import { getArchives } from '../api/browse'
 import { articlePath } from '../utils/articleLink'
+import { locale, t } from '../i18n'
 
-const router = useRouter()
-
-const months = ref([])
-const loading = ref(true)
-
-// month 格式 yyyy-MM → 2026年09月
-function formatMonth(month) {
-  const [y, m] = String(month || '').split('-')
-  return y && m ? `${y}年${m}月` : month
+interface ArchiveMonth {
+  month: string
+  count: number
+  articles?: { id: string | number; title: string; slug?: string | null; publishTime?: string | null }[]
 }
 
-function formatDay(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 10) : ''
+const months = ref<ArchiveMonth[]>([])
+const loading = ref(true)
+
+function formatMonth(month: string) {
+  const date = new Date(month + '-01T00:00:00')
+  return Number.isNaN(date.getTime()) ? month : new Intl.DateTimeFormat(locale.value, { year: 'numeric', month: 'long' }).format(date)
+}
+
+function formatDay(time: string) {
+  const date = new Date(time)
+  return Number.isNaN(date.getTime()) ? time.slice(0, 10) : new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(date)
 }
 
 onMounted(async () => {
   try {
     months.value = (await getArchives()) || []
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
-  }
+  } catch { /* The request handler reports the error. */ } finally { loading.value = false }
 })
 </script>
 
-<style scoped>
-.archives {
-  max-width: 860px;
-  margin: 0 auto;
-}
-.page-title {
-  margin: 0 0 20px;
-  color: #303133;
-}
-.timeline {
-  padding-left: 4px;
-}
-.dot-icon {
-  color: #409eff;
-}
-.month-title {
-  margin: 0 0 10px;
-  font-size: 16px;
-  color: #303133;
-}
-.month-card {
-  margin-bottom: 8px;
-}
+<style scoped lang="less">
+.archives { max-width: 1040px; margin-inline: auto; }
+.page-title { margin: 0 0 clamp(28px, 5vw, 60px); line-height: 1.05; font-size: clamp(2.6rem, 6vw, 5rem); font-weight: 820; letter-spacing: -.055em; }
+.archive-month { display: grid; grid-template-columns: minmax(128px, 215px) minmax(0, 1fr); gap: 10px clamp(15px, 4vw, 42px); border-top: 1px solid var(--border); padding-top: 17px; }
+.month-title { margin: 0; font-size: clamp(1.15rem, 2.5vw, 1.8rem); font-weight: 760; letter-spacing: -.025em; }
+.month-title span { display: block; margin-top: 5px; color: var(--muted); font-weight: 600; font-size: .81rem; letter-spacing: 0; }
+.month-articles { list-style: none; padding: 0; margin: 0; }
 .archive-item {
-  display: flex;
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: baseline;
-  gap: 12px;
-  padding: 8px 4px;
-  cursor: pointer;
-  border-radius: 4px;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+  &:hover .archive-title { text-decoration: underline; text-underline-offset: 4px; }
+  time { color: var(--muted); font-size: .84rem; }
 }
-.archive-item:hover {
-  background: #f5f7fa;
-}
-.archive-item:hover .name {
-  color: #409eff;
-}
-.date {
-  flex-shrink: 0;
-  color: #909399;
-  font-size: 13px;
-}
-.name {
-  color: #303133;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.archive-title { font-weight: 680; overflow-wrap: anywhere; }
+.archive-arrow { color: var(--accent); }
+.muted { color: var(--muted); }
+@media (max-width: 610px) { .archive-month { grid-template-columns: minmax(0, 1fr); } }
 </style>

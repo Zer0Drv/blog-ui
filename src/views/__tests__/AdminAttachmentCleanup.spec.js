@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
+import * as feedback from '../../ui/feedback'
 import View from '../admin/AdminAttachmentCleanup.vue'
 import * as api from '../../api/attachmentCleanup'
 
 vi.mock('../../api/attachmentCleanup', () => ({ pageAttachmentCleanup: vi.fn(), getAttachmentCleanupReport: vi.fn(), scanAttachmentObjects: vi.fn(), restoreAttachmentObject: vi.fn(), purgeAttachmentObject: vi.fn() }))
 let wrapper, records
 const button = id => wrapper.get(`[data-testid="${id}"]`)
-async function open() { wrapper = mount(View, { global: { plugins: [ElementPlus] } }); await flushPromises() }
+async function open() { wrapper = mount(View); await flushPromises() }
 beforeEach(() => {
   vi.clearAllMocks()
   records = [{ id: 1, storage: 'LOCAL', objectKey: '202601/test.png', sizeBytes: 1024, state: 'OBSERVING', canPurge: false, eligibleAt: '2026-10-22T08:00:00Z', lastError: '' },
@@ -17,8 +17,8 @@ beforeEach(() => {
   api.scanAttachmentObjects.mockResolvedValue({ scanned: 10, protected: 8, marked: 2 })
   api.restoreAttachmentObject.mockResolvedValue(null)
   api.purgeAttachmentObject.mockResolvedValue({ state: 'DELETED' })
-  vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm')
-  vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
+  vi.spyOn(feedback, 'confirmAction').mockResolvedValue(undefined)
+  vi.spyOn(feedback.notify, 'success').mockImplementation(() => {})
 })
 afterEach(() => { wrapper?.unmount(); vi.restoreAllMocks() })
 
@@ -48,11 +48,11 @@ it('恢复期间禁止重复操作，完成后刷新', async () => {
   await button('restore-1').trigger('click')
   expect(api.restoreAttachmentObject).toHaveBeenCalledTimes(1)
   resolve(); await flushPromises()
-  expect(ElMessage.success).toHaveBeenCalledWith('对象已恢复并保留')
+  expect(feedback.notify.success).toHaveBeenCalledWith('对象已恢复并保留')
 })
 
 it('取消物理删除不发送请求', async () => {
-  ElMessageBox.confirm.mockRejectedValueOnce('cancel')
+  feedback.confirmAction.mockRejectedValueOnce('cancel')
   await open(); await button('purge-2').trigger('click'); await flushPromises()
   expect(api.purgeAttachmentObject).not.toHaveBeenCalled()
 })
@@ -60,9 +60,9 @@ it('取消物理删除不发送请求', async () => {
 it('服务端发现新引用时显示保留，不能误报删除成功', async () => {
   api.purgeAttachmentObject.mockResolvedValueOnce({ state: 'RETAINED' })
   await open(); await button('purge-2').trigger('click'); await flushPromises()
-  expect(ElMessageBox.confirm).toHaveBeenCalledWith(expect.stringContaining('删除后无法恢复'), '物理删除附件', expect.any(Object))
+  expect(feedback.confirmAction).toHaveBeenCalledWith(expect.stringContaining('删除后无法恢复'), '物理删除附件', expect.any(Object))
   expect(api.purgeAttachmentObject).toHaveBeenCalledWith(2)
-  expect(ElMessage.success).toHaveBeenCalledWith('发现引用，已保留对象')
+  expect(feedback.notify.success).toHaveBeenCalledWith('发现引用，已保留对象')
 })
 
 it('操作失败后刷新不确定状态并保留错误提示', async () => {
@@ -70,7 +70,7 @@ it('操作失败后刷新不确定状态并保留错误提示', async () => {
   await open(); await button('purge-2').trigger('click'); await flushPromises()
   expect(wrapper.get('[role="alert"]').text()).toContain('存储连接失败')
   expect(api.pageAttachmentCleanup).toHaveBeenCalledTimes(2)
-  expect(ElMessage.success).not.toHaveBeenCalled()
+  expect(feedback.notify.success).not.toHaveBeenCalled()
 })
 
 it('操作成功但刷新失败时显示准确结果并保留已有列表', async () => {

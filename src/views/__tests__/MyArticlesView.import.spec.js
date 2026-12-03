@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import { notify } from '../../ui/feedback'
+import { setLocale } from '../../i18n'
 import MyArticlesView from '../MyArticlesView.vue'
 import { pageMyArticles, importArticle, exportArticle, updateArticleStatus } from '../../api/article'
 
@@ -25,7 +26,7 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   return mount(MyArticlesView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
 }
@@ -43,11 +44,12 @@ const importedItem = (id, warnings = []) => ({ id, title: `草稿${id}`, warning
 describe('MyArticlesView 导入文章', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setLocale('zh-CN')
     document.body.innerHTML = ''
     pageMyArticles.mockResolvedValue({ records: [], total: 0 })
-    vi.spyOn(ElMessage, 'error').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
+    vi.spyOn(notify, 'error').mockImplementation(() => {})
+    vi.spyOn(notify, 'success').mockImplementation(() => {})
+    vi.spyOn(notify, 'warning').mockImplementation(() => {})
   })
 
   it('存在修改草稿的文章发布前跳到编辑器审阅，不能从列表直接发布', async () => {
@@ -55,7 +57,7 @@ describe('MyArticlesView 导入文章', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.text()).toContain('有修改草稿')
-    await wrapper.findAll('button').find(b => b.text().trim() === '发布' && !b.element.closest('.hidden-columns')).trigger('click')
+    await wrapper.findAll('button').find(b => b.text().trim() === '发布').trigger('click')
     await flushPromises()
     expect(routerPush).toHaveBeenCalledWith('/editor/93')
     expect(updateArticleStatus).not.toHaveBeenCalled()
@@ -69,7 +71,7 @@ describe('MyArticlesView 导入文章', () => {
     await chooseFile(wrapper, new File(['x'], 'note.pdf'))
 
     expect(importArticle).not.toHaveBeenCalled()
-    expect(ElMessage.error).toHaveBeenCalledWith('仅支持 .md/.markdown/.txt/.html/.htm/.zip 文件')
+    expect(notify.error).toHaveBeenCalledWith('仅支持 .md/.markdown/.txt/.html/.htm/.zip 文件')
     wrapper.unmount()
   })
 
@@ -82,7 +84,7 @@ describe('MyArticlesView 导入文章', () => {
     await chooseFile(wrapper, big)
 
     expect(importArticle).not.toHaveBeenCalled()
-    expect(ElMessage.error).toHaveBeenCalledWith('文件大小不能超过 2MB')
+    expect(notify.error).toHaveBeenCalledWith('文件大小不能超过 2MB')
     wrapper.unmount()
   })
 
@@ -95,7 +97,7 @@ describe('MyArticlesView 导入文章', () => {
     await chooseFile(wrapper, bigZip)
 
     expect(importArticle).not.toHaveBeenCalled()
-    expect(ElMessage.error).toHaveBeenCalledWith('zip 文件大小不能超过 5MB')
+    expect(notify.error).toHaveBeenCalledWith('zip 文件大小不能超过 5MB')
     wrapper.unmount()
   })
 
@@ -108,7 +110,7 @@ describe('MyArticlesView 导入文章', () => {
 
     expect(importArticle).toHaveBeenCalledTimes(1)
     expect(importArticle.mock.calls[0][0]).toBeInstanceOf(File)
-    expect(ElMessage.success).toHaveBeenCalledWith('导入成功，已创建草稿')
+    expect(notify.success).toHaveBeenCalledWith('导入成功，已创建草稿')
     expect(routerPush).toHaveBeenCalledWith('/editor/42')
     wrapper.unmount()
   })
@@ -123,8 +125,8 @@ describe('MyArticlesView 导入文章', () => {
 
     await chooseFile(wrapper, new File(['# hi'], 'draft.md'))
 
-    expect(ElMessage.success).toHaveBeenCalledWith('导入成功，已创建草稿')
-    expect(ElMessage.warning).toHaveBeenCalledWith('front matter 的 status 字段已忽略：导入一律创建草稿')
+    expect(notify.success).toHaveBeenCalledWith('导入成功，已创建草稿')
+    expect(notify.warning).toHaveBeenCalledWith('front matter 的 status 字段已忽略：导入一律创建草稿')
     expect(routerPush).toHaveBeenCalledWith('/editor/43')
     wrapper.unmount()
   })
@@ -137,7 +139,7 @@ describe('MyArticlesView 导入文章', () => {
 
     await chooseFile(wrapper, new File(['PK'], 'batch.zip'))
 
-    expect(ElMessage.success).toHaveBeenCalledWith('导入成功，已创建 2 篇草稿')
+    expect(notify.success).toHaveBeenCalledWith('导入成功，已创建 2 篇草稿')
     expect(pageMyArticles).toHaveBeenCalledTimes(1)
     expect(routerPush).not.toHaveBeenCalled()
     wrapper.unmount()
@@ -154,7 +156,7 @@ describe('MyArticlesView 导入文章', () => {
 
     await chooseFile(wrapper, new File(['PK'], 'batch.zip'))
 
-    expect(ElMessage.warning).toHaveBeenCalledWith(
+    expect(notify.warning).toHaveBeenCalledWith(
       '导入完成：成功 1 篇，失败 1 篇。bad.exe（仅支持 .md/.markdown/.txt/.html 文件）')
     expect(pageMyArticles).toHaveBeenCalledTimes(1)
     expect(routerPush).not.toHaveBeenCalled()
@@ -177,6 +179,7 @@ describe('MyArticlesView 导入文章', () => {
 describe('MyArticlesView 行内导出', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setLocale('zh-CN')
     document.body.innerHTML = ''
     pageMyArticles.mockResolvedValue({
       records: [
@@ -192,9 +195,8 @@ describe('MyArticlesView 行内导出', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    // el-table 的 hidden-columns 测量节点会渲染一份隐藏克隆，需排除
     const exportButtons = wrapper.findAll('button')
-      .filter(b => b.text().trim() === '导出' && !b.element.closest('.hidden-columns'))
+      .filter(b => b.text().trim() === '导出')
     expect(exportButtons.length).toBe(2)
 
     await exportButtons[0].trigger('click')

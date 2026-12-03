@@ -17,9 +17,9 @@ test('bind local QR → preserve recovery codes → password challenge → rejec
   const password = 'Browser-e2e-passw0rd!'
   async function primaryLogin() {
     await page.goto('/login')
-    await page.locator('#pane-login input').nth(0).fill(fixture.accounts.user)
-    await page.locator('#pane-login input').nth(1).fill(password)
-    await page.locator('#pane-login').getByRole('button', { name: '登录', exact: true }).click()
+    await page.getByLabel('用户名', { exact: true }).fill(fixture.accounts.user)
+    await page.getByLabel('密码', { exact: true }).fill(password)
+    await page.getByRole('button', { name: '登录', exact: true }).click()
   }
   await primaryLogin()
   await expect(page).toHaveURL('http://127.0.0.1:25173/')
@@ -43,7 +43,7 @@ test('bind local QR → preserve recovery codes → password challenge → rejec
   expect((await page.request.get('/api/auth/me')).status()).toBe(401)
   await page.getByRole('textbox').fill('invalid')
   await page.getByRole('button', { name: '验证并登录' }).click()
-  await expect(page.getByText(/验证失败或已过期/)).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: /验证失败或已过期/ })).toBeAttached()
   await expect(page).toHaveURL(/\/login\/totp$/)
   await page.getByRole('textbox').fill(codes[0])
   await page.getByRole('button', { name: '验证并登录' }).click()
@@ -53,6 +53,6 @@ test('bind local QR → preserve recovery codes → password challenge → rejec
   await settings.locator('input[type=password]').fill(password)
   await settings.locator('input[autocomplete=one-time-code]').fill(codes[1])
   await settings.getByRole('button', { name: '关闭两步验证' }).click()
-  await page.getByRole('dialog', { name: '安全设置' }).getByRole('button', { name: 'OK', exact: true }).click()
+  await page.getByRole('dialog', { name: '安全设置' }).getByRole('button', { name: '确认', exact: true }).click()
   await expect(settings).toContainText('所有设备需要重新登录')
 })

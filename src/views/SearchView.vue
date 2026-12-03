@@ -1,112 +1,125 @@
 <template>
-  <div class="search-page">
-    <h1>搜索文章</h1>
-    <p class="intro">按关键词、主题和发布时间查找公开文章；留空关键词可浏览全部文章。</p>
+  <section class="search-page">
+    <h1>{{ t('nav.searchArticles') }}</h1>
+    <p class="intro">{{ t('public.searchIntro') }}</p>
     <form class="search-form" role="search" @submit.prevent="onSearch">
-      <label for="search-keyword">关键词
-        <input id="search-keyword" v-model="draft.keyword" type="search" maxlength="200" placeholder="搜索文章标题 / 内容" />
+      <label for="search-keyword">{{ t('public.searchKeyword') }}
+        <input id="search-keyword" v-model="draft.keyword" type="search" maxlength="200" :placeholder="t('public.searchTitleContent')">
       </label>
-      <div class="filters">
-        <label for="search-category">分类
-          <select id="search-category" v-model="draft.categoryId" aria-label="分类">
-            <option value="">全部分类</option>
-            <option v-if="draft.categoryId && !categories.some(c => String(c.id) === draft.categoryId)" :value="draft.categoryId">分类 #{{ draft.categoryId }}</option>
-            <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.label }}</option>
+      <div class="filters grid gap-3">
+        <label for="search-category">{{ t('public.categories') }}
+          <select id="search-category" v-model="draft.categoryId">
+            <option value="">{{ t('public.allCategories') }}</option>
+            <option v-if="draft.categoryId && !categories.some(category => String(category.id) === draft.categoryId)" :value="draft.categoryId">{{ t('public.namedCategory', { id: draft.categoryId }) }}</option>
+            <option v-for="category in categories" :key="category.id" :value="String(category.id)">{{ category.label }}</option>
           </select>
         </label>
-        <label for="search-tag">标签
-          <select id="search-tag" v-model="draft.tagId" aria-label="标签">
-            <option value="">全部标签</option>
-            <option v-if="draft.tagId && !tags.some(t => String(t.id) === draft.tagId)" :value="draft.tagId">标签 #{{ draft.tagId }}</option>
-            <option v-for="t in tags" :key="t.id" :value="String(t.id)">{{ t.name }}</option>
+        <label for="search-tag">{{ t('public.tag') }}
+          <select id="search-tag" v-model="draft.tagId">
+            <option value="">{{ t('public.allTags') }}</option>
+            <option v-if="draft.tagId && !tags.some(tag => String(tag.id) === draft.tagId)" :value="draft.tagId">{{ t('public.namedTag', { id: draft.tagId }) }}</option>
+            <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
           </select>
         </label>
-        <label for="search-from">发布开始日期
-          <input id="search-from" v-model="draft.publishedFrom" type="date" min="1000-01-01" :max="draft.publishedTo || '9999-12-30'" />
+        <label for="search-from">{{ t('public.searchFrom') }}
+          <input id="search-from" v-model="draft.publishedFrom" type="date" min="1000-01-01" :max="draft.publishedTo || '9999-12-30'">
         </label>
-        <label for="search-to">发布结束日期
-          <input id="search-to" v-model="draft.publishedTo" type="date" :min="draft.publishedFrom || '1000-01-01'" max="9999-12-30" />
+        <label for="search-to">{{ t('public.searchTo') }}
+          <input id="search-to" v-model="draft.publishedTo" type="date" :min="draft.publishedFrom || '1000-01-01'" max="9999-12-30">
         </label>
-        <label for="search-sort">排序
-          <select id="search-sort" v-model="draft.sort" aria-label="排序">
-            <option value="relevance">相关度</option><option value="newest">最新发布</option><option value="oldest">最早发布</option>
+        <label for="search-sort">{{ t('public.sort') }}
+          <select id="search-sort" v-model="draft.sort">
+            <option v-for="sort in sortModes" :key="sort" :value="sort">{{ t('public.' + sort) }}</option>
           </select>
         </label>
       </div>
-      <p class="date-hint">时间范围包含开始与结束日期。</p>
-      <p v-if="validationError" class="error" role="alert">{{ validationError }}</p>
-      <div class="actions"><button class="primary" type="submit">搜索</button><button type="button" @click="clearSearch">清空条件</button></div>
+      <p class="date-hint">{{ t('public.searchDateHint') }}</p>
+      <p v-if="validationError" class="error" role="alert">{{ t(validationError) }}</p>
+      <div class="actions flex flex-wrap gap-2"><button class="primary" type="submit">{{ t('nav.search') }}</button><button type="button" @click="clearSearch">{{ t('public.clearSearch') }}</button></div>
     </form>
-    <p v-if="optionsError" class="error" role="alert">分类或标签加载失败，可继续搜索。<button type="button" @click="loadOptions">重试筛选选项</button></p>
-    <section class="results" aria-label="搜索结果" :aria-busy="loading">
-      <p v-if="loading" role="status">正在搜索…</p>
-      <div v-else-if="error" class="error" role="alert"><p>{{ error }}</p><button type="button" @click="load">重试搜索</button></div>
+    <p v-if="optionsError" class="error" role="alert">{{ t('public.optionsError') }} <button type="button" @click="loadOptions">{{ t('public.retryOptions') }}</button></p>
+    <section class="results" :aria-label="t('public.searchResults')" :aria-busy="loading">
+      <p v-if="loading" role="status">{{ t('public.searching') }}</p>
+      <div v-else-if="error" class="error" role="alert"><p>{{ t(error) }}</p><button type="button" @click="load">{{ t('public.retrySearch') }}</button></div>
       <template v-else-if="!queryError">
-        <p class="result-tip" role="status">共找到 {{ total }} 篇{{ applied.keyword ? `与「${applied.keyword}」相关的` : '' }}文章</p>
+        <p class="result-tip" role="status">{{ t(applied.keyword ? 'public.resultsKeyword' : 'public.resultsTotal', { total, keyword: applied.keyword }) }}</p>
         <p v-if="sortNotice" class="sort-notice">{{ sortNotice }}</p>
         <div v-if="!articles.length" class="empty-state">
-          <p>没有找到相关文章，试试调整关键词或清空条件。</p>
-          <button type="button" @click="focusKeyword">调整关键词</button><button type="button" @click="clearSearch">清空条件</button>
+          <p>{{ t('public.noResults') }}</p>
+          <div class="actions flex flex-wrap gap-2">
+            <button type="button" @click="focusKeyword">{{ t('public.adjustKeyword') }}</button>
+            <button type="button" @click="clearSearch">{{ t('public.clearSearch') }}</button>
+          </div>
         </div>
-        <article v-for="a in articles" :key="a.id" class="article-card">
-          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" alt="" loading="lazy" />
-          <div class="info">
-            <h2 class="title"><RouterLink :to="articlePath(a)"><SearchHighlight :text="a.title" :keyword="applied.keyword" :terms="a.highlightTerms" /></RouterLink></h2>
-            <p class="summary"><SearchHighlight :text="a.snippet ?? a.summary" :keyword="applied.keyword" :terms="a.highlightTerms" /></p>
+        <article v-for="article in articles" :key="article.id" class="article-card">
+          <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" alt="" loading="lazy">
+          <div class="info min-w-0">
+            <h2 class="title"><RouterLink :to="articlePath(article)"><SearchHighlight :text="article.title" :keyword="applied.keyword" :terms="article.highlightTerms ?? undefined" /></RouterLink></h2>
+            <p class="summary"><SearchHighlight :text="article.snippet ?? article.summary ?? ''" :keyword="applied.keyword" :terms="article.highlightTerms ?? undefined" /></p>
             <div class="meta">
-              <span>{{ a.author?.nickname || a.author?.username }}</span>
-              <time :datetime="a.publishTime || a.createTime">{{ formatTime(a.publishTime || a.createTime) }}</time>
-              <span v-for="t in a.tags || []" :key="t.id" class="tag">{{ t.name }}</span>
+              <span>{{ article.author?.nickname || article.author?.username }}</span>
+              <time v-if="article.publishTime || article.createTime" :datetime="article.publishTime || article.createTime || ''">{{ formatDate(article.publishTime || article.createTime || '') }}</time>
+              <span v-for="tag in article.tags || []" :key="tag.id" class="tag">{{ tag.name }}</span>
             </div>
           </div>
         </article>
-        <nav v-if="total > size || applied.page > 1" class="pager" aria-label="搜索分页">
-          <button type="button" :disabled="applied.page <= 1" @click="changePage(applied.page - 1)">上一页</button>
-          <span>第 {{ applied.page }} 页 / 共 {{ Math.max(1, Math.ceil(total / size)) }} 页</span>
-          <button type="button" :disabled="applied.page * size >= total" @click="changePage(applied.page + 1)">下一页</button>
+        <nav v-if="total > size || applied.page > 1" class="pager" :aria-label="t('public.searchPagination')">
+          <button type="button" :disabled="applied.page <= 1" @click="changePage(applied.page - 1)">{{ t('public.previous') }}</button>
+          <span>{{ t('public.pageCount', { page: applied.page, pages: Math.max(1, Math.ceil(total / size)) }) }}</span>
+          <button type="button" :disabled="applied.page * size >= total" @click="changePage(applied.page + 1)">{{ t('public.next') }}</button>
         </nav>
       </template>
     </section>
-  </div>
+  </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { searchArticles } from '../api/browse'
 import { listCategories } from '../api/category'
 import { listTags } from '../api/tag'
+import type { ArticleSummary, Category, Id, Tag } from '../api/types'
 import { articlePath } from '../utils/articleLink'
 import { resolveUploadUrl } from '../api/upload'
 import SearchHighlight from '../components/SearchHighlight.vue'
+import { formatDate, t } from '../i18n'
 
 const route = useRoute()
 const router = useRouter()
 const size = 10
-const scalar = value => String(Array.isArray(value) ? value[0] ?? '' : value ?? '')
-const positiveId = value => /^[1-9]\d*$/.test(scalar(value)) ? scalar(value) : ''
-function readQuery(query) {
+const sortModes = ['relevance', 'newest', 'oldest'] as const
+const queryFields = ['keyword', 'categoryId', 'tagId', 'publishedFrom', 'publishedTo'] as const
+type Sort = typeof sortModes[number]
+type SearchState = Record<typeof queryFields[number], string> & { sort: Sort; page: number }
+const scalar = (value: unknown) => String(Array.isArray(value) ? value[0] ?? '' : value ?? '')
+const positiveId = (value: unknown) => /^[1-9]\d*$/.test(scalar(value)) ? scalar(value) : ''
+const isSort = (value: string): value is Sort => sortModes.some(sort => sort === value)
+
+function readQuery(query: LocationQuery): SearchState {
   const rawPage = Number(scalar(query.page))
+  const sort = scalar(query.sort)
   return {
     keyword: scalar(query.keyword).trim(), categoryId: positiveId(query.categoryId), tagId: positiveId(query.tagId),
     publishedFrom: scalar(query.publishedFrom), publishedTo: scalar(query.publishedTo),
-    sort: ['relevance', 'newest', 'oldest'].includes(scalar(query.sort)) ? scalar(query.sort) : 'relevance',
+    sort: isSort(sort) ? sort : 'relevance',
     page: Number.isSafeInteger(rawPage) && rawPage > 0 && rawPage <= 100000 ? rawPage : 1
   }
 }
-function validDate(value) {
+function validDate(value: string) {
+  const midnight = value + 'T00:00:00Z'
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= '1000-01-01' && value <= '9999-12-30' &&
-    !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+    !Number.isNaN(Date.parse(midnight)) && new Date(midnight).toISOString().slice(0, 10) === value
 }
-function validate(query) {
-  if (query.keyword.length > 200) return '关键词最多 200 个字符，请缩短后搜索。'
-  if ([query.publishedFrom, query.publishedTo].some(value => value && !validDate(value))) return '请输入有效的发布日期。'
-  if (query.publishedFrom && query.publishedTo && query.publishedFrom > query.publishedTo) return '开始日期不能晚于结束日期。'
+function validate(query: SearchState) {
+  if (query.keyword.length > 200) return 'public.keywordTooLong'
+  if ([query.publishedFrom, query.publishedTo].some(value => value && !validDate(value))) return 'public.invalidDate'
+  if (query.publishedFrom && query.publishedTo && query.publishedFrom > query.publishedTo) return 'public.invalidRange'
   return ''
 }
-function toQuery(state) {
-  const query = {}
-  for (const key of ['keyword', 'categoryId', 'tagId', 'publishedFrom', 'publishedTo']) if (state[key]) query[key] = state[key]
+function toQuery(state: SearchState) {
+  const query: Record<string, string> = {}
+  for (const key of queryFields) if (state[key]) query[key] = state[key]
   if (state.sort !== 'relevance') query.sort = state.sort
   if (state.page > 1) query.page = String(state.page)
   return query
@@ -114,7 +127,7 @@ function toQuery(state) {
 
 const applied = ref(readQuery(route.query))
 const draft = ref({ ...applied.value })
-const articles = ref([])
+const articles = ref<ArticleSummary[]>([])
 const total = ref(0)
 const loading = ref(false)
 const error = ref('')
@@ -122,24 +135,28 @@ const validationError = ref('')
 const queryError = ref('')
 const searchMode = ref('')
 const effectiveSort = ref('')
-const categories = ref([])
-const tags = ref([])
+const categories = ref<{ id: Id; label: string }[]>([])
+const tags = ref<Tag[]>([])
 const optionsError = ref(false)
 let active = true
 let requestId = 0
 let optionsRequestId = 0
 
 const sortNotice = computed(() => {
-  const actual = { newest: '最新发布', oldest: '最早发布', relevance: '相关度' }[effectiveSort.value]
-  if (!actual) return ''
-  if (searchMode.value === 'LIKE' && applied.value.keyword) return `当前使用字面包含匹配，无法计算相关度；结果按${actual}排序。`
-  return `按${actual}排序。`
+  const sort = effectiveSort.value
+  if (!isSort(sort)) return ''
+  const label = t('public.' + sort)
+  return t(searchMode.value === 'LIKE' && applied.value.keyword ? 'public.sortLiteralNotice' : 'public.sortNotice', { sort: label })
 })
 
 async function load() {
   const id = ++requestId
   const state = { ...applied.value }
-  articles.value = []; total.value = 0; error.value = ''; searchMode.value = ''; effectiveSort.value = ''
+  articles.value = []
+  total.value = 0
+  error.value = ''
+  searchMode.value = ''
+  effectiveSort.value = ''
   queryError.value = validate(state)
   validationError.value = queryError.value
   loading.value = !queryError.value
@@ -153,23 +170,26 @@ async function load() {
     effectiveSort.value = data.effectiveSort || ''
   } catch {
     if (!active || id !== requestId) return
-    error.value = '搜索失败，请重试。'
+    error.value = 'public.searchUnavailable'
   } finally {
     if (active && id === requestId) loading.value = false
   }
 }
-function navigate(state) {
+function navigate(state: SearchState) {
   validationError.value = validate(state)
   if (validationError.value) return
-  if (JSON.stringify(state) === JSON.stringify(applied.value)) load()
-  else router.push({ path: route.path, query: toQuery(state) })
+  if (JSON.stringify(state) === JSON.stringify(applied.value)) void load()
+  else void router.push({ path: route.path, query: toQuery(state) })
 }
 function onSearch() { navigate({ ...draft.value, keyword: draft.value.keyword.trim(), page: 1 }) }
 function clearSearch() { draft.value = readQuery({}); navigate({ ...draft.value }) }
-function changePage(page) { navigate({ ...applied.value, page }) }
+function changePage(page: number) { navigate({ ...applied.value, page }) }
 function focusKeyword() { document.getElementById('search-keyword')?.focus() }
-function flattenCategories(nodes, depth = 0) {
-  return nodes.flatMap(node => [{ id: node.id, label: `${'　'.repeat(depth)}${node.name}` }, ...flattenCategories(node.children || [], depth + 1)])
+function flattenCategories(nodes: Category[], parent = ''): { id: Id; label: string }[] {
+  return nodes.flatMap(node => {
+    const label = parent ? parent + ' / ' + node.name : node.name
+    return [{ id: node.id, label }, ...flattenCategories(node.children || [], label)]
+  })
 }
 async function loadOptions() {
   const id = ++optionsRequestId
@@ -183,51 +203,42 @@ async function loadOptions() {
 watch(() => route.query, query => {
   applied.value = readQuery(query)
   draft.value = { ...applied.value }
-  load()
+  void load()
 }, { immediate: true })
-loadOptions()
+void loadOptions()
 onBeforeUnmount(() => { active = false; ++requestId; ++optionsRequestId })
-function formatTime(value) { return value ? String(value).replace('T', ' ').slice(0, 16) : '' }
 </script>
 
-<style scoped>
-.search-page { max-width: 860px; margin: 0 auto; }
-h1 { font-size: 26px; margin: 0 0 8px; color: #303133; }
-.intro, .date-hint, .result-tip, .sort-notice { color: #606266; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.search-form { padding: 20px; border: 1px solid #dcdfe6; border-radius: 8px; background: #fff; }
-label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #303133; min-width: 0; }
+<style scoped lang="less">
+.search-page { max-width: 1020px; margin-inline: auto; }
+h1 { font-size: clamp(2.4rem, 5.5vw, 4.8rem); font-weight: 820; letter-spacing: -.055em; line-height: 1.05; margin: 0; }
+.intro, .date-hint, .result-tip, .sort-notice { color: var(--muted); font-size: .91rem; line-height: 1.6; overflow-wrap: anywhere; }
+.intro { margin: 14px 0 24px; }
+.search-form { padding: clamp(14px, 3vw, 26px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+label { display: flex; flex-direction: column; gap: 8px; font-size: .88rem; font-weight: 650; color: var(--text); min-width: 0; }
 input, select, button { font: inherit; }
-input, select { min-width: 0; width: 100%; box-sizing: border-box; padding: 9px 10px; min-height: 40px; color: #303133; border: 1px solid #c0c4cc; border-radius: 4px; background: #fff; }
-input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #337ecc; outline-offset: 3px; }
-.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.date-hint { margin: 12px 0; font-size: 12px; }
-.actions { display: flex; gap: 10px; }
-button { cursor: pointer; border: 1px solid #c0c4cc; border-radius: 4px; color: #303133; background: #fff; padding: 9px 15px; min-height: 40px; }
-button:hover:not(:disabled) { border-color: #2865a4; color: #2865a4; }
-button.primary { color: #fff; background: #2865a4; border-color: #2865a4; }
-button.primary:hover { background: #205184; color: #fff; }
-button:disabled { opacity: .5; cursor: not-allowed; }
-.results { margin-top: 24px; }
-.error { color: #b42318; font-size: 14px; line-height: 1.6; }
+input, select { min-width: 0; width: 100%; box-sizing: border-box; padding: 9px 10px; min-height: 40px; color: var(--text); border: 1px solid var(--border); border-radius: 4px; background: var(--background); }
+.filters { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+.date-hint { margin: 12px 0; font-size: .81rem; }
+button { cursor: pointer; border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: var(--surface); padding: 9px 14px; min-height: 40px; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { color: var(--accent-contrast); background: var(--accent); border-color: var(--accent); }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.results { margin-top: 28px; }
+.error { color: var(--danger); font-size: .91rem; line-height: 1.6; }
 .result-tip { margin: 0 0 6px; }
-.sort-notice { margin: 0 0 16px; font-size: 12px; }
-.empty-state { text-align: center; padding: 32px 12px; color: #606266; }
-.empty-state button + button { margin-left: 10px; }
-.article-card { display: flex; gap: 16px; padding: 20px; margin-bottom: 14px; border: 1px solid #e4e7ed; border-radius: 8px; background: #fff; }
-.cover { width: 160px; height: 110px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
-.info { min-width: 0; overflow-wrap: anywhere; }
-.title { margin: 0 0 8px; font-size: 18px; }
-.title a { color: #303133; text-decoration: none; }
-.title a:hover { color: #2865a4; text-decoration: underline; }
-.summary { margin: 0 0 10px; color: #606266; font-size: 14px; line-height: 1.6; }
-.meta { display: flex; align-items: center; gap: 12px; color: #606266; font-size: 12px; flex-wrap: wrap; }
-.tag { padding: 2px 6px; border-radius: 3px; background: #ecf5ff; color: #2865a4; }
-.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 20px; font-size: 14px; flex-wrap: wrap; }
-@media (max-width: 600px) {
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .search-form, .article-card { padding: 14px; }
-  .cover { width: 80px; height: 70px; }
-  .article-card { gap: 12px; }
-}
-@media (max-width: 360px) { .filters { grid-template-columns: 1fr; } }
+.sort-notice { margin: 0 0 16px; font-size: .82rem; }
+.empty-state { padding: 22px 0; color: var(--muted); }
+.article-card { display: flex; align-items: flex-start; gap: clamp(10px, 2.5vw, 25px); padding-block: 18px; border-top: 1px solid var(--border); }
+.cover { width: clamp(80px, 22vw, 186px); height: auto; aspect-ratio: 1.5; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+.info { overflow-wrap: anywhere; }
+.title { margin: 0 0 8px; font-size: clamp(1.12rem, 3vw, 1.5rem); }
+.title a { color: var(--text); text-decoration: none; }
+.title a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.summary { margin: 0 0 10px; color: var(--muted); font-size: .94rem; line-height: 1.6; }
+.meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .81rem; flex-wrap: wrap; }
+.tag { padding: 2px 6px; border-radius: 3px; background: var(--surface); color: var(--accent); }
+.pager { display: flex; align-items: center; gap: 12px; margin-top: 20px; font-size: .88rem; flex-wrap: wrap; }
+@media (max-width: 650px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 360px) { .filters { grid-template-columns: minmax(0, 1fr); } }
 </style>

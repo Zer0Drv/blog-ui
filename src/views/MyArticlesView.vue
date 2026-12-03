@@ -1,275 +1,257 @@
 <template>
-  <div class="my-articles">
-    <el-card>
-      <template #header>
-        <div class="header">
-          <span>我的文章</span>
-          <div class="header-right">
-            <el-select
-              v-model="status"
-              placeholder="全部状态"
-              clearable
-              style="width: 140px"
-              @change="onFilter"
-            >
-              <el-option label="草稿" value="DRAFT" />
-              <el-option label="已发布" value="PUBLISHED" />
-              <el-option label="已下架" value="OFFLINE" />
-            </el-select>
-            <el-button :loading="importing" @click="triggerImport">导入文章</el-button>
-            <el-button type="primary" @click="router.push('/editor/new')">写文章</el-button>
-            <!-- 导入：隐藏 file input，前端先校验扩展名与大小（zip ≤5MB，其他 ≤2MB） -->
-            <input
-              ref="importInput"
-              type="file"
-              :accept="IMPORT_ACCEPT"
-              style="display: none"
-              @change="onImportFile"
-            />
-          </div>
-        </div>
-      </template>
+  <section class="library-page" aria-labelledby="library-title">
+    <header class="library-header">
+      <h1 id="library-title">{{ t('routes.my-articles') }}</h1>
+      <div class="library-actions">
+        <label class="status-filter">
+          <span class="sr-only">{{ t('articles.statusFilter') }}</span>
+          <select class="ui-field" v-model="status" @change="onFilter">
+            <option value="">{{ t('articles.allStatuses') }}</option>
+            <option value="DRAFT">{{ t('articles.draft') }}</option>
+            <option value="PUBLISHED">{{ t('articles.published') }}</option>
+            <option value="OFFLINE">{{ t('articles.offline') }}</option>
+          </select>
+        </label>
+        <button class="ui-button" type="button" :aria-busy="importing" :disabled="importing" @click="triggerImport">{{ t('articles.import') }}</button>
+        <button class="ui-button ui-button--primary" type="button" @click="router.push('/editor/new')">{{ t('routes.editor-new') }}</button>
+        <input ref="importInput" type="file" :accept="IMPORT_ACCEPT" hidden @change="onImportFile" />
+      </div>
+    </header>
 
-      <el-table v-loading="loading" :data="rows" stripe>
-        <el-table-column prop="title" label="标题" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-link type="primary" @click="goView(row)">{{ row.title }}</el-link>
-            <el-tag v-if="row.hasWorkingCopy" type="warning" size="small">有修改草稿</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tooltip v-if="isScheduled(row)" :content="`将于 ${formatTime(row.publishTime)} 发布`" placement="top">
-              <el-tag type="warning" size="small">定时中</el-tag>
-            </el-tooltip>
-            <el-tag v-else :type="statusType(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="可见性" width="100">
-          <template #default="{ row }">{{ { PUBLIC: '公开', PASSWORD: '密码保护', PRIVATE: '私密' }[row.visibility] || '公开' }}</template>
-        </el-table-column>
-        <el-table-column prop="categoryName" label="分类" width="120">
-          <template #default="{ row }">{{ row.categoryName || '-' }}</template>
-        </el-table-column>
-        <el-table-column label="更新时间" width="170">
-          <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="270" fixed="right">
-          <template #default="{ row }">
-            <!-- 回收站：恢复 / 彻底删除 -->
-            <template v-if="row.status === 'TRASH'">
-              <el-button size="small" link type="success" @click="onRestore(row)">恢复</el-button>
-              <el-button size="small" link type="danger" @click="onForceDelete(row)">彻底删除</el-button>
-            </template>
-            <template v-else>
-              <el-button size="small" link type="primary" @click="router.push(`/editor/${row.id}`)">
-                编辑
-              </el-button>
-              <el-button
-                v-if="row.status !== 'PUBLISHED'"
-                size="small"
-                link
-                type="success"
-                @click="onChangeStatus(row, 'PUBLISHED')"
-              >发布</el-button>
-              <el-button
-                v-if="row.status === 'PUBLISHED'"
-                size="small"
-                link
-                type="warning"
-                @click="onChangeStatus(row, 'OFFLINE')"
-              >下架</el-button>
-              <el-button size="small" link @click="onExport(row)">导出</el-button>
-              <el-button size="small" link type="danger" @click="onDelete(row)">删除</el-button>
-            </template>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无文章" />
-        </template>
-      </el-table>
+    <div class="ui-panel library-table">
+      <div class="ui-table-wrap" :aria-busy="loading">
+        <table class="ui-table ui-table--responsive" aria-labelledby="library-title">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('articles.title') }}</th>
+              <th scope="col">{{ t('articles.status') }}</th>
+              <th scope="col">{{ t('articles.visibility') }}</th>
+              <th scope="col">{{ t('editor.category') }}</th>
+              <th scope="col">{{ t('articles.updated') }}</th>
+              <th scope="col">{{ t('articles.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td :data-label="t('articles.title')">
+                <div class="row-title">
+                  <button class="ui-button ui-button--text" type="button" @click="router.push('/article/' + row.id)">{{ row.title }}</button>
+                  <span class="ui-tag" v-if="row.hasWorkingCopy">{{ t('articles.workingCopy') }}</span>
+                </div>
+              </td>
+              <td :data-label="t('articles.status')">
+                <div v-if="isScheduled(row)" class="schedule-status">
+                  <span class="ui-tag">{{ t('articles.scheduled') }}</span>
+                  <time :datetime="row.publishTime || undefined">{{ t('articles.scheduledTime', { time: formatDateTime(row.publishTime) }) }}</time>
+                </div>
+                <span class="ui-tag" v-else>{{ statusText(row.status) }}</span>
+              </td>
+              <td :data-label="t('articles.visibility')">{{ visibilityText(row.visibility) }}</td>
+              <td :data-label="t('editor.category')">{{ row.categoryName || '–' }}</td>
+              <td :data-label="t('articles.updated')"><time v-if="row.updateTime" :datetime="row.updateTime">{{ formatDateTime(row.updateTime) }}</time><span v-else>–</span></td>
+              <td :data-label="t('articles.actions')">
+                <div class="ui-actions">
+                  <template v-if="row.status === 'TRASH'">
+                    <button class="ui-button ui-button--text" type="button" @click="onRestore(row)">{{ t('editor.restore') }}</button>
+                    <button class="ui-button ui-button--danger ui-button--text" type="button" @click="onForceDelete(row)">{{ t('articles.permanentDelete') }}</button>
+                  </template>
+                  <template v-else>
+                    <button class="ui-button ui-button--primary ui-button--text" type="button" @click="router.push('/editor/' + row.id)">{{ t('articles.edit') }}</button>
+                    <button class="ui-button ui-button--text" type="button" v-if="row.status !== 'PUBLISHED'" @click="onChangeStatus(row, 'PUBLISHED')">{{ t('editor.publish') }}</button>
+                    <button class="ui-button ui-button--text" type="button" v-else @click="onChangeStatus(row, 'OFFLINE')">{{ t('articles.takeOffline') }}</button>
+                    <button class="ui-button ui-button--text" type="button" @click="onExport(row)">{{ t('editor.export') }}</button>
+                    <button class="ui-button ui-button--danger ui-button--text" type="button" @click="onDelete(row)">{{ t('articles.delete') }}</button>
+                  </template>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!rows.length">
+              <td colspan="6"><p class="ui-empty" role="status">{{ t(loading ? 'articles.loading' : 'articles.empty') }}</p></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="pager">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="load"
-          @size-change="onFilter"
-        />
+        <UiPagination v-model:current-page="page" v-model:page-size="size" :total="total" :page-sizes="[10, 20, 50]" @current-change="load" @size-change="onFilter" />
       </div>
-    </el-card>
-  </div>
+    </div>
+  </section>
 </template>
 
-<script setup>
-import { onMounted, ref } from 'vue'
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { t } from '../i18n'
+import { notify, confirmAction } from '../ui/feedback'
+import UiPagination from '../ui/UiPagination.vue'
 import { deleteArticle, exportArticle, forceDeleteArticle, pageMyArticles, restoreArticle, updateArticleStatus } from '../api/article'
+import type { ArticleStatus, ArticleSummary, ArticleVisibility } from '../api/types'
 import { IMPORT_ACCEPT, useArticleImport } from '../composables/useArticleImport'
+import { formatDateTime } from '../utils/format'
 
 const router = useRouter()
-
-const rows = ref([])
+const rows = ref<ArticleSummary[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
-const status = ref('')
+const status = ref<ArticleStatus | ''>('')
 const loading = ref(false)
+let sequence = 0
+
+const statusLabels = {
+  DRAFT: 'articles.draft',
+  PUBLISHED: 'articles.published',
+  OFFLINE: 'articles.offline',
+  TRASH: 'articles.trash'
+}
+const visibilityLabels: Record<ArticleVisibility, string> = {
+  PUBLIC: 'editor.public',
+  PASSWORD: 'editor.restricted',
+  PRIVATE: 'articles.private'
+}
 
 async function load() {
+  const current = ++sequence
   loading.value = true
   try {
     const data = await pageMyArticles({
-      page: page.value,
-      size: size.value,
-      status: status.value || undefined
+      page: page.value, size: size.value, status: status.value || undefined
     })
+    if (current !== sequence) return
     rows.value = data.records || []
     total.value = Number(data.total) || 0
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
-  }
+  } catch { /* The HTTP layer reports request errors. */ }
+  finally { if (current === sequence) loading.value = false }
 }
 
 function onFilter() {
   page.value = 1
-  load()
+  void load()
 }
 
-function goView(row) {
-  // 作者本人/ADMIN 可在详情页查看任意状态（契约）
-  router.push(`/article/${row.id}`)
-}
-
-async function onChangeStatus(row, target) {
+async function onChangeStatus(row: ArticleSummary, target: 'PUBLISHED' | 'OFFLINE') {
   if (target === 'PUBLISHED' && row.hasWorkingCopy) {
-    ElMessage.info('请先在编辑器中审阅修改草稿，再确认发布')
-    router.push(`/editor/${row.id}`)
+    notify.info(t('articles.reviewWorkingCopy'))
+    void router.push('/editor/' + row.id)
     return
   }
-  const action = target === 'PUBLISHED' ? '发布' : '下架'
+  const publishing = target === 'PUBLISHED'
+  const action = t(publishing ? 'editor.publish' : 'articles.takeOffline')
   try {
-    await ElMessageBox.confirm(`确认${action}《${row.title}》？`, '提示', { type: 'warning' })
+    await confirmAction(t(publishing ? 'articles.confirmPublish' : 'articles.confirmOffline', { title: row.title }), action, {
+      type: 'warning', confirmButtonText: action, cancelButtonText: t('editor.cancel')
+    })
   } catch { return }
   try {
     await updateArticleStatus(row.id, target)
-    ElMessage.success(`${action}成功`)
-    load()
-  } catch { /* 拦截器已提示 */ }
+    notify.success(t(publishing ? 'articles.publishedSuccess' : 'articles.offlineSuccess'))
+    void load()
+  } catch { /* The HTTP layer reports request errors. */ }
 }
 
-async function onDelete(row) {
+function refreshAfterRemoval() {
+  if (rows.value.length === 1 && page.value > 1) page.value -= 1
+  void load()
+}
+
+async function onDelete(row: ArticleSummary) {
+  const action = t('articles.delete')
   try {
-    await ElMessageBox.confirm(`确认删除《${row.title}》？删除后可在回收站恢复。`, '警告', {
-      type: 'error',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
+    await confirmAction(t('articles.confirmDelete', { title: row.title }), action, {
+      type: 'error', confirmButtonText: action, cancelButtonText: t('editor.cancel')
     })
   } catch { return }
   try {
     await deleteArticle(row.id)
-    ElMessage.success('已删除，可在回收站恢复')
-    if (rows.value.length === 1 && page.value > 1) page.value -= 1
-    load()
-  } catch { /* 拦截器已提示 */ }
+    notify.success(t('articles.deleted'))
+    refreshAfterRemoval()
+  } catch { /* The HTTP layer reports request errors. */ }
 }
 
-async function onRestore(row) {
+async function onRestore(row: ArticleSummary) {
+  const action = t('editor.restore')
   try {
-    await ElMessageBox.confirm(`确认恢复《${row.title}》？恢复后将回到草稿状态。`, '提示', {
-      type: 'info',
-      confirmButtonText: '恢复',
-      cancelButtonText: '取消'
+    await confirmAction(t('articles.confirmRestore', { title: row.title }), action, {
+      type: 'info', confirmButtonText: action, cancelButtonText: t('editor.cancel')
     })
   } catch { return }
   try {
     await restoreArticle(row.id)
-    ElMessage.success('已恢复为草稿')
-    if (rows.value.length === 1 && page.value > 1) page.value -= 1
-    load()
-  } catch { /* 拦截器已提示 */ }
+    notify.success(t('articles.restored'))
+    refreshAfterRemoval()
+  } catch { /* The HTTP layer reports request errors. */ }
 }
 
-async function onForceDelete(row) {
+async function onForceDelete(row: ArticleSummary) {
+  const action = t('articles.permanentDelete')
   try {
-    await ElMessageBox.confirm(`确认彻底删除《${row.title}》？删除后不可恢复！`, '警告', {
-      type: 'error',
-      confirmButtonText: '彻底删除',
-      cancelButtonText: '取消'
+    await confirmAction(t('articles.confirmPermanentDelete', { title: row.title }), action, {
+      type: 'error', confirmButtonText: action, cancelButtonText: t('editor.cancel')
     })
   } catch { return }
   try {
     await forceDeleteArticle(row.id)
-    ElMessage.success('已彻底删除')
-    if (rows.value.length === 1 && page.value > 1) page.value -= 1
-    load()
-  } catch { /* 拦截器已提示 */ }
+    notify.success(t('articles.deletedPermanently'))
+    refreshAfterRemoval()
+  } catch { /* The HTTP layer reports request errors. */ }
 }
 
-// 导入：.md/.markdown/.txt/.html/.htm 单文件（≤2MB）或 .zip 批量（≤5MB），一律创建草稿；
-// 共享逻辑收口 useArticleImport（编辑器页同款入口复用）
-const importInput = ref(null)
+const importInput = ref<HTMLInputElement | null>(null)
 const { importing, handleFile: handleImportFile } = useArticleImport({
-  onImported: item => router.push(`/editor/${item.id}`),
-  onBatchDone: () => load()
+  onImported: item => router.push('/editor/' + item.id),
+  onBatchDone: load
 })
 
 function triggerImport() {
   importInput.value?.click()
 }
 
-async function onImportFile(e) {
-  const file = e.target.files?.[0]
-  e.target.value = '' // 允许重复选择同一文件
+async function onImportFile(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const file = event.target.files?.[0]
+  event.target.value = ''
   await handleImportFile(file)
 }
 
-// 导出：按编辑器类型选择默认格式（MARKDOWN→md / RICHTEXT→html）
-async function onExport(row) {
-  try {
-    await exportArticle(row.id, row.editorType === 'RICHTEXT' ? 'html' : 'md')
-  } catch { /* 拦截器已提示 */ }
+async function onExport(row: ArticleSummary) {
+  try { await exportArticle(row.id, row.editorType === 'RICHTEXT' ? 'html' : 'md') }
+  catch { /* The HTTP layer reports request errors. */ }
 }
 
-// 定时中：已发布但发布时间晚于当前（publishTime 已在 ArticleListVO）
-function isScheduled(row) {
+function isScheduled(row: ArticleSummary) {
   return row.status === 'PUBLISHED' && row.publishTime
-    && new Date(String(row.publishTime).replace(' ', 'T')).getTime() > Date.now()
+    && new Date(row.publishTime.replace(' ', 'T')).getTime() > Date.now()
 }
 
-function statusText(s) {
-  return { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下架' }[s] || s
+function visibilityText(value: ArticleSummary['visibility']) {
+  return t((value && visibilityLabels[value]) || 'editor.public')
 }
 
-function statusType(s) {
-  return { DRAFT: 'info', PUBLISHED: 'success', OFFLINE: 'warning' }[s] || 'info'
-}
-
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
+function statusText(value: ArticleSummary['status']) {
+  if (!value) return '–'
+  const label = statusLabels[value]
+  return label ? t(label) : value
 }
 
 onMounted(load)
+onBeforeUnmount(() => { sequence++ })
 </script>
 
-<style scoped>
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.header-right {
-  display: flex;
-  gap: 12px;
-}
-.pager {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
+<style scoped lang="less">
+.library-page { min-width: 0; }
+.library-header, .library-actions, .row-title { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.library-header { justify-content: space-between; gap: .9rem 1.5rem; margin-block-end: 1.1rem; }
+.library-header h1 { margin: 0; font-size: clamp(1.65rem, 2vw, 2.25rem); }
+.library-table { min-width: 0; }
+.row-title .ui-button { min-width: 0; text-align: start; overflow-wrap: anywhere; }
+.schedule-status { display: grid; justify-items: start; gap: .25rem; }
+.schedule-status time { color: var(--muted); font-size: .8rem; }
+.pager { display: flex; justify-content: flex-end; margin-block-start: 1rem; }
+@media (max-width: 38rem) {
+  .library-actions { width: 100%; }
+  .library-actions > * { flex: 1 1 auto; }
+  .status-filter select { width: 100%; }
+  .pager { justify-content: flex-start; }
 }
 </style>

@@ -1,91 +1,78 @@
 <template>
-  <el-drawer
-    :model-value="visible"
-    title="历史版本"
-    size="min(680px, 100vw)"
-    style="max-width: 100%"
-    @update:model-value="v => emit('update:visible', v)"
-  >
+  <UiDialog :model-value="visible" :title="tr('title')" width="680px" placement="right" @update:model-value="emit('update:visible', $event)">
     <form v-if="versions.length" class="compare-controls" @submit.prevent="compare">
-      <label>基准版本
-        <select v-model="fromVersion">
+      <label>{{ tr('base') }}
+        <select v-model="fromVersion" class="ui-field">
           <option v-for="version in versions" :key="version.version" :value="version.version">v{{ version.version }}</option>
         </select>
       </label>
-      <label>对比目标
-        <select v-model="toVersion">
-          <option value="saved">当前已保存稿</option>
+      <label>{{ tr('target') }}
+        <select v-model="toVersion" class="ui-field">
+          <option value="saved">{{ tr('saved') }}</option>
           <option v-for="version in versions" :key="version.version" :value="version.version">v{{ version.version }}</option>
         </select>
       </label>
-      <el-button native-type="submit" type="primary" :loading="comparing">对比版本</el-button>
+      <button class="ui-button ui-button--primary" type="submit" :disabled="comparing">{{ tr('compare') }}</button>
     </form>
-    <p v-if="compareFailed" role="alert">无法读取版本，请重试。</p>
-    <ArticleVersionComparison v-if="comparison" v-bind="comparison" />
-    <el-table v-loading="loading" :data="versions" stripe>
-      <el-table-column prop="version" label="版本" width="70">
-        <template #default="{ row }">v{{ row.version }}</template>
-      </el-table-column>
-      <el-table-column prop="title" label="标题" min-width="150" show-overflow-tooltip />
-      <el-table-column label="保存时间" width="150">
-        <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="110" fixed="right">
-        <template #default="{ row }">
-          <el-button size="small" link type="primary" @click="onPreview(row)">查看</el-button>
-          <el-button size="small" link type="warning" :disabled="busy" @click="emit('restore', row.version)">恢复</el-button>
-        </template>
-      </el-table-column>
-      <template #empty>
-        <el-empty description="暂无历史版本（更新文章后自动产生快照）" />
-      </template>
-    </el-table>
+    <p v-if="compareFailed" role="alert">{{ tr('failed') }}</p>
+    <ArticleVersionComparison v-if="comparison" v-bind="comparison" :after-label="comparison.afterLabel ?? tr('saved')" />
 
-    <!-- 版本内容只读预览（#9：渲染前统一 DOMPurify 消毒） -->
-    <el-dialog
-      v-model="previewVisible"
-      :title="`版本 v${preview?.version || ''} 预览`"
-      width="min(720px, calc(100vw - 32px))"
-      append-to-body
-    >
-      <div v-loading="previewLoading" class="preview-body">
-        <template v-if="preview">
-          <MdContentPreview
-            v-if="preview.editorType === 'MARKDOWN'"
-            :content="preview.content || ''"
-            :editor-id="previewId"
-          />
-          <div v-else class="rich-preview" v-html="sanitizedPreview"></div>
-        </template>
+    <p v-if="loading" role="status">{{ t('ui.loading') }}</p>
+    <p v-else-if="!versions.length">{{ tr('empty') }}</p>
+    <div v-else class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">{{ tr('version') }}</th><th scope="col">{{ tr('postTitle') }}</th><th scope="col">{{ tr('time') }}</th><th scope="col">{{ tr('actions') }}</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in versions" :key="row.version">
+            <th scope="row">v{{ row.version }}</th>
+            <td>{{ row.title }}</td>
+            <td>{{ formatDateTime(row.createTime) }}</td>
+            <td>
+              <button type="button" class="ui-button ui-button--text" @click="onPreview(row)">{{ tr('preview') }}</button>
+              <button type="button" class="ui-button ui-button--text" :disabled="busy" @click="emit('restore', row.version)">{{ tr('restore') }}</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <UiDialog v-model="previewVisible" :title="tr('previewTitle', { version: preview?.version || '' })" width="720px">
+      <p v-if="previewLoading" role="status">{{ t('ui.loading') }}</p>
+      <div v-if="preview" class="preview-body">
+        <MdContentPreview v-if="preview.editorType === 'MARKDOWN'" :content="preview.content || ''" :editor-id="previewId" />
+        <div v-else class="rich-preview" v-html="sanitizedPreview"></div>
       </div>
-    </el-dialog>
-  </el-drawer>
+    </UiDialog>
+  </UiDialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import UiDialog from '../ui/UiDialog.vue'
+import { t } from '../i18n'
+import { formatDateTime } from '../utils/format'
+import type { Article, ArticleVersion, Id } from '../api/types'
 import { getArticleEditing, getArticleVersion, listArticleVersions } from '../api/article'
 import { sanitizeHtml } from '../utils/sanitize'
 import MdContentPreview from './MdContentPreview.vue'
 import ArticleVersionComparison from './ArticleVersionComparison.vue'
 
-const props = defineProps({
-  visible: { type: Boolean, default: false },
-  articleId: { type: [String, Number], required: true },
-  busy: { type: Boolean, default: false }
-})
+const props = defineProps<{ visible?: boolean; articleId: Id; busy?: boolean }>()
 // The editor owns flushing, the revision token and restore confirmation.
-const emit = defineEmits(['update:visible', 'restore'])
+const emit = defineEmits<{ 'update:visible': [boolean]; restore: [number] }>()
+const tr = (key: string, params?: Record<string, unknown>) => t(`components.versions.${key}`, params)
 
-const versions = ref([])
+const versions = ref<ArticleVersion[]>([])
 const loading = ref(false)
 const previewVisible = ref(false)
 const previewLoading = ref(false)
-const preview = ref(null)
+const preview = ref<ArticleVersion | null>(null)
 const previewId = computed(() => `version-preview-${props.articleId}`)
-const fromVersion = ref(null)
-const toVersion = ref('saved')
-const comparison = ref(null)
+const fromVersion = ref<number | null>(null)
+const toVersion = ref<number | 'saved'>('saved')
+const comparison = ref<{ before: ArticleVersion; after: ArticleVersion | Article; beforeLabel: string; afterLabel?: string } | null>(null)
 const comparing = ref(false)
 const compareFailed = ref(false)
 let request = 0
@@ -140,7 +127,7 @@ async function compare() {
     if (ticket !== request) return
     comparison.value = {
       before: left, after: right, beforeLabel: `v${from}`,
-      afterLabel: to === 'saved' ? '当前已保存稿' : `v${to}`
+      afterLabel: to === 'saved' ? undefined : `v${to}`
     }
   } catch {
     if (ticket === request) compareFailed.value = true
@@ -149,7 +136,7 @@ async function compare() {
   }
 }
 
-async function onPreview(row) {
+async function onPreview(row: ArticleVersion) {
   const ticket = ++previewRequest
   previewVisible.value = true
   previewLoading.value = true
@@ -162,12 +149,9 @@ async function onPreview(row) {
   }
 }
 
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
-}
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .compare-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin-bottom: 16px; }
 .compare-controls label { display: grid; gap: 4px; }
 .compare-controls select { min-height: 32px; font: inherit; }
@@ -179,4 +163,7 @@ function formatTime(t) {
   line-height: 1.7;
   word-break: break-word;
 }
+.table-wrap { max-inline-size: 100%; overflow: auto; }
+table { width: 100%; border-collapse: collapse; text-align: start; }
+th, td { padding: .5rem; border-block-end: 1px solid var(--border); text-align: start; }
 </style>

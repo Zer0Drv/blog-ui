@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import NotificationsView from '../NotificationsView.vue'
 import { pageNotifications, markRead, markAllRead } from '../../api/notification'
 import { notifyUnreadChanged } from '../../utils/unreadSync'
@@ -39,7 +38,7 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const wrapper = mount(NotificationsView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
   return { wrapper }

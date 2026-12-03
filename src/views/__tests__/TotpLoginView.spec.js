@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
 import TotpLoginView from '../TotpLoginView.vue'
 const mock = vi.hoisted(() => ({ replace: vi.fn(), completeMfa: vi.fn(), cancelMfa: vi.fn(), mfaChallenge: null, query: {} }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: mock.query }), useRouter: () => ({ replace: mock.replace }) }))
 vi.mock('../../stores/auth', () => ({ useAuthStore: () => mock }))
-const mountView = () => mount(TotpLoginView, { global: { plugins: [ElementPlus] } })
+const mountView = () => mount(TotpLoginView)
 describe('两步登录页', () => {
   beforeEach(() => { vi.resetAllMocks(); mock.mfaChallenge = 'challenge'; mock.query = {} })
   it('刷新丢失挑战后返回登录页', async () => {

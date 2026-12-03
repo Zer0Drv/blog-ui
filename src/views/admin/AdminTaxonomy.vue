@@ -1,205 +1,194 @@
 <template>
-  <div>
-    <el-tabs v-model="tab">
-      <!-- 标签管理 -->
-      <el-tab-pane label="标签" name="tags">
-        <div class="toolbar">
-          <el-input v-model="tagName" placeholder="新标签名称" class="name-input" clearable @keyup.enter="onAddTag" />
-          <el-button type="primary" :disabled="!tagName.trim()" @click="onAddTag">新增标签</el-button>
+  <section class="ui-panel taxonomy">
+    <h1>{{ t('nav.taxonomyAdmin') }}</h1>
+    <UiTabs v-model="tab" :label="t('nav.taxonomyAdmin')" :options="tabs">
+      <template #panel-tags>
+        <form class="toolbar flex flex-wrap gap-2" @submit.prevent="onAddTag">
+          <UiInput v-model="tagName" :aria-label="t('backoffice.newTagName')" :placeholder="t('backoffice.newTagName')" class="name-input" clearable />
+          <button class="ui-button ui-button--primary" type="submit" :disabled="!tagName.trim() || addingTag">{{ t('backoffice.newTag') }}</button>
+        </form>
+        <div class="ui-table-wrap" :aria-busy="tagsLoading">
+          <table class="ui-table ui-table--responsive" role="table">
+            <thead><tr><th scope="col">ID</th><th scope="col">{{ t('backoffice.name') }}</th><th scope="col">{{ t('backoffice.actions') }}</th></tr></thead>
+            <tbody>
+              <tr v-for="tag in tags" :key="tag.id">
+                <td data-label="ID"><div>{{ tag.id }}</div></td>
+                <td :data-label="t('backoffice.name')"><div>{{ tag.name }}</div></td>
+                <td :data-label="t('backoffice.actions')"><div class="ui-actions">
+                  <button class="ui-button ui-button--text" type="button" @click="onRenameTag(tag)">{{ t('backoffice.rename') }}</button>
+                  <button class="ui-button ui-button--danger ui-button--text" type="button" @click="onDeleteTag(tag)">{{ t('backoffice.delete') }}</button>
+                </div></td>
+              </tr>
+              <tr v-if="!tags.length"><td colspan="3"><p class="ui-empty" role="status">{{ t(tagsLoading ? 'common.loading' : 'public.noTags') }}</p></td></tr>
+            </tbody>
+          </table>
         </div>
-        <el-table :data="tags" v-loading="tagsLoading">
-          <el-table-column prop="id" label="ID" width="80" />
-          <el-table-column prop="name" label="名称" />
-          <el-table-column label="操作" width="160" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="onRenameTag(row)">重命名</el-button>
-              <el-button link type="danger" @click="onDeleteTag(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
-
-      <!-- 分类管理 -->
-      <el-tab-pane label="分类" name="categories">
-        <div class="toolbar">
-          <el-button type="primary" @click="openCategoryDialog()">新增分类</el-button>
-        </div>
-        <el-table :data="categories" v-loading="categoriesLoading" row-key="id" default-expand-all>
-          <el-table-column prop="name" label="名称" min-width="200" />
-          <el-table-column prop="id" label="ID" width="80" />
-          <el-table-column prop="sort" label="排序" width="80" />
-          <el-table-column label="操作" width="180" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="openCategoryDialog(row)">编辑</el-button>
-              <el-button link type="danger" @click="onDeleteCategory(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-tab-pane>
-    </el-tabs>
-
-    <!-- 分类编辑弹窗 -->
-    <el-dialog v-model="categoryDialog.visible" :title="categoryDialog.id ? '编辑分类' : '新增分类'" width="420px">
-      <el-form label-position="top">
-        <el-form-item label="名称">
-          <el-input v-model="categoryDialog.name" maxlength="32" />
-        </el-form-item>
-        <el-form-item label="父分类（可选）">
-          <el-select v-model="categoryDialog.parentId" clearable placeholder="顶级分类" class="full">
-            <el-option
-              v-for="c in flatCategories.filter(c => c.id !== categoryDialog.id)"
-              :key="c.id"
-              :label="c.label"
-              :value="c.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="排序（越小越靠前）">
-          <el-input-number v-model="categoryDialog.sort" :min="0" :max="9999" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="categoryDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="categoryDialog.saving" @click="onSaveCategory">保存</el-button>
       </template>
-    </el-dialog>
-  </div>
+
+      <template #panel-categories>
+        <div class="toolbar">
+          <button class="ui-button ui-button--primary" type="button" @click="openCategoryDialog()">{{ t('backoffice.newCategory') }}</button>
+        </div>
+        <div class="ui-table-wrap" :aria-busy="categoriesLoading">
+          <table class="ui-table ui-table--responsive" role="table">
+            <thead><tr>
+              <th scope="col">{{ t('backoffice.name') }}</th><th scope="col">ID</th>
+              <th scope="col">{{ t('backoffice.order') }}</th><th scope="col">{{ t('backoffice.actions') }}</th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="item in flatCategories" :key="item.node.id">
+                <td :data-label="t('backoffice.name')"><div>{{ item.label }}</div></td>
+                <td data-label="ID"><div>{{ item.node.id }}</div></td>
+                <td :data-label="t('backoffice.order')"><div>{{ item.node.sort ?? '–' }}</div></td>
+                <td :data-label="t('backoffice.actions')"><div class="ui-actions">
+                  <button class="ui-button ui-button--text" type="button" @click="openCategoryDialog(item.node)">{{ t('backoffice.edit') }}</button>
+                  <button class="ui-button ui-button--danger ui-button--text" type="button" @click="onDeleteCategory(item.node)">{{ t('backoffice.delete') }}</button>
+                </div></td>
+              </tr>
+              <tr v-if="!flatCategories.length"><td colspan="4"><p class="ui-empty" role="status">{{ t(categoriesLoading ? 'common.loading' : 'public.noCategories') }}</p></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </UiTabs>
+
+    <UiDialog v-model="categoryDialog.visible" :title="t(categoryDialog.id != null ? 'backoffice.editCategory' : 'backoffice.newCategory')"
+      :close-on-click-modal="!categoryDialog.saving" :close-on-press-escape="!categoryDialog.saving" :show-close="!categoryDialog.saving">
+      <form id="category-form" class="ui-form" @submit.prevent="onSaveCategory">
+        <div class="ui-form-field"><label for="category-name">{{ t('backoffice.name') }}</label>
+          <UiInput id="category-name" v-model="categoryDialog.name" maxlength="32" required />
+        </div>
+        <div class="ui-form-field"><label for="category-parent">{{ t('backoffice.parentCategory') }}</label>
+          <select id="category-parent" v-model="categoryDialog.parentId" class="ui-field">
+            <option :value="null">{{ t('backoffice.topCategory') }}</option>
+            <option v-for="item in parentOptions" :key="item.node.id" :value="item.node.id">{{ item.label }}</option>
+          </select>
+        </div>
+        <div class="ui-form-field"><label for="category-sort">{{ t('backoffice.categorySort') }}</label>
+          <input id="category-sort" v-model.number="categoryDialog.sort" type="number" class="ui-field" min="0" max="9999">
+        </div>
+      </form>
+      <template #footer>
+        <button class="ui-button" type="button" :disabled="categoryDialog.saving" @click="categoryDialog.visible = false">{{ t('backoffice.cancel') }}</button>
+        <button class="ui-button ui-button--primary" type="submit" form="category-form" :aria-busy="categoryDialog.saving" :disabled="categoryDialog.saving">{{ t('backoffice.save') }}</button>
+      </template>
+    </UiDialog>
+  </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import UiInput from '../../ui/UiInput.vue'
+import UiDialog from '../../ui/UiDialog.vue'
+import UiTabs from '../../ui/UiTabs.vue'
+import { t } from '../../i18n'
+import { notify, confirmAction, promptAction } from '../../ui/feedback'
 import { listTags, createTag, updateTag, deleteTag } from '../../api/tag'
 import { listCategories, createCategory, updateCategory, deleteCategory } from '../../api/category'
+import type { Category, Id, Tag } from '../../api/types'
 
-const tab = ref('tags')
-
-/* ---------- 标签 ---------- */
-const tags = ref([])
+const tab = ref<'tags' | 'categories'>('tags')
+const tabs = computed(() => [
+  { label: t('public.tags'), value: 'tags' as const },
+  { label: t('public.categories'), value: 'categories' as const }
+])
+const tags = ref<Tag[]>([])
 const tagsLoading = ref(false)
 const tagName = ref('')
+const addingTag = ref(false)
 
 async function loadTags() {
   tagsLoading.value = true
-  try {
-    tags.value = await listTags() || []
-  } catch { /* 拦截器已提示 */ } finally {
-    tagsLoading.value = false
-  }
+  try { tags.value = await listTags() || [] }
+  catch { /* The request handler reports the error. */ } finally { tagsLoading.value = false }
 }
-
 async function onAddTag() {
   const name = tagName.value.trim()
-  if (!name) return
+  if (!name || addingTag.value) return
+  addingTag.value = true
   try {
     await createTag(name)
-    ElMessage.success('已创建')
+    notify.success(t('backoffice.created'))
     tagName.value = ''
-    loadTags()
-  } catch { /* 拦截器已提示 */ }
+    void loadTags()
+  } catch { /* The request handler reports the error. */ } finally { addingTag.value = false }
 }
-
-async function onRenameTag(row) {
+async function onRenameTag(row: Tag) {
   try {
-    const { value } = await ElMessageBox.prompt('新的标签名称', '重命名', {
+    const { value } = await promptAction(t('backoffice.tagNamePrompt'), t('backoffice.rename'), {
       inputValue: row.name,
-      inputValidator: v => (v && v.trim()) ? true : '名称不能为空'
+      inputValidator: value => value.trim() ? true : t('backoffice.requiredName')
     })
     await updateTag(row.id, value.trim())
-    ElMessage.success('已更新')
-    loadTags()
-  } catch { /* 取消或失败（拦截器已提示） */ }
+    notify.success(t('backoffice.updated'))
+    void loadTags()
+  } catch { /* Cancelled or reported by the request handler. */ }
 }
-
-async function onDeleteTag(row) {
+async function onDeleteTag(row: Tag) {
   try {
-    await ElMessageBox.confirm(`确定删除标签「${row.name}」？文章上的关联会被移除。`, '删除确认', { type: 'warning' })
+    await confirmAction(t('backoffice.confirmDeleteTag', { name: row.name }), t('backoffice.deleteConfirmation'), { type: 'warning' })
     await deleteTag(row.id)
-    ElMessage.success('已删除')
-    loadTags()
-  } catch { /* 取消或失败 */ }
+    notify.success(t('backoffice.deleted'))
+    void loadTags()
+  } catch { /* Cancelled or reported by the request handler. */ }
 }
 
-/* ---------- 分类 ---------- */
-const categories = ref([])
+interface CategoryEntry { node: Category; label: string; ancestors: Id[] }
+interface CategoryForm { visible: boolean; id: Id | null; name: string; parentId: Id | null; sort: number; saving: boolean }
+const categories = ref<Category[]>([])
 const categoriesLoading = ref(false)
-const categoryDialog = ref({ visible: false, id: null, name: '', parentId: null, sort: 0, saving: false })
+const categoryDialog = ref<CategoryForm>({ visible: false, id: null, name: '', parentId: null, sort: 0, saving: false })
 
-// 树形 categories 拍平为下拉选项（带缩进示意层级）
-const flatCategories = computed(() => {
-  const out = []
-  const walk = (nodes, depth) => {
-    for (const n of nodes || []) {
-      out.push({ id: n.id, label: `${'　'.repeat(depth)}${n.name}` })
-      walk(n.children, depth + 1)
-    }
-  }
-  walk(categories.value, 0)
-  return out
+function flatten(nodes: Category[], parent = '', ancestors: Id[] = []): CategoryEntry[] {
+  return nodes.flatMap(node => {
+    const label = parent ? parent + ' / ' + node.name : node.name
+    return [{ node, label, ancestors }, ...flatten(node.children || [], label, [...ancestors, node.id])]
+  })
+}
+const flatCategories = computed(() => flatten(categories.value))
+const parentOptions = computed(() => {
+  const id = categoryDialog.value.id
+  return id == null ? flatCategories.value : flatCategories.value.filter(item => item.node.id !== id && !item.ancestors.includes(id))
 })
 
 async function loadCategories() {
   categoriesLoading.value = true
-  try {
-    categories.value = await listCategories() || []
-  } catch { /* 拦截器已提示 */ } finally {
-    categoriesLoading.value = false
+  try { categories.value = await listCategories() || [] }
+  catch { /* The request handler reports the error. */ } finally { categoriesLoading.value = false }
+}
+function openCategoryDialog(row?: Category) {
+  categoryDialog.value = {
+    visible: true, id: row?.id ?? null, name: row?.name ?? '', parentId: row?.parentId ?? null, sort: row?.sort ?? 0, saving: false
   }
 }
-
-function openCategoryDialog(row) {
-  categoryDialog.value = row
-    ? { visible: true, id: row.id, name: row.name, parentId: row.parentId || null, sort: row.sort || 0, saving: false }
-    : { visible: true, id: null, name: '', parentId: null, sort: 0, saving: false }
-}
-
 async function onSaveCategory() {
-  const d = categoryDialog.value
-  if (!d.name.trim()) {
-    ElMessage.warning('名称不能为空')
-    return
-  }
-  d.saving = true
+  const dialog = categoryDialog.value
+  if (dialog.saving) return
+  if (!dialog.name.trim()) { notify.warning(t('backoffice.requiredName')); return }
+  dialog.saving = true
   try {
-    const body = { name: d.name.trim(), parentId: d.parentId, sort: d.sort }
-    if (d.id) {
-      await updateCategory(d.id, body)
-    } else {
-      await createCategory(body)
-    }
-    ElMessage.success('已保存')
-    d.visible = false
-    loadCategories()
-  } catch { /* 拦截器已提示 */ } finally {
-    d.saving = false
-  }
+    const payload = { name: dialog.name.trim(), parentId: dialog.parentId, sort: Number(dialog.sort) || 0 }
+    if (dialog.id != null) await updateCategory(dialog.id, payload)
+    else await createCategory(payload)
+    notify.success(t('backoffice.saved'))
+    dialog.visible = false
+    void loadCategories()
+  } catch { /* The request handler reports the error. */ } finally { dialog.saving = false }
 }
-
-async function onDeleteCategory(row) {
+async function onDeleteCategory(row: Category) {
   try {
-    await ElMessageBox.confirm(`确定删除分类「${row.name}」？`, '删除确认', { type: 'warning' })
+    await confirmAction(t('backoffice.confirmDeleteCategory', { name: row.name }), t('backoffice.deleteConfirmation'), { type: 'warning' })
     await deleteCategory(row.id)
-    ElMessage.success('已删除')
-    loadCategories()
-  } catch { /* 取消或失败 */ }
+    notify.success(t('backoffice.deleted'))
+    void loadCategories()
+  } catch { /* Cancelled or reported by the request handler. */ }
 }
 
-onMounted(() => {
-  loadTags()
-  loadCategories()
-})
+onMounted(() => { void loadTags(); void loadCategories() })
 </script>
 
-<style scoped>
-.toolbar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.name-input {
-  max-width: 240px;
-}
-.full {
-  width: 100%;
-}
+<style scoped lang="less">
+.taxonomy h1 { margin: 0 0 14px; font-size: clamp(1.35rem, 3vw, 2.2rem); letter-spacing: -.025em; }
+.toolbar { margin: 15px 0 12px; }
+.name-input { max-width: 250px; }
 </style>

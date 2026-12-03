@@ -1,3 +1,8 @@
+import { beforeEach as setUp } from 'vitest'
+import { setLocale } from '../../i18n'
+
+setUp(() => setLocale('zh-CN'))
+
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { mount } from '@vue/test-utils'

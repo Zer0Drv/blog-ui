@@ -2,12 +2,10 @@
   <template v-for="(part, index) in parts" :key="index"><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
-const props = defineProps({
-  text: { type: String, default: '' },
-  keyword: { type: String, default: '' },
-  terms: { type: Array, default: undefined }
+const props = withDefaults(defineProps<{ text?: string | null; keyword?: string; terms?: readonly string[] | null }>(), {
+  text: '', keyword: ''
 })
 // Server terms describe actual FULLTEXT/LIKE hits. An empty array is authoritative;
 // older responses fall back to literal keyword tokens without guessing ngrams.
@@ -30,6 +28,6 @@ const parts = computed(() => {
 })
 </script>
 
-<style scoped>
-mark { background: #fff1b8; color: inherit; border-radius: 2px; }
+<style scoped lang="less">
+mark { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); color: var(--text); border-radius: 2px; }
 </style>

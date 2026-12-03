@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import MainLayout from '../MainLayout.vue'
 import { useAuthStore } from '../../stores/auth'
 import { notifyProfileUpdated } from '../../utils/profileSync'
@@ -44,7 +43,7 @@ function mountLayout() {
   auth.user = { username: 'tester', nickname: '测试', role: 'USER' }
   const wrapper = mount(MainLayout, {
     global: {
-      plugins: [pinia, ElementPlus],
+      plugins: [pinia],
       stubs: { RouterLink: RouterLinkStub, RouterView: true }
     },
     attachTo: document.body
@@ -60,14 +59,15 @@ describe('MainLayout', () => {
     getUnreadCount.mockResolvedValue({ count: 0 })
   })
 
-  it('用户下拉菜单包含「个人设置」项（command=settings）', async () => {
+  it('用户菜单打开后提供个人设置链接', async () => {
     const { wrapper } = mountLayout()
     await flushPromises()
-    await wrapper.find('.user-entry').trigger('click')
+    wrapper.get('summary.user-entry').element.click()
     await flushPromises()
-    const items = Array.from(document.body.querySelectorAll('.el-dropdown-menu__item'))
-      .map(el => el.textContent.trim())
-    expect(items).toContain('个人设置')
+    const menu = wrapper.get('details.account-menu')
+    expect(menu.element.open).toBe(true)
+    const settings = menu.findAllComponents(RouterLinkStub).find(link => link.props('to') === '/settings')
+    expect(settings?.text()).toBe('个人设置')
     wrapper.unmount()
   })
 
@@ -75,7 +75,7 @@ describe('MainLayout', () => {
     const { wrapper, auth } = mountLayout()
     auth.user = { username: 'tester', nickname: '测试', role: 'USER', avatar: '/uploads/202501/a.png' }
     await flushPromises()
-    const img = wrapper.find('.user-entry .el-avatar img')
+    const img = wrapper.find('summary.user-entry img')
     expect(img.exists()).toBe(true)
     expect(img.attributes('src')).toBe('/api/uploads/202501/a.png')
     wrapper.unmount()
@@ -85,11 +85,11 @@ describe('MainLayout', () => {
     const { wrapper, auth } = mountLayout()
     auth.user = { username: 'tester', nickname: '测试', role: 'USER', avatar: '/uploads/old.png' }
     await flushPromises()
-    expect(wrapper.find('.user-entry .el-avatar img').attributes('src')).toBe('/api/uploads/old.png')
+    expect(wrapper.find('summary.user-entry img').attributes('src')).toBe('/api/uploads/old.png')
 
     auth.user = { ...auth.user, avatar: '/uploads/new.png' }
     await flushPromises()
-    expect(wrapper.find('.user-entry .el-avatar img').attributes('src')).toBe('/api/uploads/new.png')
+    expect(wrapper.find('summary.user-entry img').attributes('src')).toBe('/api/uploads/new.png')
     wrapper.unmount()
   })
 

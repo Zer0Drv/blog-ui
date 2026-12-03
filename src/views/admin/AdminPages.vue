@@ -1,33 +1,46 @@
 <template>
-  <el-card v-loading="loading">
-    <template #header>
-      <div class="header"><span>页面管理</span><el-button type="primary" @click="router.push('/admin/pages/new')">新建页面</el-button></div>
-    </template>
-    <el-table :data="rows">
-      <el-table-column prop="title" label="标题" min-width="160" />
-      <el-table-column prop="slug" label="Slug" min-width="140" />
-      <el-table-column label="状态" width="100"><template #default="{ row }">{{ statusText(row.status) }}</template></el-table-column>
-      <el-table-column label="操作" width="200"><template #default="{ row }">
-        <el-button link type="primary" @click="router.push(`/admin/pages/${row.id}`)">编辑</el-button>
-        <el-button v-if="row.status === 'PUBLISHED'" link @click="router.push(`/pages/${row.slug}`)">查看</el-button>
-        <el-button link type="danger" @click="remove(row)">删除</el-button>
-      </template></el-table-column>
-    </el-table>
-    <el-pagination v-model:current-page="page" :total="total" :page-size="20" layout="prev, pager, next, total" @current-change="load" />
-  </el-card>
+  <section class="ui-panel" :aria-busy="loading">
+    <header class="header mb-4">
+      <h1>{{ t('routes.admin-pages') }}</h1>
+      <button class="ui-button ui-button--primary" type="button" @click="router.push('/admin/pages/new')">{{ t('pages.create') }}</button>
+    </header>
+    <div class="ui-table-wrap">
+      <table class="ui-table ui-table--responsive">
+        <thead><tr>
+          <th v-for="column in ['title', 'slug', 'status', 'actions']" :key="column" scope="col">{{ t('adminArticles.' + column) }}</th>
+        </tr></thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.id">
+            <td :data-label="t('adminArticles.title')">{{ row.title }}</td>
+            <td :data-label="t('adminArticles.slug')">{{ row.slug }}</td>
+            <td :data-label="t('adminArticles.status')"><span class="ui-tag">{{ t('adminArticles.status' + row.status) }}</span></td>
+            <td :data-label="t('adminArticles.actions')"><div class="ui-actions">
+              <button class="ui-button ui-button--text" type="button" @click="router.push(`/admin/pages/${row.id}`)">{{ t('common.edit') }}</button>
+              <button class="ui-button ui-button--text" type="button" v-if="row.status === 'PUBLISHED'" @click="router.push(`/pages/${row.slug}`)">{{ t('adminArticles.open') }}</button>
+              <button class="ui-button ui-button--danger" type="button" @click="remove(row)">{{ t('common.delete') }}</button>
+            </div></td>
+          </tr>
+          <tr v-if="!rows.length"><td colspan="4"><p class="ui-empty" role="status">{{ t(loading ? 'common.loading' : 'common.empty') }}</p></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <UiPagination v-model:current-page="page" class="mt-4" :total="total" :page-size="20" show-total @current-change="load" />
+  </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import UiPagination from '../../ui/UiPagination.vue'
+import { t } from '../../i18n'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { notify, confirmAction } from '../../ui/feedback'
 import { deletePage, listAdminPages, notifyPageNavigationChanged } from '../../api/page'
+import type { SitePage } from '../../api/types'
 const router = useRouter()
-const rows = ref([])
+const rows = ref<SitePage[]>([])
 const page = ref(1)
 const total = ref(0)
 const loading = ref(false)
-const statusText = status => ({ DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下架' }[status] || status)
 async function load() {
   loading.value = true
   try {
@@ -36,12 +49,12 @@ async function load() {
     total.value = Number(data.total) || 0
   } catch { /* 拦截器已提示 */ } finally { loading.value = false }
 }
-async function remove(row) {
+async function remove(row: SitePage) {
   try {
-    await ElMessageBox.confirm(`确认删除「${row.title}」？删除后导航入口将隐藏，slug 仍保留占位。`, '删除页面', { type: 'warning' })
+    await confirmAction(t('pages.confirmDelete', { title: row.title }), t('pages.delete'), { type: 'warning' })
     await deletePage(row.id)
     notifyPageNavigationChanged()
-    ElMessage.success('页面已删除')
+    notify.success(t('pages.deleted'))
     if (rows.value.length === 1 && page.value > 1) page.value--
     await load()
   } catch { /* 取消或拦截器已提示 */ }
@@ -49,7 +62,7 @@ async function remove(row) {
 onMounted(load)
 </script>
 
-<style scoped>
-.header { display: flex; justify-content: space-between; align-items: center; }
-.el-pagination { margin-top: 20px; }
+<style scoped lang="less">
+.header { display: flex; justify-content: space-between; align-items: center; gap: .65rem; flex-wrap: wrap; }
+h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 2rem); }
 </style>

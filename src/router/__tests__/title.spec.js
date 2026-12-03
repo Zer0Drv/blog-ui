@@ -9,30 +9,34 @@ vi.mock('../../api/http', () => ({
     post: vi.fn().mockRejectedValue(new Error('Unauthorized'))
   }
 }))
+// This suite exercises route metadata without compiling the Markdown renderer.
+vi.mock('../../views/ArticleDetailView.vue', () => ({ default: { render: () => null } }))
 
 import router from '../index'
+import { setLocale } from '../../i18n'
 
-// 路由页签标题：afterEach 将 to.meta.title 组合为 `<页面标题> - <站点名>`
-// 未拉取站点配置时使用兜底站点名 Blog（main.js 的 ensureSiteConfig 不在测试链路中）
+// 路由页签标题：afterEach 将 to.meta.titleKey 组合为 `<页面标题> - <站点名>`
+// 未拉取站点配置时使用兜底站点名 Blog（main.ts 的 ensureSiteConfig 不在测试链路中）
 describe('router 页签标题（afterEach）', () => {
   beforeEach(() => {
     // 守卫无条件 useAuthStore()，需要活动 pinia 实例
     setActivePinia(createPinia())
     localStorage.clear()
+    setLocale('zh-CN')
     sessionStorage.clear()
   })
 
-  it('meta.title 存在：/ → 首页 - Blog', async () => {
+  it('meta.titleKey 存在：/ → 首页 - Blog', async () => {
     await router.push('/')
     expect(document.title).toBe('首页 - Blog')
   })
 
-  it('meta.title 存在：/login → 登录 - Blog', async () => {
+  it('meta.titleKey 存在：/login → 登录 - Blog', async () => {
     await router.push('/login')
     expect(document.title).toBe('登录 - Blog')
   })
 
-  it('meta.title 存在：/archives → 归档 - Blog', async () => {
+  it('meta.titleKey 存在：/archives → 归档 - Blog', async () => {
     await router.push('/archives')
     expect(document.title).toBe('归档 - Blog')
   })

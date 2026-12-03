@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { ElMessage } from 'element-plus'
+import { notify } from '../../ui/feedback'
+import { setLocale } from '../../i18n'
+
+beforeEach(() => setLocale('zh-CN'))
 import { importArticle } from '../../api/article'
 import { IMPORT_ACCEPT, validateImportFile, useArticleImport } from '../useArticleImport'
 
@@ -42,15 +45,15 @@ describe('validateImportFile 前端预校验', () => {
 describe('useArticleImport 结果分发', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.spyOn(ElMessage, 'error').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
+    vi.spyOn(notify, 'error').mockImplementation(() => {})
+    vi.spyOn(notify, 'success').mockImplementation(() => {})
+    vi.spyOn(notify, 'warning').mockImplementation(() => {})
   })
 
   it('非法文件：错误提示且不发起请求', async () => {
     const { handleFile } = useArticleImport()
     await handleFile(new File(['x'], 'a.pdf'))
-    expect(ElMessage.error).toHaveBeenCalledWith('仅支持 .md/.markdown/.txt/.html/.htm/.zip 文件')
+    expect(notify.error).toHaveBeenCalledWith('仅支持 .md/.markdown/.txt/.html/.htm/.zip 文件')
     expect(importArticle).not.toHaveBeenCalled()
   })
 
@@ -68,8 +71,8 @@ describe('useArticleImport 结果分发', () => {
 
     await handleFile(new File(['# hi'], 'a.md'))
 
-    expect(ElMessage.success).toHaveBeenCalledWith('导入成功，已创建草稿')
-    expect(ElMessage.warning).toHaveBeenCalledWith('w1；w2')
+    expect(notify.success).toHaveBeenCalledWith('导入成功，已创建草稿')
+    expect(notify.warning).toHaveBeenCalledWith('w1；w2')
     expect(onImported).toHaveBeenCalledWith(item(7, ['w1', 'w2']))
     expect(onBatchDone).not.toHaveBeenCalled()
   })
@@ -82,7 +85,7 @@ describe('useArticleImport 结果分发', () => {
 
     await handleFile(new File(['PK'], 'a.zip'))
 
-    expect(ElMessage.success).toHaveBeenCalledWith('导入成功，已创建 3 篇草稿')
+    expect(notify.success).toHaveBeenCalledWith('导入成功，已创建 3 篇草稿')
     expect(onBatchDone).toHaveBeenCalledTimes(1)
     expect(onImported).not.toHaveBeenCalled()
   })
@@ -95,7 +98,7 @@ describe('useArticleImport 结果分发', () => {
 
     await handleFile(new File(['PK'], 'a.zip'))
 
-    const message = ElMessage.warning.mock.calls[0][0]
+    const message = notify.warning.mock.calls[0][0]
     expect(message).toContain('导入完成：成功 1 篇，失败 7 篇')
     // 只拼前 5 条失败明细
     expect(message).toContain('f4.md')

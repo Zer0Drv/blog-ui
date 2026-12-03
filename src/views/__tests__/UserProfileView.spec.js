@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import UserProfileView from '../UserProfileView.vue'
 import { useAuthStore } from '../../stores/auth'
 import { getUserProfile, pageUserArticles, listFollowers, listFollowing } from '../../api/social'
@@ -9,7 +8,8 @@ import { notifyProfileUpdated } from '../../utils/profileSync'
 
 const routerPush = vi.hoisted(() => vi.fn())
 
-vi.mock('vue-router', () => ({
+vi.mock('vue-router', async importOriginal => ({
+  ...await importOriginal(),
   useRoute: () => ({ params: { id: '2' }, query: {} }),
   useRouter: () => ({ push: routerPush, replace: vi.fn() })
 }))
@@ -29,7 +29,7 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const wrapper = mount(UserProfileView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia], stubs: { RouterLink: RouterLinkStub } },
     attachTo: document.body
   })
   return { wrapper, auth: useAuthStore() }
@@ -58,12 +58,12 @@ describe('UserProfileView 粉丝/关注弹窗与发私信', () => {
     const { wrapper } = mountView()
     await flushPromises()
 
-    const followersStat = wrapper.findAll('.stats .clickable').find(s => s.text().includes('粉丝'))
+    const followersStat = wrapper.findAll('button[aria-haspopup="dialog"]').find(s => s.text().includes('粉丝'))
     await followersStat.trigger('click')
     await flushPromises()
 
     expect(listFollowers).toHaveBeenCalledWith('2', 1, 10)
-    const dialog = document.body.querySelector('.el-dialog')
+    const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog).toBeTruthy()
     expect(dialog.textContent).toContain('粉丝')
     expect(dialog.textContent).toContain('Ann')
@@ -74,12 +74,12 @@ describe('UserProfileView 粉丝/关注弹窗与发私信', () => {
     const { wrapper } = mountView()
     await flushPromises()
 
-    const followingStat = wrapper.findAll('.stats .clickable').find(s => s.text().includes('关注'))
+    const followingStat = wrapper.findAll('button[aria-haspopup="dialog"]').find(s => s.text().includes('关注'))
     await followingStat.trigger('click')
     await flushPromises()
 
     expect(listFollowing).toHaveBeenCalledWith('2', 1, 10)
-    const dialog = document.body.querySelector('.el-dialog')
+    const dialog = document.body.querySelector('[role="dialog"]')
     expect(dialog).toBeTruthy()
     expect(dialog.textContent).toContain('关注')
     expect(dialog.textContent).toContain('Cat')

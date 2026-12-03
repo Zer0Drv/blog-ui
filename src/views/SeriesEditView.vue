@@ -1,104 +1,165 @@
 <template>
-  <div class="series-page">
-    <RouterLink to="/my/series">返回我的系列</RouterLink>
-    <h1>{{ seriesId ? '编辑系列' : '新建系列' }}</h1>
-    <p v-if="loading" role="status">正在加载系列…</p>
-    <div v-if="loadError" role="alert" class="error">{{ loadError }} <button @click="load">重试加载</button></div>
+  <div class="series-editor">
+    <header class="series-editor-heading">
+      <RouterLink class="ui-button ui-button--text" to="/my/series">{{ t('seriesEditor.back') }}</RouterLink>
+      <h1>{{ t(seriesId ? 'routes.series-edit' : 'routes.series-new') }}</h1>
+    </header>
+    <p v-if="loading" role="status">{{ t('seriesEditor.loading') }}</p>
+    <div v-if="loadError" role="alert" class="form-error">
+      <p>{{ formatFailure(loadError, 'seriesEditor.loadFailure') }}</p>
+      <button class="ui-button" type="button" @click="load">{{ t('editor.retry') }}</button>
+    </div>
     <form v-else @submit.prevent="save">
-      <fieldset :disabled="busy || loading">
-        <div class="panel">
-          <p v-if="ownerName" class="muted">作者：{{ ownerName }}。只能收录这位作者的文章，管理员也不能更换作者。</p>
-          <label>系列标题<input v-model="form.title" required maxlength="200" /></label>
-          <label>系列地址<input v-model="form.slug" required maxlength="200" placeholder="如 vue-basics" /></label>
-          <p class="muted">使用小写字母、数字和单个连字符；公开地址为 /series/{{ form.slug || '系列地址' }}。</p>
-          <label>系列简介<textarea v-model="form.description" maxlength="2000" rows="4" /></label>
-          <label>封面地址<input v-model="form.cover" maxlength="512" placeholder="可留空或上传图片" /></label>
-          <label>上传系列封面<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" @change="uploadCover" /></label>
-          <img v-if="form.cover" :src="resolveUploadUrl(form.cover)" alt="系列封面预览" class="series-cover" />
-          <label>系列状态<select v-model="form.status" aria-label="系列状态"><option value="DRAFT">草稿（隐藏）</option><option value="PUBLISHED">公开</option></select></label>
-          <p class="muted">公开目录只展示已发布到点的公开文章；草稿、定时、密码保护、私密或下架文章可保留编排，但不会对访客显示。</p>
-        </div>
-        <div class="panel">
-          <h2>章节顺序（{{ selected.length }}/200）</h2>
-          <p v-if="!selected.length" class="muted">尚未添加文章。空系列也可以保存或公开。</p>
+      <fieldset class="series-editor-grid" :disabled="busy || loading">
+        <section class="ui-panel series-panel">
+          <p v-if="ownerName" class="note">{{ t('seriesEditor.owner', { name: ownerName }) }}</p>
+          <label>{{ t('seriesEditor.title') }}<input class="ui-field" v-model="form.title" required maxlength="200" /></label>
+          <label>{{ t('seriesEditor.slug') }}<input class="ui-field" v-model="form.slug" required maxlength="200" placeholder="vue-basics" /></label>
+          <p class="note">{{ t('seriesEditor.slugTip', { slug: form.slug || 'vue-basics' }) }}</p>
+          <label>{{ t('seriesEditor.description') }}<textarea class="ui-field" v-model="form.description" maxlength="2000" rows="4" /></label>
+          <label>{{ t('seriesEditor.coverUrl') }}<input class="ui-field" v-model="form.cover" maxlength="512" :placeholder="t('seriesEditor.coverHint')" /></label>
+          <label>{{ t('seriesEditor.uploadCover') }}<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" @change="uploadCover" /></label>
+          <img v-if="form.cover" :src="resolveUploadUrl(form.cover)" :alt="t('editor.cover')" class="series-cover" />
+          <label>{{ t('seriesEditor.status') }}<select class="ui-field" v-model="form.status"><option value="DRAFT">{{ t('seriesEditor.hidden') }}</option><option value="PUBLISHED">{{ t('editor.public') }}</option></select></label>
+          <p class="note">{{ t('seriesEditor.visibilityTip') }}</p>
+        </section>
+        <section class="ui-panel series-panel">
+          <h2>{{ t('seriesEditor.order', { count: formatNumber(selected.length), max: MAX_CHAPTERS }) }}</h2>
+          <p v-if="!selected.length" class="note">{{ t('seriesEditor.empty') }}</p>
           <ol v-else class="chapter-list">
             <li v-for="(chapter, index) in selected" :key="chapter.id" class="selected-chapter" :data-article-id="chapter.id">
-              <span>{{ chapter.title }}</span><span class="muted"> · {{ chapter.visible ? '公开可读' : '不对访客展示' }}</span>
+              <div class="chapter-name"><strong>{{ chapter.title }}</strong><span class="note">{{ t(chapter.visible ? 'seriesEditor.visible' : 'seriesEditor.invisible') }}</span></div>
               <div class="chapter-actions">
-                <button type="button" :aria-label="`上移《${chapter.title}》`" :disabled="index === 0" @click="move(index, -1)">上移</button>
-                <button type="button" :aria-label="`下移《${chapter.title}》`" :disabled="index === selected.length - 1" @click="move(index, 1)">下移</button>
-                <button type="button" :aria-label="`移出《${chapter.title}》`" @click="selected.splice(index, 1)">移出</button>
+                <button class="ui-button ui-button--text" type="button" :aria-label="t('seriesEditor.moveUpItem', { title: chapter.title })" :disabled="index === 0" @click="move(index, -1)">{{ t('seriesEditor.moveUp') }}</button>
+                <button class="ui-button ui-button--text" type="button" :aria-label="t('seriesEditor.moveDownItem', { title: chapter.title })" :disabled="index === selected.length - 1" @click="move(index, 1)">{{ t('seriesEditor.moveDown') }}</button>
+                <button class="ui-button ui-button--text" type="button" :aria-label="t('seriesEditor.removeItem', { title: chapter.title })" @click="selected.splice(index, 1)">{{ t('seriesEditor.remove') }}</button>
               </div>
             </li>
           </ol>
-          <h2>添加作者文章</h2>
-          <label>查找文章<input v-model="candidateKeyword" @keydown.enter.prevent="findCandidates" /></label>
-          <button type="button" @click="findCandidates">查找</button>
-          <p v-if="candidateLoading" role="status">正在查找文章…</p>
-          <p v-else-if="candidateError" class="error" role="alert">{{ candidateError }} <button type="button" @click="loadCandidates">重试查找</button></p>
+          <h2>{{ t('seriesEditor.addAuthorArticles') }}</h2>
+          <div class="candidate-search">
+            <label>{{ t('seriesEditor.findArticles') }}<input class="ui-field" v-model="candidateKeyword" type="search" @keydown.enter.prevent="findCandidates" /></label>
+            <button class="ui-button" type="button" @click="findCandidates">{{ t('seriesEditor.find') }}</button>
+          </div>
+          <p v-if="candidateLoading" role="status">{{ t('seriesEditor.finding') }}</p>
+          <div v-else-if="candidateError" class="form-error" role="alert">
+            <p>{{ candidateError }}</p>
+            <button class="ui-button" type="button" @click="loadCandidates">{{ t('seriesEditor.retryFind') }}</button>
+          </div>
           <template v-else>
-            <p v-if="!candidates?.records?.length" class="muted">没有可添加的文章。</p>
-            <div v-for="chapter in candidates?.records || []" :key="chapter.id" class="candidate actions">
-              <span>{{ chapter.title }} <span class="muted">{{ chapter.visible ? '公开可读' : '不对访客展示' }}</span></span>
-              <button type="button" :aria-label="`添加《${chapter.title}》`" :disabled="hasChapter(chapter.id) || selected.length >= 200" @click="add(chapter)">{{ hasChapter(chapter.id) ? '已添加' : '添加' }}</button>
+            <p v-if="!candidates?.records.length" class="note">{{ t('seriesEditor.noCandidates') }}</p>
+            <div v-for="chapter in candidates?.records || []" :key="chapter.id" class="candidate">
+              <div class="chapter-name"><strong>{{ chapter.title }}</strong><span class="note">{{ t(chapter.visible ? 'seriesEditor.visible' : 'seriesEditor.invisible') }}</span></div>
+              <button class="ui-button" type="button" :aria-label="t('seriesEditor.addItem', { title: chapter.title })" :disabled="hasChapter(chapter.id) || selected.length >= MAX_CHAPTERS" @click="add(chapter)">
+                {{ t(hasChapter(chapter.id) ? 'seriesEditor.added' : 'seriesEditor.add') }}
+              </button>
             </div>
-            <nav v-if="candidates?.total > 10 || candidatePage > 1" class="pager" aria-label="候选文章分页">
-              <button type="button" :disabled="candidatePage <= 1" @click="candidatePage--; loadCandidates()">上一页文章</button><span>第 {{ candidatePage }} 页</span>
-              <button type="button" :disabled="candidatePage * 10 >= Number(candidates?.total || 0)" @click="candidatePage++; loadCandidates()">下一页文章</button>
+            <nav v-if="(candidates?.total ?? 0) > CANDIDATE_SIZE || candidatePage > 1" class="candidate-pager" :aria-label="t('seriesEditor.candidatePagination')">
+              <button class="ui-button" type="button" :disabled="candidatePage <= 1" @click="candidatePage--; loadCandidates()">{{ t('seriesEditor.previous') }}</button>
+              <span>{{ t('seriesEditor.page', { page: formatNumber(candidatePage) }) }}</span>
+              <button class="ui-button" type="button" :disabled="candidatePage * CANDIDATE_SIZE >= (candidates?.total ?? 0)" @click="candidatePage++; loadCandidates()">{{ t('seriesEditor.next') }}</button>
             </nav>
           </template>
-        </div>
+        </section>
       </fieldset>
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <p v-if="success" role="status">{{ success }}</p>
-      <div class="actions">
-        <button class="primary" :disabled="busy || loading" type="submit">{{ saving ? '正在保存…' : '保存系列' }}</button>
-        <button v-if="seriesId" type="button" :disabled="busy || loading" @click="reload">重新加载系列</button>
-        <RouterLink v-if="savedStatus === 'PUBLISHED' && savedSlug" :to="`/series/${savedSlug}`">查看公开系列</RouterLink>
-        <button v-if="seriesId" type="button" class="danger" :disabled="busy || loading" @click="remove">删除系列</button>
+      <p v-if="errorText" role="alert" class="form-error">{{ errorText }}</p>
+      <p v-if="saved" role="status">{{ t('seriesEditor.saved') }}</p>
+      <div class="series-editor-actions">
+        <button class="ui-button ui-button--primary" :disabled="busy || loading" type="submit">
+          {{ t(saving ? 'seriesEditor.saving' : 'seriesEditor.save') }}
+        </button>
+        <button v-if="seriesId" class="ui-button" type="button" :disabled="busy || loading" @click="reload">{{ t('seriesEditor.reload') }}</button>
+        <RouterLink v-if="savedStatus === 'PUBLISHED' && savedSlug" class="ui-button ui-button--text" :to="'/series/' + savedSlug">{{ t('seriesEditor.openPublic') }}</RouterLink>
+        <button v-if="seriesId" type="button" class="ui-button ui-button--danger" :disabled="busy || loading" @click="remove">{{ t('seriesEditor.delete') }}</button>
       </div>
     </form>
   </div>
 </template>
-<script setup>
+
+<script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../ui/feedback'
 import { getManagedSeries, createSeries, updateSeries, deleteSeries, pageSeriesCandidates } from '../api/series'
+import { apiErrorMessage } from '../api/errorMessages'
+import type { Id, Series, SeriesChapter, SeriesSave } from '../api/types'
 import { resolveUploadUrl, uploadImage } from '../api/upload'
 import { useSeriesResource } from '../composables/useSeriesResource'
 import { SLUG_PATTERN } from '../utils/articleEdit'
-import '../assets/series.css'
-const route = useRoute(), router = useRouter()
-const seriesId = computed(() => route.params.id || null)
-const blank = () => ({ title: '', slug: '', description: '', cover: '', status: 'DRAFT' })
-const form = reactive(blank()), selected = ref([]), revision = ref(null), ownerName = ref('')
-const savedStatus = ref('DRAFT'), savedSlug = ref('')
-const loading = ref(false), loadError = ref(''), saving = ref(false), uploading = ref(false), deleting = ref(false)
-const error = ref(''), success = ref('')
+import { formatNumber } from '../utils/format'
+import { t } from '../i18n'
+
+const MAX_CHAPTERS = 200
+const CANDIDATE_SIZE = 10
+const route = useRoute()
+const router = useRouter()
+const seriesId = computed(() => typeof route.params.id === 'string' ? route.params.id : null)
+const blank = { title: '', slug: '', description: '', cover: '', status: 'DRAFT' }
+const form = reactive({ ...blank })
+const selected = ref<SeriesChapter[]>([])
+const revision = ref<number | null>(null)
+const ownerName = ref('')
+const savedStatus = ref('DRAFT')
+const savedSlug = ref('')
+const loading = ref(false)
+const loadError = ref<unknown>(null)
+const saving = ref(false)
+const uploading = ref(false)
+const deleting = ref(false)
+const error = ref<{ key: string; failure?: unknown } | null>(null)
+const saved = ref(false)
 const busy = computed(() => saving.value || uploading.value || deleting.value)
-const candidateKeyword = ref(''), candidatePage = ref(1)
+const candidateKeyword = ref('')
+const candidatePage = ref(1)
 let searchedCandidateKeyword = ''
-const { data: candidates, loading: candidateLoading, error: candidateError, load: fetchCandidates, reset: resetCandidates } = useSeriesResource(pageSeriesCandidates)
-let sequence = 0, active = true
+const {
+  data: candidates, loading: candidateLoading, error: candidateError,
+  load: fetchCandidates, reset: resetCandidates
+} = useSeriesResource(pageSeriesCandidates)
+let sequence = 0
+let active = true
 const snapshot = () => JSON.stringify({ ...form, articleIds: selected.value.map(article => article.id) })
 const cleanState = ref(snapshot())
 const dirty = computed(() => snapshot() !== cleanState.value)
-function fill(data) {
-  Object.assign(form, blank(), Object.fromEntries(Object.keys(blank()).map(key => [key, data[key] ?? blank()[key]])))
-  selected.value = data.articles || []
-  revision.value = data.revision
-  ownerName.value = data.ownerName || ''
-  savedStatus.value = data.status || 'DRAFT'
-  savedSlug.value = data.slug || ''
+const errorText = computed(() => error.value ? formatFailure(error.value.failure, error.value.key) : '')
+
+function fail(failure: unknown) {
+  const code = failure && typeof failure === 'object' && 'code' in failure ? String(failure.code) : undefined
+  error.value = code === '40900'
+    ? { key: 'seriesEditor.conflict' }
+    : { key: 'seriesEditor.operationFailure', failure }
+}
+
+function formatFailure(failure: unknown, fallback: string) {
+  const code = failure && typeof failure === 'object' && 'code' in failure ? String(failure.code) : undefined
+  return apiErrorMessage(code, failure instanceof Error ? failure.message : undefined, fallback)
+}
+
+function fill(data?: Partial<Series>) {
+  form.title = data?.title ?? blank.title
+  form.slug = data?.slug ?? blank.slug
+  form.description = data?.description ?? blank.description
+  form.cover = data?.cover ?? blank.cover
+  form.status = data?.status ?? blank.status
+  selected.value = data?.articles ?? []
+  revision.value = data?.revision ?? null
+  ownerName.value = data?.ownerName ?? ''
+  savedStatus.value = data?.status ?? 'DRAFT'
+  savedSlug.value = data?.slug ?? ''
   cleanState.value = snapshot()
 }
+
 async function load() {
   const current = ++sequence
-  loading.value = true; loadError.value = ''; error.value = ''; success.value = ''
-  fill({})
+  loading.value = true
+  loadError.value = null
+  error.value = null
+  saved.value = false
+  fill()
   resetCandidates()
-  candidateKeyword.value = ''; searchedCandidateKeyword = ''; candidatePage.value = 1
+  candidateKeyword.value = ''
+  searchedCandidateKeyword = ''
+  candidatePage.value = 1
   try {
     if (seriesId.value) {
       const data = await getManagedSeries(seriesId.value)
@@ -106,80 +167,164 @@ async function load() {
       fill(data)
     }
     if (active && current === sequence) await loadCandidates()
-  } catch (e) { if (active && current === sequence) loadError.value = e.message || '系列无法加载。' }
-  finally { if (active && current === sequence) loading.value = false }
+  } catch (failure) {
+    if (active && current === sequence) loadError.value = failure || true
+  } finally { if (active && current === sequence) loading.value = false }
 }
-function loadCandidates() { return fetchCandidates({ ...(seriesId.value ? { seriesId: seriesId.value } : {}), keyword: searchedCandidateKeyword, page: candidatePage.value, size: 10 }) }
-function findCandidates() { searchedCandidateKeyword = candidateKeyword.value.trim(); candidatePage.value = 1; loadCandidates() }
-const hasChapter = id => selected.value.some(chapter => String(chapter.id) === String(id))
-function add(chapter) { if (!hasChapter(chapter.id) && selected.value.length < 200) selected.value.push(chapter) }
-function move(index, direction) {
+
+function loadCandidates() {
+  return fetchCandidates({
+    ...(seriesId.value ? { seriesId: seriesId.value } : {}),
+    keyword: searchedCandidateKeyword, page: candidatePage.value, size: CANDIDATE_SIZE
+  })
+}
+
+function findCandidates() {
+  searchedCandidateKeyword = candidateKeyword.value.trim()
+  candidatePage.value = 1
+  void loadCandidates()
+}
+
+const hasChapter = (id: Id) => selected.value.some(chapter => String(chapter.id) === String(id))
+function add(chapter: SeriesChapter) {
+  if (!hasChapter(chapter.id) && selected.value.length < MAX_CHAPTERS) selected.value.push(chapter)
+}
+
+function move(index: number, direction: -1 | 1) {
   const destination = index + direction
   if (destination < 0 || destination >= selected.value.length) return
   const [chapter] = selected.value.splice(index, 1)
   selected.value.splice(destination, 0, chapter)
 }
-function failure(e) { error.value = String(e.code) === '40900' ? '系列已在其他页面修改，当前编辑已保留。请重新加载系列后再修改。' : e.message || '操作失败，请重试。' }
+
 async function save() {
   if (busy.value || loading.value || loadError.value) return
-  error.value = ''; success.value = ''
-  if (!form.title.trim()) { error.value = '系列标题不能为空。'; return }
-  if (!SLUG_PATTERN.test(form.slug.trim()) || ['manage', 'by-article'].includes(form.slug.trim())) { error.value = '系列地址须为小写字母、数字和连字符，不能使用 manage 或 by-article。'; return }
-  const current = sequence, id = seriesId.value
-  const payload = { ...form, title: form.title.trim(), slug: form.slug.trim(), articleIds: selected.value.map(chapter => chapter.id), ...(id ? { revision: revision.value } : {}) }
+  error.value = null
+  saved.value = false
+  if (!form.title.trim()) {
+    error.value = { key: 'seriesEditor.titleRequired' }
+    return
+  }
+  const slug = form.slug.trim()
+  if (!SLUG_PATTERN.test(slug) || ['manage', 'by-article'].includes(slug)) {
+    error.value = { key: 'seriesEditor.slugInvalid' }
+    return
+  }
+  const current = sequence
+  const id = seriesId.value
+  const payload: SeriesSave = {
+    ...form, title: form.title.trim(), slug,
+    articleIds: selected.value.map(chapter => chapter.id), ...(id ? { revision: revision.value } : {})
+  }
   saving.value = true
   try {
     const data = id ? await updateSeries(id, payload) : await createSeries(payload)
     if (!active || current !== sequence) return
     fill(data)
-    success.value = '系列已保存'
+    saved.value = true
     saving.value = false
     if (!id) {
-      await router.replace(`/my/series/${data.id}`)
-      if (active && String(seriesId.value) === String(data.id)) success.value = '系列已保存'
+      await router.replace('/my/series/' + data.id)
+      if (active && String(seriesId.value) === String(data.id)) saved.value = true
     }
-  } catch (e) { if (active && current === sequence) failure(e) }
+  } catch (failure) { if (active && current === sequence) fail(failure) }
   finally { if (active && current === sequence) saving.value = false }
 }
+
 async function confirmLeave() {
   if (busy.value) return false
   if (!dirty.value) return true
-  try { await ElMessageBox.confirm('系列有未保存的修改，确认放弃？', '未保存的修改', { confirmButtonText: '放弃修改', cancelButtonText: '继续编辑' }); return true }
-  catch { return false }
+  try {
+    await confirmAction(t('seriesEditor.leavePrompt'), t('editor.unsaved'), {
+      confirmButtonText: t('editor.discard'), cancelButtonText: t('editor.continue')
+    })
+    return true
+  } catch { return false }
 }
+
 async function reload() {
   const current = sequence
-  if (await confirmLeave() && active && current === sequence) load()
+  if (await confirmLeave() && active && current === sequence) void load()
 }
+
 async function remove() {
   if (busy.value || !seriesId.value) return
-  const current = sequence, id = seriesId.value, expectedRevision = revision.value
-  try { await ElMessageBox.confirm('删除系列将移除章节编排，但不会删除文章。此操作不可撤销。', '删除系列', { type: 'warning', confirmButtonText: '删除系列', cancelButtonText: '取消' }) }
-  catch { return }
+  const current = sequence
+  const id = seriesId.value
+  const expectedRevision = revision.value
+  try {
+    await confirmAction(t('seriesEditor.deletePrompt'), t('seriesEditor.delete'), {
+      type: 'warning', confirmButtonText: t('seriesEditor.delete'), cancelButtonText: t('editor.cancel')
+    })
+  } catch { return }
   if (!active || current !== sequence || busy.value) return
-  deleting.value = true; error.value = ''; success.value = ''
+  deleting.value = true
+  error.value = null
+  saved.value = false
   try {
     await deleteSeries(id, expectedRevision)
     if (!active || current !== sequence) return
     cleanState.value = snapshot()
     deleting.value = false
     await router.push('/my/series')
-  } catch (e) { if (active && current === sequence) failure(e) }
+  } catch (failure) { if (active && current === sequence) fail(failure) }
   finally { if (active && current === sequence) deleting.value = false }
 }
-async function uploadCover(event) {
-  const file = event.target.files?.[0]
+
+async function uploadCover(event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const input = event.target
+  const file = input.files?.[0]
   if (!file || busy.value) return
   const current = sequence
-  uploading.value = true; error.value = ''
-  try { const data = await uploadImage(file); if (active && current === sequence) form.cover = data.url }
-  catch (e) { if (active && current === sequence) failure(e) }
-  finally { if (active && current === sequence) uploading.value = false; event.target.value = '' }
+  uploading.value = true
+  error.value = null
+  try {
+    const data = await uploadImage(file)
+    if (active && current === sequence) form.cover = data.url
+  } catch (failure) { if (active && current === sequence) fail(failure) }
+  finally {
+    if (active && current === sequence) uploading.value = false
+    input.value = ''
+  }
 }
-function beforeUnload(event) { if (dirty.value || busy.value) { event.preventDefault(); event.returnValue = '' } }
+
+function beforeUnload(event: BeforeUnloadEvent) {
+  if (dirty.value || busy.value) { event.preventDefault(); event.returnValue = '' }
+}
 window.addEventListener('beforeunload', beforeUnload)
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate(confirmLeave)
 watch(seriesId, load, { immediate: true })
-onBeforeUnmount(() => { active = false; sequence++; window.removeEventListener('beforeunload', beforeUnload) })
+onBeforeUnmount(() => {
+  active = false
+  sequence++
+  window.removeEventListener('beforeunload', beforeUnload)
+})
 </script>
+
+<style scoped lang="less">
+.series-editor { width: 100%; max-width: 72rem; min-width: 0; margin-inline: auto; }
+.series-editor-heading { margin-block-end: 1.15rem; }
+.series-editor-heading h1 { margin: .35rem 0 0; font-size: clamp(1.6rem, 2vw, 2.25rem); }
+.series-editor-grid { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: 1rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.series-panel { align-self: start; display: grid; min-width: 0; gap: .9rem; }
+.series-panel > label, .candidate-search label { display: grid; gap: .45rem; min-width: 0; }
+.series-panel h2 { margin: 0; font-size: 1rem; }
+.series-cover { width: 100%; max-height: 12rem; object-fit: cover; border-radius: .5rem; }
+.note { margin: 0; color: var(--muted); font-size: .84rem; }
+.chapter-list { margin: 0; padding-inline-start: 1.5rem; }
+.selected-chapter { padding: .65rem .2rem; }
+.chapter-name { min-width: 0; overflow-wrap: anywhere; }
+.chapter-name .note { display: block; }
+.chapter-actions, .candidate, .candidate-search, .candidate-pager, .series-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.candidate { justify-content: space-between; padding: .65rem 0; border-block-end: 1px solid var(--border); }
+.candidate-search { align-items: flex-end; }
+.candidate-search label { flex: 1 1 12rem; }
+.candidate-pager { justify-content: space-between; }
+.series-editor-actions { margin-top: 1.15rem; }
+.form-error { color: var(--danger); }
+@media (max-width: 49rem) {
+  .series-editor-grid { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

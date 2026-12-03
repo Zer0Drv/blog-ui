@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import CommentSection from '../CommentSection.vue'
 import { useAuthStore } from '../../stores/auth'
 import { listComments, createComment } from '../../api/comment'
@@ -44,7 +43,7 @@ function mountSection() {
   auth.user = { id: 1, username: 'me', role: 'USER' }
   const wrapper = mount(CommentSection, {
     props: { articleId: 10 },
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
   return { wrapper, auth }

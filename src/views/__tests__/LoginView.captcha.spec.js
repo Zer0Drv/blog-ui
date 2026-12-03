@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import LoginView from '../LoginView.vue'
 import { useAuthStore } from '../../stores/auth'
 import http from '../../api/http'
@@ -30,21 +29,19 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const wrapper = mount(LoginView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
   return { wrapper, auth: useAuthStore() }
 }
 
 async function fillLoginForm(wrapper) {
-  const pane = wrapper.findAll('.el-tab-pane')[0]
+  const pane = wrapper.get('[role="tabpanel"]')
   await pane.find('input[autocomplete="username"]').setValue('alice')
   await pane.find('input[type="password"]').setValue('secret1')
 }
 
-function loginButton(wrapper) {
-  return wrapper.findAll('button').find(b => b.text() === '登录')
-}
+const submitLogin = wrapper => wrapper.get('[role="tabpanel"] form').trigger('submit')
 
 describe('LoginView 验证码链路（CAPTCHA_REQUIRED）', () => {
   beforeEach(() => {
@@ -60,7 +57,7 @@ describe('LoginView 验证码链路（CAPTCHA_REQUIRED）', () => {
     expect(wrapper.find('.captcha-input').exists()).toBe(false)
 
     await fillLoginForm(wrapper)
-    await loginButton(wrapper).trigger('click')
+    await submitLogin(wrapper)
     await flushPromises()
 
     expect(http.post).toHaveBeenCalledWith('/auth/login', {
@@ -77,7 +74,7 @@ describe('LoginView 验证码链路（CAPTCHA_REQUIRED）', () => {
     http.post.mockRejectedValueOnce(Object.assign(new Error('密码错误'), { code: '40001' }))
 
     await fillLoginForm(wrapper)
-    await loginButton(wrapper).trigger('click')
+    await submitLogin(wrapper)
     await flushPromises()
 
     expect(wrapper.find('.captcha-input').exists()).toBe(false)
@@ -89,13 +86,13 @@ describe('LoginView 验证码链路（CAPTCHA_REQUIRED）', () => {
     http.post.mockRejectedValueOnce(captchaError())
 
     await fillLoginForm(wrapper)
-    await loginButton(wrapper).trigger('click')
+    await submitLogin(wrapper)
     await flushPromises()
     expect(wrapper.find('.captcha-input').exists()).toBe(true)
 
     // 登录成功：后端 Set-Cookie（AUTH_TOKEN），前端只拉 /auth/me 建会话（#13）
     http.post.mockResolvedValueOnce({})
-    await loginButton(wrapper).trigger('click')
+    await submitLogin(wrapper)
     await flushPromises()
 
     expect(http.post).toHaveBeenLastCalledWith('/auth/login', {

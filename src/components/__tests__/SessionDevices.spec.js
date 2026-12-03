@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
 import SessionDevices from '../SessionDevices.vue'
 import http from '../../api/http'
 
@@ -12,7 +11,7 @@ const button = (wrapper, text) => wrapper.findAll('button').find(node => node.te
 let card
 
 async function mountDevices() {
-  card = mount(SessionDevices, { attachTo: document.body, global: { plugins: [ElementPlus] } })
+  card = mount(SessionDevices, { attachTo: document.body })
   await flushPromises()
   return card
 }

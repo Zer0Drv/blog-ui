@@ -82,17 +82,18 @@ test('production home, article and editor: three cold samples', async ({ browser
           await page.addInitScript(observeMetrics)
           const path = name === 'home' ? '/' : name === 'article' ? `/article/${article.slug || article.id}` : `/editor/${article.id}`
           await page.goto(origin + path, { waitUntil: 'load', timeout: 90000 })
+          const input = name === 'home' ? page.getByRole('searchbox', { name: '搜索标题 / 摘要', exact: true })
+            : name === 'editor' ? page.getByRole('textbox', { name: '标题', exact: true })
+              : page.getByRole('searchbox', { name: '搜索文章', exact: true })
           if (name === 'home') await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
           else if (name === 'article') {
             await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
             await expect(page.locator('.md-editor-preview .katex').first()).toBeVisible()
             await expect(page.locator('.md-editor-preview svg').first()).toBeVisible()
             await expect(page.locator('.md-editor-preview pre code').first()).toContainText('const answer')
-          } else await expect(page.getByPlaceholder('请输入文章标题')).toHaveValue(title)
+          } else await expect(input).toHaveValue(title)
           // Fixed observation window, not networkidle (authenticated pages use WebSocket).
           await page.waitForTimeout(2000)
-          const input = name === 'home' ? page.getByPlaceholder('搜索标题 / 摘要')
-            : name === 'editor' ? page.getByPlaceholder('请输入文章标题') : page.getByRole('textbox', { name: '搜索文章' })
           await input.click()
           await input.press('End')
           await input.pressSequentially(' perf', { delay: 100 })
@@ -101,11 +102,16 @@ test('production home, article and editor: three cold samples', async ({ browser
           expect(raw.lcpMs).toBeGreaterThan(0)
           expect(raw.fcpMs).toBeGreaterThan(0)
           expect(errors).toEqual([])
-          // Detect a no-op CDP throttling rule rather than publishing an incorrectly
-          // labelled baseline. Allow scheduling/timing tolerance but not LAN throughput.
-          const largeResponse = raw.resources.find(resource => resource.encodedBodyBytes > 100000 && resource.transferBytes > 0)
-          expect(largeResponse).toBeTruthy()
-          expect(largeResponse.durationMs).toBeGreaterThan(largeResponse.encodedBodyBytes / 200000 * 1000 * 0.7)
+          // The largest fresh same-origin bundle provides the best signal even when
+          // the redesigned pages split their payload. A 32 KiB bundle takes at least
+          // 164 ms at the configured throughput before scheduling tolerance.
+          const largestBundle = raw.resources
+            .filter(resource => resource.sameOrigin && /\.(js|css)$/.test(resource.path) && resource.transferBytes > 0)
+            .sort((first, second) => second.encodedBodyBytes - first.encodedBodyBytes)[0]
+          expect(largestBundle?.encodedBodyBytes ?? 0, `${name} requires a fresh bundle to verify CDP throttling`)
+            .toBeGreaterThanOrEqual(32 * 1024)
+          const expectedTransferMs = largestBundle.encodedBodyBytes / report.environment.network.downloadBytesPerSecond * 1000
+          expect(largestBundle.durationMs).toBeGreaterThan(expectedTransferMs * 0.7)
           const network = [...requests.values()].map(request => ({ ...request }))
           const assets = await assetSizes(raw.resources)
           const requestedAssets = await assetSizes(network)

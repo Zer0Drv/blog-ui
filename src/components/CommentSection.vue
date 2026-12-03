@@ -1,47 +1,40 @@
 <template>
-  <el-card class="comment-section">
-    <template #header>
+  <section class="ui-panel comment-section">
       <div class="section-header">
-        <span class="section-title">评论 {{ total }}</span>
-        <el-radio-group v-model="sort" size="small" @change="onSortChange">
-          <el-radio-button value="time_desc">最新</el-radio-button>
-          <el-radio-button value="time_asc">最早</el-radio-button>
-          <el-radio-button value="hot">最热</el-radio-button>
-        </el-radio-group>
+        <h2 class="section-title">{{ tr('heading', { total }) }}</h2>
+        <select v-model="sort" class="ui-field" :aria-label="tr('sort')" @change="onSortChange">
+          <option value="time_desc">{{ tr('latest') }}</option>
+          <option value="time_asc">{{ tr('oldest') }}</option>
+          <option value="hot">{{ tr('popular') }}</option>
+        </select>
       </div>
-    </template>
 
     <!-- 顶部发表评论 -->
     <div v-if="auth.isLoggedIn" class="editor-row">
-      <el-input
+      <textarea
         v-model="newContent"
-        type="textarea"
+        class="ui-field comment-textarea"
         :rows="3"
         maxlength="1000"
-        show-word-limit
-        placeholder="写下你的评论..."
-      />
+        :placeholder="tr('input')"
+        :aria-label="tr('input')" />
       <div v-if="commentCaptcha.visible" class="captcha-row">
         <CaptchaInput ref="commentCaptchaRef" v-model="commentCaptcha.value" scene="comment" />
       </div>
       <div class="editor-actions">
-        <el-button type="primary" :loading="submitting" :disabled="!newContent.trim()" @click="submitRoot">
-          发表评论
-        </el-button>
+        <button type="button" class="ui-button ui-button--primary" :disabled="submitting || !newContent.trim()" @click="submitRoot">{{ tr('send') }}</button>
       </div>
     </div>
     <div v-else class="login-tip">
-      <el-button link type="primary" @click="goLogin">登录</el-button>
-      <span>后参与评论</span>
+      <button type="button" class="ui-button ui-button--text" @click="goLogin">{{ tr('login') }}</button>
+      <span>{{ tr('signToComment') }}</span>
     </div>
 
-    <el-skeleton v-if="loading" :rows="4" animated />
+    <p v-if="loading" role="status">{{ t('ui.loading') }}</p>
     <template v-else>
-      <el-empty v-if="!comments.length" description="暂无评论，来抢沙发" :image-size="80" />
+      <p v-if="!comments.length">{{ tr('empty') }}</p>
       <div v-for="c in comments" :key="c.id" class="comment">
-        <el-avatar :size="36" :src="avatarUrl(c.user)" class="avatar">
-          {{ (c.user?.nickname || c.user?.username || '匿').slice(0, 1) }}
-        </el-avatar>
+        <UiAvatar :size="36" :src="avatarUrl(c.user)" :name="c.user?.nickname || c.user?.username || tr('anonymous')" />
         <div class="comment-body">
           <div class="comment-head">
             <span class="nickname">{{ c.user?.nickname || c.user?.username }}</span>
@@ -49,99 +42,81 @@
           </div>
           <p class="content">{{ c.content }}</p>
           <div class="actions">
-            <el-button
-              link
-              size="small"
-              :type="c.liked ? 'primary' : 'info'"
+            <button type="button" class="ui-button ui-button--text"
+              :aria-pressed="c.liked" :aria-label="tr(c.liked ? 'unlike' : 'like')"
               @click="toggleLike(c)"
             >
-              <el-icon><Pointer /></el-icon>
+              <ThumbsUp :size="15" aria-hidden="true" />
               {{ c.likeCount || 0 }}
-            </el-button>
-            <el-button link size="small" type="info" @click="openReply(c, null)">回复</el-button>
-            <el-button
+            </button>
+            <button type="button" class="ui-button ui-button--text" @click="openReply(c, null)">{{ tr('reply') }}</button>
+            <button type="button" class="ui-button ui-button--text ui-button--danger"
               v-if="canDelete(c)"
-              link
-              size="small"
-              type="danger"
               @click="onDelete(c, null)"
-            >删除</el-button>
+            >{{ t('ui.delete') }}</button>
           </div>
 
           <!-- 回复输入框（主评论） -->
           <div v-if="replyTarget && replyTarget.rootId === c.id && !replyTarget.reply" class="reply-box">
-            <el-input
+            <textarea
               v-model="replyContent"
-              type="textarea"
+        class="ui-field comment-textarea"
               :rows="2"
               maxlength="1000"
-              :placeholder="replyTarget.placeholder"
-            />
+              :placeholder="tr('replyTo', { name: replyTarget.name })"
+              :aria-label="tr('reply')" />
             <div class="editor-actions">
-              <el-button size="small" @click="replyTarget = null">取消</el-button>
-              <el-button
-                size="small"
-                type="primary"
-                :loading="submitting"
-                :disabled="!replyContent.trim()"
+              <button type="button" class="ui-button" @click="replyTarget = null">{{ t('ui.cancel') }}</button>
+              <button type="button" class="ui-button ui-button--primary"
+                :disabled="submitting || !replyContent.trim()"
                 @click="submitReply(c)"
-              >回复</el-button>
+              >{{ tr('reply') }}</button>
             </div>
           </div>
 
           <!-- 楼中楼回复 -->
           <div v-if="replyList(c).length" class="replies">
             <div v-for="r in replyList(c)" :key="r.id" class="reply">
-              <el-avatar :size="24" :src="avatarUrl(r.user)" class="avatar">
-                {{ (r.user?.nickname || r.user?.username || '匿').slice(0, 1) }}
-              </el-avatar>
+              <UiAvatar :size="24" :src="avatarUrl(r.user)" :name="r.user?.nickname || r.user?.username || tr('anonymous')" />
               <div class="comment-body">
                 <div class="comment-head">
                   <span class="nickname">{{ r.user?.nickname || r.user?.username }}</span>
                   <template v-if="r.replyToUser">
-                    <span class="reply-tip">回复</span>
+                    <span class="reply-tip">{{ tr('reply') }}</span>
                     <span class="reply-to">@{{ r.replyToUser.nickname || r.replyToUser.username }}</span>
                   </template>
                   <span class="time">{{ formatTime(r.createTime) }}</span>
                 </div>
                 <p class="content">{{ r.content }}</p>
                 <div class="actions">
-                  <el-button
-                    link
-                    size="small"
-                    :type="r.liked ? 'primary' : 'info'"
+                  <button type="button" class="ui-button ui-button--text"
+              :aria-pressed="r.liked" :aria-label="tr(r.liked ? 'unlike' : 'like')"
                     @click="toggleLike(r)"
                   >
-                    <el-icon><Pointer /></el-icon>
+                    <ThumbsUp :size="15" aria-hidden="true" />
                     {{ r.likeCount || 0 }}
-                  </el-button>
-                  <el-button link size="small" type="info" @click="openReply(c, r)">回复</el-button>
-                  <el-button
+                  </button>
+                  <button type="button" class="ui-button ui-button--text" @click="openReply(c, r)">{{ tr('reply') }}</button>
+                  <button type="button" class="ui-button ui-button--text ui-button--danger"
                     v-if="canDelete(r)"
-                    link
-                    size="small"
-                    type="danger"
                     @click="onDelete(r, c)"
-                  >删除</el-button>
+                  >{{ t('ui.delete') }}</button>
                 </div>
                 <!-- 回复输入框（二级回复） -->
                 <div v-if="replyTarget && replyTarget.reply && replyTarget.reply.id === r.id" class="reply-box">
-                  <el-input
+                  <textarea
                     v-model="replyContent"
-                    type="textarea"
+        class="ui-field comment-textarea"
                     :rows="2"
                     maxlength="1000"
-                    :placeholder="replyTarget.placeholder"
-                  />
+                    :placeholder="tr('replyTo', { name: replyTarget.name })"
+              :aria-label="tr('reply')" />
                   <div class="editor-actions">
-                    <el-button size="small" @click="replyTarget = null">取消</el-button>
-                    <el-button
-                      size="small"
-                      type="primary"
-                      :loading="submitting"
-                      :disabled="!replyContent.trim()"
+                    <button type="button" class="ui-button" @click="replyTarget = null">{{ t('ui.cancel') }}</button>
+                    <button type="button" class="ui-button ui-button--primary"
+                      :disabled="submitting || !replyContent.trim()"
                       @click="submitReply(c)"
-                    >回复</el-button>
+                    >{{ tr('reply') }}</button>
                   </div>
                 </div>
               </div>
@@ -149,51 +124,52 @@
 
             <!-- 展开/分页 -->
             <div v-if="!expanded[c.id] && (c.replyCount || 0) > replyList(c).length" class="expand-row">
-              <el-button link type="primary" size="small" @click="expandReplies(c)">
-                共 {{ c.replyCount }} 条回复，点击查看
-              </el-button>
+              <button type="button" class="ui-button ui-button--text" @click="expandReplies(c)">
+                {{ tr('expand', { count: c.replyCount }) }}
+              </button>
             </div>
             <div v-else-if="expanded[c.id]" class="expand-row">
-              <el-pagination
+              <UiPagination
                 v-model:current-page="expanded[c.id].page"
                 :total="expanded[c.id].total"
                 :page-size="replySize"
-                layout="prev, pager, next"
-                small
                 :hide-on-single-page="true"
                 @current-change="loadReplies(c)"
               />
-              <el-button link type="info" size="small" @click="collapseReplies(c)">收起</el-button>
+              <button type="button" class="ui-button ui-button--text" @click="collapseReplies(c)">{{ tr('collapse') }}</button>
             </div>
           </div>
           <div v-else-if="(c.replyCount || 0) > 0" class="expand-row">
-            <el-button link type="primary" size="small" @click="expandReplies(c)">
-              共 {{ c.replyCount }} 条回复，点击查看
-            </el-button>
+            <button type="button" class="ui-button ui-button--text" @click="expandReplies(c)">
+              {{ tr('expand', { count: c.replyCount }) }}
+            </button>
           </div>
         </div>
       </div>
 
       <div class="pager">
-        <el-pagination
+        <UiPagination
           v-model:current-page="page"
           :total="total"
           :page-size="size"
-          layout="prev, pager, next"
-          background
           :hide-on-single-page="true"
           @current-change="load"
         />
       </div>
     </template>
-  </el-card>
+  </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { Pointer } from '@element-plus/icons-vue'
+import { ThumbsUp } from '@lucide/vue'
+import { confirmAction, notify } from '../ui/feedback'
+import UiAvatar from '../ui/UiAvatar.vue'
+import UiPagination from '../ui/UiPagination.vue'
+import { t } from '../i18n'
+import { formatDateTime as formatTime } from '../utils/format'
+import type { Comment, Id, UserSummary } from '../api/types'
 import { listComments, listReplies, createComment, deleteComment } from '../api/comment'
 import { likeComment, unlikeComment } from '../api/interaction'
 import { resolveUploadUrl } from '../api/upload'
@@ -203,16 +179,14 @@ import CaptchaInput from './CaptchaInput.vue'
 import { notifyCommentResult } from './comment-notify'
 import { onProfileUpdated } from '../utils/profileSync'
 
-const props = defineProps({
-  articleId: { type: [String, Number], required: true }
-})
-// 评论数变化时通知父组件（delta 可为负数）
-const emit = defineEmits(['change'])
+const props = defineProps<{ articleId: Id }>()
+const emit = defineEmits<{ change: [number] }>()
+const tr = (key: string, params?: Record<string, unknown>) => t(`components.comments.${key}`, params)
 
 const auth = useAuthStore()
 const router = useRouter()
 
-const comments = ref([])
+const comments = ref<Comment[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(10)
@@ -222,15 +196,15 @@ const loading = ref(false)
 const newContent = ref('')
 const replyContent = ref('')
 const submitting = ref(false)
-const replyTarget = ref(null) // {rootId, reply|null, placeholder}
+const replyTarget = ref<{ rootId: Id; reply: Comment | null; name: string } | null>(null)
 
 const replySize = 10
 // 已展开的主评论：rootId -> {list, page, total}
-const expanded = reactive({})
+const expanded = reactive<Record<string, { list: Comment[]; page: number; total: number }>>({})
 
 // 评论限流（CAPTCHA_REQUIRED）后才显示的图形验证码，正常使用零打扰
 const commentCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const commentCaptchaRef = ref()
+const commentCaptchaRef = ref<InstanceType<typeof CaptchaInput>>()
 
 // 验证码可见时把 captchaId/captchaCode 并入请求体
 function captchaPayload() {
@@ -239,7 +213,7 @@ function captchaPayload() {
     : {}
 }
 
-// 显示验证码；已显示（再次触发）时换新图——验证码一次性，失败即作废
+// 显示验证码；已显示（再次触发）时换新图，验证码一次性，失败即作废
 function showCaptcha() {
   if (commentCaptcha.visible) commentCaptchaRef.value?.refresh()
   commentCaptcha.visible = true
@@ -250,19 +224,16 @@ function clearCaptcha() {
   commentCaptcha.value = { captchaId: '', captchaCode: '' }
 }
 
-function avatarUrl(user) {
+function avatarUrl(user?: UserSummary | null) {
   return user?.avatar ? resolveUploadUrl(user.avatar) : ''
 }
 
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
-}
 
-function replyList(c) {
+function replyList(c: Comment) {
   return expanded[c.id] ? expanded[c.id].list : (c.replies || [])
 }
 
-function canDelete(c) {
+function canDelete(c: Comment) {
   if (!auth.user) return false
   return auth.isAdmin || auth.user.id === c.user?.id
 }
@@ -271,7 +242,7 @@ function goLogin() {
   router.push('/login')
 }
 
-// notifyCommentResult 抽至 ./comment-notify.js（便于单测；返回评论是否直接可见）
+// notifyCommentResult 抽至 ./comment-notify.ts（便于单测；返回评论是否直接可见）
 
 async function load() {
   loading.value = true
@@ -290,16 +261,16 @@ function onSortChange() {
   load()
 }
 
-async function expandReplies(c) {
+async function expandReplies(c: Comment) {
   expanded[c.id] = { list: [], page: 1, total: c.replyCount || 0 }
   await loadReplies(c)
 }
 
-function collapseReplies(c) {
+function collapseReplies(c: Comment) {
   delete expanded[c.id]
 }
 
-async function loadReplies(c) {
+async function loadReplies(c: Comment) {
   const state = expanded[c.id]
   if (!state) return
   try {
@@ -309,9 +280,9 @@ async function loadReplies(c) {
   } catch { /* 拦截器已提示 */ }
 }
 
-function openReply(root, reply) {
+function openReply(root: Comment, reply: Comment | null) {
   if (!auth.isLoggedIn) {
-    ElMessage.info('请先登录后再评论')
+    notify.info(tr('signToReply'))
     goLogin()
     return
   }
@@ -319,12 +290,13 @@ function openReply(root, reply) {
   replyTarget.value = {
     rootId: root.id,
     reply: reply || null,
-    placeholder: `回复 @${target.user?.nickname || target.user?.username}：`
+    name: target.user?.nickname || target.user?.username || tr('anonymous')
   }
   replyContent.value = ''
 }
 
 async function submitRoot() {
+  if (submitting.value || !newContent.value.trim()) return
   if (!auth.isLoggedIn) {
     goLogin()
     return
@@ -336,7 +308,7 @@ async function submitRoot() {
       content: newContent.value.trim(),
       ...captchaPayload()
     })
-    const visible = notifyCommentResult(res, '评论成功')
+    const visible = notifyCommentResult(res, tr('posted'))
     newContent.value = ''
     clearCaptcha()
     if (visible) {
@@ -346,13 +318,14 @@ async function submitRoot() {
     }
   } catch (err) {
     // 触发限流：亮出验证码（再次触发换新图），其余错误拦截器已提示
-    if (err?.code === CAPTCHA_REQUIRED_CODE) showCaptcha()
+    if (err && typeof err === 'object' && 'code' in err && err.code === CAPTCHA_REQUIRED_CODE) showCaptcha()
   } finally {
     submitting.value = false
   }
 }
 
-async function submitReply(root) {
+async function submitReply(root: Comment) {
+  if (submitting.value || !replyContent.value.trim()) return
   const target = replyTarget.value?.reply || root
   submitting.value = true
   try {
@@ -362,7 +335,7 @@ async function submitReply(root) {
       parentId: root.id,
       replyToUserId: target.user?.id
     })
-    ElMessage.success('回复成功')
+    notify.success(tr('replied'))
     replyContent.value = ''
     replyTarget.value = null
     root.replyCount = (root.replyCount || 0) + 1
@@ -372,21 +345,17 @@ async function submitReply(root) {
       await loadReplies(root)
     } else if ((root.replies || []).length < 3) {
       // 前 3 条内直接本地追加，避免整页刷新
-      await reloadRootReplies(root)
+      await load()
     }
   } catch { /* 拦截器已提示 */ } finally {
     submitting.value = false
   }
 }
 
-// 未展开时刷新主评论附带的前 3 条回复（通过整页数据同步最简单可靠）
-async function reloadRootReplies(root) {
-  await load()
-}
 
-async function toggleLike(c) {
+async function toggleLike(c: Comment) {
   if (!auth.isLoggedIn) {
-    ElMessage.info('请先登录')
+    notify.info(tr('signInFirst'))
     goLogin()
     return
   }
@@ -403,11 +372,11 @@ async function toggleLike(c) {
   } catch { /* 拦截器已提示 */ }
 }
 
-async function onDelete(c, root) {
+async function onDelete(c: Comment, root: Comment | null) {
   try {
-    await ElMessageBox.confirm('确定删除该评论吗？', '提示', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
+    await confirmAction(tr('deleteConfirm'), t('ui.confirm'), {
+      confirmButtonText: t('ui.delete'),
+      cancelButtonText: t('ui.cancel'),
       type: 'warning'
     })
   } catch {
@@ -415,7 +384,7 @@ async function onDelete(c, root) {
   }
   try {
     await deleteComment(c.id)
-    ElMessage.success('已删除')
+    notify.success(tr('deleted'))
     if (root) {
       // 删除二级回复：本地移除并同步 replyCount
       root.replyCount = Math.max(0, (root.replyCount || 0) - 1)
@@ -445,21 +414,20 @@ const offProfileUpdated = onProfileUpdated(() => {
 onUnmounted(offProfileUpdated)
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .comment-section {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
-  --el-text-color-secondary: #606266;
   margin-top: 20px;
 }
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
 }
 .section-title {
   font-weight: 600;
-  color: #303133;
+  color: var(--text);
 }
 .editor-row {
   margin-bottom: 20px;
@@ -475,7 +443,7 @@ onUnmounted(offProfileUpdated)
   max-width: 320px;
 }
 .login-tip {
-  color: #606266;
+  color: var(--muted);
   font-size: 13px;
   margin-bottom: 16px;
 }
@@ -483,15 +451,10 @@ onUnmounted(offProfileUpdated)
   display: flex;
   gap: 12px;
   padding: 14px 0;
-  border-top: 1px solid #f0f2f5;
+  border-top: 1px solid var(--border);
 }
 .comment:first-of-type {
   border-top: none;
-}
-.avatar {
-  flex-shrink: 0;
-  background: #c0c4cc;
-  color: #fff;
 }
 .comment-body {
   flex: 1;
@@ -504,25 +467,25 @@ onUnmounted(offProfileUpdated)
   flex-wrap: wrap;
 }
 .nickname {
-  color: #606266;
+  color: var(--muted);
   font-weight: 600;
   font-size: 13px;
 }
 .reply-tip {
-  color: #909399;
+  color: var(--muted);
   font-size: 12px;
 }
 .reply-to {
-  color: #409eff;
+  color: var(--accent);
   font-size: 13px;
 }
 .time {
-  color: #909399;
+  color: var(--muted);
   font-size: 12px;
 }
 .content {
   margin: 6px 0;
-  color: #303133;
+  color: var(--text);
   font-size: 14px;
   line-height: 1.6;
   word-break: break-word;
@@ -537,7 +500,7 @@ onUnmounted(offProfileUpdated)
 }
 .replies {
   margin-top: 10px;
-  background: #f5f7fa;
+  background: var(--background);
   border-radius: 4px;
   padding: 8px 12px;
 }
@@ -547,7 +510,7 @@ onUnmounted(offProfileUpdated)
   padding: 8px 0;
 }
 .reply + .reply {
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--border);
 }
 .expand-row {
   display: flex;
@@ -560,4 +523,5 @@ onUnmounted(offProfileUpdated)
   justify-content: center;
   margin-top: 16px;
 }
+.comment-textarea { display: block; width: 100%; }
 </style>

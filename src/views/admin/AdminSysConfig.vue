@@ -1,94 +1,153 @@
 <template>
-  <div class="sys-config">
-    <el-card v-loading="loading">
-      <template #header>
-        <div class="toolbar"><strong>系统参数配置</strong><el-button type="primary" :loading="saving" :disabled="loading || !dirtyKeys.length" @click="save">保存更改</el-button></div>
-      </template>
-      <el-alert type="info" :closable="false" title="重置将恢复部署环境中的配置；环境未设置时使用默认值。标记为重启生效的参数，保存后需重启服务。" />
-      <el-form :disabled="loading || saving" label-position="top">
+  <div class="sys-config grid gap-4">
+    <section class="ui-panel" :aria-busy="loading || saving">
+      <header class="toolbar">
+        <h1>{{ t('routes.admin-sys-config') }}</h1>
+        <button class="ui-button ui-button--primary" type="button" :aria-busy="saving"
+          :disabled="saving || loading || !dirtyKeys.length" @click="save">{{ t('sysConfig.save') }}</button>
+      </header>
+      <p class="hint">{{ t('sysConfig.resetHelp') }}</p>
+      <fieldset :disabled="loading || saving" class="setting-fieldset">
+        <legend class="sr-only">{{ t('routes.admin-sys-config') }}</legend>
         <section v-for="group in groups" :key="group.name">
-          <h3>{{ group.name }}</h3>
-          <el-form-item v-for="row in group.rows" :key="row.key" :label="row.description" class="config-row" :data-key="row.key">
+          <h2>{{ groupName(group.name) }}</h2>
+          <div v-for="row in group.rows" :key="row.key" class="config-row ui-form-field" :data-key="row.key">
+            <label :for="row.key">{{ systemSettingLabel(row) }}</label>
             <div class="field">
-              <el-switch v-if="row.type === 'BOOL'" v-model="values[row.key]" />
-              <el-input-number v-else-if="row.type === 'INT'" v-model="values[row.key]" :min="row.validation.min" :max="row.validation.max" :precision="0" />
-              <el-select v-else-if="row.type === 'JSON'" v-model="values[row.key]" multiple placeholder="选择允许的图片类型">
-                <el-option v-for="option in row.validation.options" :key="option" :label="option" :value="option" />
-              </el-select>
-              <el-select v-else v-model="values[row.key]">
-                <el-option v-for="option in row.validation.options" :key="option" :label="option" :value="option" />
-              </el-select>
-              <el-tag :type="row.hotReload ? 'success' : 'info'">{{ row.hotReload ? '热生效' : '重启生效' }}</el-tag>
-              <el-tag v-if="row.restartRequired" type="warning">待重启</el-tag>
-              <el-button class="reset-button" :disabled="row.source !== 'DATABASE'" @click="reset(row)">重置</el-button>
+              <UiSwitch v-if="row.type === 'BOOL'" :id="row.key" :model-value="values[row.key] === true" @update:model-value="values[row.key] = $event" />
+              <input v-else-if="row.type === 'INT'" :id="row.key" type="number" class="ui-field"
+                :value="numberValue(row.key)" :min="row.validation.min" :max="row.validation.max" step="1"
+                @input="numberInput(row.key, $event)" />
+              <fieldset v-else-if="row.type === 'JSON'" :id="row.key" class="option-group">
+                <legend class="sr-only">{{ systemSettingLabel(row) }}</legend>
+                <label v-for="option in row.validation.options" :key="option">
+                  <input type="checkbox" :value="option" :checked="listValue(row.key).includes(option)"
+                    @change="listInput(row.key, option, $event)" /> {{ option }}
+                </label>
+              </fieldset>
+              <select v-else :id="row.key" class="ui-field" :value="stringValue(row.key)" @change="selectInput(row.key, $event)">
+                <option v-for="option in row.validation.options" :key="option" :value="option">{{ option }}</option>
+              </select>
+              <span class="ui-tag">{{ t(row.hotReload ? 'sysConfig.hot' : 'sysConfig.restart') }}</span>
+              <span v-if="row.restartRequired" class="ui-tag">{{ t('sysConfig.awaitingRestart') }}</span>
+              <button class="ui-button reset-button" type="button" :disabled="row.source !== 'DATABASE'" @click="reset(row)">{{ t('sysConfig.reset') }}</button>
             </div>
-            <div class="hint">来源：{{ sourceLabel(row.source) }} · 默认值：{{ display(row.defaultValue) }}<template v-if="row.restartRequired"> · 当前生效：{{ display(row.activeValue) }}</template></div>
-            <div class="hint">{{ row.key }}</div>
-          </el-form-item>
+            <p class="hint">{{ t('sysConfig.currentSource', { source: sourceLabel(row.source), value: display(row.defaultValue) }) }}</p>
+            <p v-if="row.restartRequired" class="hint">{{ t('sysConfig.activeValue', { value: display(row.activeValue) }) }}</p>
+            <code class="hint">{{ row.key }}</code>
+          </div>
         </section>
-      </el-form>
+      </fieldset>
       <ApplicationRestart :dirty="dirtyKeys.length > 0 || saving" :rows="rows" @recovered="load" />
-    </el-card>
-    <el-card class="audit" v-loading="auditLoading">
-      <template #header><div class="toolbar"><strong>变更记录</strong><el-button @click="loadAudit">刷新</el-button></div></template>
-      <el-table :data="audit.records">
-        <el-table-column prop="createdAt" label="时间" width="180" />
-        <el-table-column prop="operatorId" label="修改人 ID" width="110" />
-        <el-table-column prop="key" label="参数" min-width="200" />
-        <el-table-column label="操作" width="90"><template #default="{ row }">{{ row.action === 'RESET' ? '重置' : '修改' }}</template></el-table-column>
-        <el-table-column label="旧值" min-width="130"><template #default="{ row }">{{ display(row.oldValue) }}</template></el-table-column>
-        <el-table-column label="新值" min-width="130"><template #default="{ row }">{{ display(row.newValue) }}</template></el-table-column>
-      </el-table>
-      <el-pagination v-if="audit.total > 20" v-model:current-page="auditPage" :page-size="20" :total="audit.total" layout="prev, pager, next" @current-change="loadAudit" />
-    </el-card>
+    </section>
+    <section class="ui-panel" :aria-busy="auditLoading">
+      <header class="toolbar">
+        <h2>{{ t('sysConfig.audit') }}</h2>
+        <button class="ui-button" type="button" :disabled="auditLoading" @click="loadAudit">{{ t('common.refresh') }}</button>
+      </header>
+      <div class="ui-table-wrap">
+        <table class="ui-table ui-table--responsive">
+          <thead><tr><th v-for="column in auditColumns" :key="column" scope="col">{{ t('sysConfig.' + column) }}</th></tr></thead>
+          <tbody>
+            <tr v-for="(row, index) in audit.records" :key="index">
+              <td :data-label="t('sysConfig.timestamp')">{{ formatDate(row.createdAt || '') }}</td>
+              <td :data-label="t('sysConfig.operator')">{{ row.operatorId ?? '–' }}</td>
+              <td :data-label="t('sysConfig.parameter')">{{ row.key }}</td>
+              <td :data-label="t('sysConfig.action')">{{ t(row.action === 'RESET' ? 'sysConfig.reset' : 'common.edit') }}</td>
+              <td :data-label="t('sysConfig.oldValue')">{{ display(row.oldValue) }}</td>
+              <td :data-label="t('sysConfig.newValue')">{{ display(row.newValue) }}</td>
+            </tr>
+            <tr v-if="!audit.records.length"><td colspan="6"><p class="ui-empty" role="status">{{ t(auditLoading ? 'common.loading' : 'common.empty') }}</p></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <UiPagination v-if="audit.total > 20" v-model:current-page="auditPage" :page-size="20" :total="audit.total" @current-change="loadAudit" />
+    </section>
   </div>
 </template>
 
-<script setup>
-import ApplicationRestart from '../../components/ApplicationRestart.vue'
+<script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { getSysConfig, updateSysConfig, resetSysConfig, getSysConfigAudit } from '../../api/sysConfig'
+import { getSysConfig, getSysConfigAudit, resetSysConfig, updateSysConfig } from '../../api/sysConfig'
+import type { SystemSetting, SystemSettingAudit } from '../../api/types'
+import ApplicationRestart from '../../components/ApplicationRestart.vue'
+import { formatDate, t } from '../../i18n'
+import { confirmAction, notify } from '../../ui/feedback'
+import UiPagination from '../../ui/UiPagination.vue'
+import UiSwitch from '../../ui/UiSwitch.vue'
+import { systemSettingLabel } from '../../utils/systemSettingLabels'
+const groupLabels: Record<string, string> = { 验证码: 'captcha', 认证: 'auth', 上传: 'upload', 搜索: 'search' }
+const auditColumns = ['timestamp', 'operator', 'parameter', 'action', 'oldValue', 'newValue'] as const
+const loading = ref(false)
+const saving = ref(false)
+const auditLoading = ref(false)
+const rows = ref<SystemSetting[]>([])
+const values = reactive<Record<string, unknown>>({})
+const audit = ref<{ records: SystemSettingAudit[]; total: number }>({ records: [], total: 0 })
+const auditPage = ref(1)
 
-const loading = ref(false), saving = ref(false), auditLoading = ref(false)
-const rows = ref([]), values = reactive({}), audit = ref({ records: [], total: 0 }), auditPage = ref(1)
-const copy = value => JSON.parse(JSON.stringify(value))
-const display = value => typeof value === 'string' ? value : JSON.stringify(value)
-const sourceLabel = source => ({ DATABASE: '数据库', ENVIRONMENT: '环境变量', YAML: '部署配置', DEFAULT: '内置默认值' }[source] || source)
+const copy = (value: unknown): unknown => value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+const display = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value) ?? '–'
 const dirtyKeys = computed(() => rows.value.filter(row => JSON.stringify(row.value) !== JSON.stringify(values[row.key])).map(row => row.key))
 const groups = computed(() => {
-  const result = new Map()
+  const result = new Map<string, SystemSetting[]>()
   for (const row of rows.value) {
-    if (!result.has(row.group)) result.set(row.group, { name: row.group, rows: [] })
-    result.get(row.group).rows.push(row)
+    const group = result.get(row.group)
+    if (group) group.push(row)
+    else result.set(row.group, [row])
   }
-  return [...result.values()]
+  return Array.from(result, ([name, rows]) => ({ name, rows }))
 })
 
-async function load(preserve = []) {
+const groupName = (value: string) => groupLabels[value] ? t('sysConfig.group.' + groupLabels[value]) : value
+const sourceLabel = (value: string) => /^(DATABASE|ENVIRONMENT|YAML|DEFAULT)$/.test(value) ? t('sysConfig.source.' + value) : value
+const numberValue = (key: string) => typeof values[key] === 'number' ? Number(values[key]) : ''
+const stringValue = (key: string) => typeof values[key] === 'string' ? String(values[key]) : ''
+const listValue = (key: string): string[] => {
+  const value = values[key]
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+function numberInput(key: string, event: Event) {
+  if (event.target instanceof HTMLInputElement) {
+    values[key] = Number.isFinite(event.target.valueAsNumber) ? event.target.valueAsNumber : null
+  }
+}
+
+function selectInput(key: string, event: Event) {
+  if (event.target instanceof HTMLSelectElement) values[key] = event.target.value
+}
+
+function listInput(key: string, option: string, event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return
+  const selected = listValue(key)
+  values[key] = event.target.checked ? [...selected, option] : selected.filter(value => value !== option)
+}
+
+async function load(preserve: readonly string[] = []) {
   loading.value = true
   try {
     const next = await getSysConfig()
     for (const row of next) if (!preserve.includes(row.key)) values[row.key] = copy(row.value)
     rows.value = next
     return true
-  } catch { return false /* HTTP 拦截器提示；保留已有表单 */ }
+  } catch { return false }
   finally { loading.value = false }
 }
 
 async function loadAudit() {
   auditLoading.value = true
   try { audit.value = await getSysConfigAudit({ page: auditPage.value, size: 20 }) }
-  catch { /* HTTP 拦截器提示 */ }
+  catch { /* The request handler reports the failure. */ }
   finally { auditLoading.value = false }
 }
 
 async function save() {
+  if (loading.value || saving.value || !dirtyKeys.value.length) return
   const changes = Object.fromEntries(dirtyKeys.value.map(key => [key, values[key]]))
-  if (!Object.keys(changes).length) return
   if (Object.values(changes).some(value => value == null || (Array.isArray(value) && !value.length))) {
-    ElMessage.warning('请填写有效参数，图片类型至少选择一项')
+    notify.warning(t('sysConfig.invalid'))
     return
   }
   saving.value = true
@@ -97,15 +156,16 @@ async function save() {
     const refreshed = await load()
     auditPage.value = 1
     await loadAudit()
-    if (refreshed) ElMessage.success('系统参数已保存，请留意待重启提示')
-    else ElMessage.warning('参数已保存，但重新读取失败，请刷新后核对')
-  } catch { /* HTTP 拦截器提示；失败保留修改 */ }
+    if (refreshed) notify.success(t('sysConfig.saved'))
+    else notify.warning(t('sysConfig.savedRefreshFailed'))
+  } catch { /* The request handler reports the failure. */ }
   finally { saving.value = false }
 }
 
-async function reset(row) {
+async function reset(row: SystemSetting) {
+  if (loading.value || saving.value) return
   try {
-    await ElMessageBox.confirm('重置此参数将恢复部署环境或默认值，确认继续？', '重置参数', { type: 'warning' })
+    await confirmAction(t('sysConfig.confirmReset'), t('sysConfig.reset'), { type: 'warning' })
   } catch { return }
   const preserve = dirtyKeys.value.filter(key => key !== row.key)
   saving.value = true
@@ -114,27 +174,35 @@ async function reset(row) {
     const refreshed = await load(preserve)
     auditPage.value = 1
     await loadAudit()
-    if (refreshed) ElMessage.success('参数已重置')
-    else ElMessage.warning('参数已重置，但重新读取失败，请刷新后核对')
-  } catch { /* HTTP 拦截器提示 */ }
+    if (refreshed) notify.success(t('sysConfig.resetComplete'))
+    else notify.warning(t('sysConfig.resetRefreshFailed'))
+  } catch { /* The request handler reports the failure. */ }
   finally { saving.value = false }
 }
 
 onBeforeRouteLeave(async () => {
   if (saving.value) return false
   if (!dirtyKeys.value.length) return true
-  try { await ElMessageBox.confirm('系统参数尚未保存，仍要离开？', '未保存的修改', { type: 'warning' }); return true }
-  catch { return false }
+  try {
+    await confirmAction(t('sysConfig.confirmLeave'), t('sysConfig.unsaved'), { type: 'warning' })
+    return true
+  } catch { return false }
 })
-onMounted(() => { load(); loadAudit() })
+
+onMounted(() => {
+  void load()
+  void loadAudit()
+})
 </script>
 
-<style scoped>
-.toolbar, .field { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+<style scoped lang="less">
+.toolbar, .field { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .toolbar { justify-content: space-between; }
-.hint { width: 100%; font-size: 12px; color: #606266; line-height: 1.7; overflow-wrap: anywhere; }
-.field { width: 100%; }
-.field .el-select { width: 280px; max-width: 100%; }
-.config-row { padding-bottom: 12px; border-bottom: 1px solid #ebeef5; }
-.audit { margin-top: 20px; }
+h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 2rem); }
+h2 { margin: 1rem 0 .5rem; font-size: 1.12rem; }
+.hint { margin: 0; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.setting-fieldset { margin: 0 0 1rem; padding: 0; border: 0; min-width: 0; }
+.config-row { padding-block: .8rem; border-bottom: 1px solid var(--border); }
+.option-group { display: flex; flex-wrap: wrap; gap: .65rem; margin: 0; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.option-group label { white-space: nowrap; }
 </style>

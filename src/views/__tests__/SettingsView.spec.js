@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import SettingsView from '../SettingsView.vue'
 vi.mock('../../components/SubscriptionSettings.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../../components/TotpSettings.vue', () => ({ default: { template: '<div />' } }))
@@ -39,7 +38,7 @@ function mountView() {
   auth.user = { id: 1, username: 'tester', nickname: '测试', avatar: '/uploads/old.png', bio: '' }
   auth.fetchMe = vi.fn().mockResolvedValue()
   const wrapper = mount(SettingsView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
   return { wrapper, auth }

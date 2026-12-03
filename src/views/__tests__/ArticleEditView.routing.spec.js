@@ -3,13 +3,17 @@ import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus, { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../../ui/feedback'
+import UiFilePicker from '../../ui/UiFilePicker.vue'
+import { setLocale } from '../../i18n'
 import MainLayout from '../../layouts/MainLayout.vue'
 import ArticleEditView from '../ArticleEditView.vue'
 import { useAuthStore } from '../../stores/auth'
 import { autosaveArticle, createArticle, discardArticleWorkingCopy, getArticleEditing as getArticle, getAutosave, importArticle, publishArticle, restoreArticleVersion, updateArticle } from '../../api/article'
 import { DRAFT_NEW_KEY } from '../../utils/articleEdit'
 import { uploadAndResolveUrl, uploadImage } from '../../api/upload'
+
+vi.mock('../../ui/feedback', async importOriginal => ({ ...await importOriginal(), confirmAction: vi.fn() }))
 
 // 路由、布局、编辑页与自动保存均使用真实实现，只替换网络与重型编辑器。
 vi.mock('../../lib/mdEditorConfig', () => ({}))
@@ -34,7 +38,7 @@ vi.mock('../../api/article', () => ({
 vi.mock('../../api/category', () => ({ listCategories: vi.fn().mockResolvedValue([
   { id: 11, name: '分类 A' }, { id: 22, name: '分类 B' }
 ]) }))
-vi.mock('../../api/tag', () => ({ listTags: vi.fn().mockResolvedValue([]) }))
+vi.mock('../../api/tag', () => ({ listTags: vi.fn().mockResolvedValue([{ id: 31, name: '标签 A' }, { id: 32, name: '标签 B' }]) }))
 vi.mock('../../api/page', () => ({ getPageNavigation: vi.fn().mockResolvedValue([]) }))
 vi.mock('../../api/site', () => ({ getSiteConfig: vi.fn().mockResolvedValue({}) }))
 vi.mock('../../api/notification', () => ({ getUnreadCount: vi.fn().mockResolvedValue({ count: 0 }) }))
@@ -71,25 +75,25 @@ async function open(path = '/editor/1') {
   await router.push(path)
   await router.isReady()
   wrapper = mount(defineComponent({ components: { RouterView }, template: '<RouterView />' }), {
-    global: { plugins: [pinia, router, ElementPlus] }, attachTo: document.body
+    global: { plugins: [pinia, router] }, attachTo: document.body
   })
   await flushPromises()
   return router
 }
 
 function button(text) {
-  return wrapper.findAll('.actions button').find(b => b.text().trim() === text)
+  return wrapper.findAll('.editor-page button').find(b => b.text().trim() === text)
 }
 
 function expectArticle(id) {
   const a = articles[id]
-  expect(wrapper.find('input[placeholder="请输入文章标题"]').element.value).toBe(a.title)
-  expect(wrapper.find('input[placeholder^="留空自动生成"]').element.value).toBe(a.slug)
-  expect(wrapper.find('textarea[placeholder="留空则自动截取正文前 200 字"]').element.value).toBe(a.summary)
+  expect(wrapper.find('#article-title').element.value).toBe(a.title)
+  expect(wrapper.find('#article-slug').element.value).toBe(a.slug)
+  expect(wrapper.find('#article-summary').element.value).toBe(a.summary)
   expect(wrapper.find(`[data-editor="${id === 1 ? 'md' : 'html'}"]`).element.value).toBe(a.content)
   expect(wrapper.find(`[data-editor="${id === 1 ? 'html' : 'md'}"]`).exists()).toBe(false)
   expect(wrapper.find(`input[type="radio"][value="${a.visibility}"]`).element.checked).toBe(true)
-  expect(wrapper.findComponent({ name: 'ElTreeSelect' }).props('modelValue')).toBe(a.categoryId)
+  expect(wrapper.get('#article-category').element.value).toBe(String(a.categoryId))
 }
 
 describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）', { timeout: 15000 }, () => {
@@ -98,12 +102,13 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     vi.clearAllMocks()
     for (const request of [getArticle, getAutosave, autosaveArticle, updateArticle, publishArticle, discardArticleWorkingCopy, restoreArticleVersion]) request.mockReset()
     localStorage.clear()
+    setLocale('zh-CN')
     getArticle.mockImplementation(id => Promise.resolve({ ...articles[id] }))
     getAutosave.mockResolvedValue({ exists: false })
     autosaveArticle.mockImplementation(async (id, body) => ({ ...articles[id], ...body, activeStatus: body.status || articles[id].activeStatus, editRevision: body.editRevision + 1, hasWorkingCopy: true }))
     updateArticle.mockImplementation(async (id, body) => ({ ...articles[id], ...body, activeStatus: body.status, editRevision: body.editRevision + 1, hasWorkingCopy: body.status === 'PUBLISHED' }))
     publishArticle.mockImplementation(async (id, body) => ({ ...articles[id], ...body, activeStatus: 'PUBLISHED', editRevision: body.editRevision + 1, hasWorkingCopy: false }))
-    vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')
+    confirmAction.mockRejectedValue('cancel')
   })
   afterEach(() => {
     wrapper?.unmount()
@@ -137,7 +142,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
 
   it('A → B → 后退 A → 前进 B：每次都加载对应正文和元数据', async () => {
     const router = await open()
-    expect(wrapper.find('main.content').classes()).toContain('editor-content')
+    expect(wrapper.find('main#site-content').classes()).toContain('site-content--editor')
     await router.push('/editor/2')
     await flushPromises()
     expectArticle(2)
@@ -171,7 +176,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     expect(autosaveArticle.mock.calls.map(([id, b]) => [id, b.content])).toEqual([
       ['1', '# A 旧修改'], ['1', '# A 最新修改']
     ])
-    expect(wrapper.find('input[placeholder="请输入文章标题"]').element.value).toBe('')
+    expect(wrapper.find('#article-title').element.value).toBe('')
     expect(button('保存草稿').element.disabled).toBe(true)
     await button('保存草稿').trigger('click')
     expect(updateArticle).not.toHaveBeenCalled()
@@ -206,7 +211,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     draftA.resolve({ exists: true, savedAt: Date.now(), title: '旧草稿', content: '# 旧内容' })
     await flushPromises()
     expectArticle(2)
-    expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+    expect(confirmAction).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(60000)
     expect(autosaveArticle).not.toHaveBeenCalled()
   })
@@ -219,7 +224,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/editor/1')
     expect(wrapper.find('[data-editor="md"]').element.value).toBe('# 未保存')
-    expect(ElMessageBox.confirm).toHaveBeenCalledWith(expect.stringContaining('未能保存'), '未保存的修改', expect.any(Object))
+    expect(confirmAction).toHaveBeenCalledWith(expect.stringContaining('未能保存'), '未保存的修改', expect.any(Object))
     autosaveArticle.mockResolvedValue({ editRevision: 1, hasWorkingCopy: true, activeStatus: 'DRAFT' })
     await router.push('/editor/2')
     await flushPromises()
@@ -228,7 +233,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
 
   it('新建首次保存：等待自动保存后清本地草稿，再跳转新 ID 加载服务端文章', async () => {
     const router = await open('/editor/new')
-    await wrapper.find('input[placeholder="请输入文章标题"]').setValue('新文章')
+    await wrapper.find('#article-title').setValue('新文章')
     await wrapper.find('[data-editor="md"]').setValue('# 新正文')
     createArticle.mockResolvedValue(1)
     await button('保存草稿').trigger('click')
@@ -241,15 +246,40 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     expect(autosaveArticle).not.toHaveBeenCalled()
   })
 
+  it('定时发布保持浏览器本地时间，并拒绝恰好五分钟的边界', async () => {
+    vi.setSystemTime(new Date(2026, 11, 3, 10, 0, 0))
+    await open('/editor/new')
+    createArticle.mockResolvedValue(1)
+    await wrapper.get('#article-title').setValue('定时文章')
+    await wrapper.get('[data-editor="md"]').setValue('# 正文')
+    await button('发布').trigger('click')
+    const radio = document.querySelector('input[name="publishMode"][value="schedule"]')
+    radio.checked = true
+    radio.dispatchEvent(new Event('change', { bubbles: true }))
+    await nextTick()
+    const datetime = document.querySelector('input[type="datetime-local"]')
+    const confirm = [...document.querySelectorAll('[role="dialog"] button')].find(node => node.textContent.trim() === '确认发布')
+    datetime.value = '2026-12-03T10:05'
+    datetime.dispatchEvent(new Event('input', { bubbles: true }))
+    confirm.click()
+    await flushPromises()
+    expect(createArticle).not.toHaveBeenCalled()
+    datetime.value = '2026-12-03T10:05:52'
+    datetime.dispatchEvent(new Event('input', { bubbles: true }))
+    confirm.click()
+    await flushPromises()
+    expect(createArticle).toHaveBeenCalledWith(expect.objectContaining({ publishTime: '2026-12-03T10:05:52' }))
+  })
+
   it('离开编辑页先保存到原文章；用户明确选择仍然离开时允许失败导航', async () => {
     const router = await open()
     await wrapper.find('[data-editor="md"]').setValue('# A 离开前修改')
     autosaveArticle.mockRejectedValue(new Error('断网'))
-    ElMessageBox.confirm.mockResolvedValue('confirm')
+    confirmAction.mockResolvedValue('confirm')
     await router.push('/my/articles')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/my/articles')
-    expect(wrapper.find('main.content').classes()).not.toContain('editor-content')
+    expect(wrapper.find('main#site-content').classes()).not.toContain('site-content--editor')
     expect(autosaveArticle).toHaveBeenCalledTimes(1)
     expect(autosaveArticle).toHaveBeenCalledWith('1', expect.objectContaining({ content: '# A 离开前修改' }))
   })
@@ -257,7 +287,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
   it('版本恢复回填不触发自动保存，之后的手动修改仍正常保存', async () => {
     await open()
     await wrapper.find('[data-editor="md"]').setValue('# 恢复前编辑')
-    ElMessageBox.confirm.mockResolvedValue('confirm')
+    confirmAction.mockResolvedValue('confirm')
     restoreArticleVersion.mockResolvedValue({ ...articles[1], content: '# 历史版本', editRevision: 2 })
     await wrapper.find('[data-restore]').trigger('click')
     await flushPromises()
@@ -309,8 +339,9 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     await wrapper.find('[data-editor="md"]').setValue('# 请求里的旧内容')
     await vi.advanceTimersByTimeAsync(30000)
     await wrapper.find('[data-editor="md"]').setValue('# 正在输入的新内容')
-    await wrapper.find('input[placeholder^="留空自动生成"]').setValue('changed-address')
-    wrapper.findAllComponents({ name: 'ElSelect' }).at(-1).vm.$emit('update:modelValue', [31, 32])
+    await wrapper.find('#article-slug').setValue('changed-address')
+    await wrapper.get('input[type="checkbox"][value="31"]').setValue(true)
+    await wrapper.get('input[type="checkbox"][value="32"]').setValue(true)
     first.resolve({ ...articles[1], content: '# 请求里的旧内容', editRevision: 7, hasWorkingCopy: true })
     await flushPromises()
     expect(wrapper.find('[data-editor="md"]').element.value).toBe('# 正在输入的新内容')
@@ -337,7 +368,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     await wrapper.findAll('button').find(b => b.text() === '重新加载最新稿').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-editor="md"]').element.value).toBe('# 我的未发布修改')
-    ElMessageBox.confirm.mockResolvedValue('confirm')
+    confirmAction.mockResolvedValue('confirm')
     await wrapper.findAll('button').find(b => b.text() === '重新加载最新稿').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-editor="md"]').element.value).toBe('# 服务器较新版')
@@ -349,7 +380,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
   it('定时中文章明确更新发布仍保留计划，不发送新的发布时间', async () => {
     const scheduled = { ...articles[1], activeStatus: 'PUBLISHED', activePublishTime: '2099-01-01T10:00:00', hasWorkingCopy: true }
     getArticle.mockResolvedValue(scheduled)
-    ElMessageBox.confirm.mockResolvedValue('confirm')
+    confirmAction.mockResolvedValue('confirm')
     await open()
     expect(wrapper.text()).toContain('保留此计划')
     await button('更新发布').trigger('click')
@@ -362,7 +393,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
   it('放弃工作稿无需先保存不完整的本地内容，并还原生效稿', async () => {
     getArticle.mockResolvedValue({ ...articles[1], activeStatus: 'PUBLISHED', hasWorkingCopy: true, editRevision: 4 })
     discardArticleWorkingCopy.mockResolvedValue({ ...articles[1], activeStatus: 'PUBLISHED', editRevision: 5, hasWorkingCopy: false })
-    ElMessageBox.confirm.mockResolvedValue('confirm')
+    confirmAction.mockResolvedValue('confirm')
     await open()
     await wrapper.find('[data-editor="md"]').setValue('')
     await button('放弃修改').trigger('click')
@@ -377,7 +408,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
   it.each(['更新发布', '放弃修改', '恢复版本'])('迟到的「%s」确认不操作切换后的文章', async action => {
     getArticle.mockImplementation(id => Promise.resolve({ ...articles[id], activeStatus: 'PUBLISHED', hasWorkingCopy: true }))
     const confirmation = deferred()
-    ElMessageBox.confirm.mockReturnValueOnce(confirmation.promise)
+    confirmAction.mockReturnValueOnce(confirmation.promise)
     const router = await open()
     if (action === '恢复版本') await wrapper.find('[data-restore]').trigger('click')
     else await button(action).trigger('click')
@@ -399,7 +430,7 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('较新版本')
     const pending = deferred()
-    if (action === '重新加载最新稿') ElMessageBox.confirm.mockReturnValueOnce(pending.promise)
+    if (action === '重新加载最新稿') confirmAction.mockReturnValueOnce(pending.promise)
     else getArticle.mockReturnValueOnce(pending.promise)
     await wrapper.findAll('button').find(b => b.text() === action).trigger('click')
     await router.push('/editor/2')
@@ -458,12 +489,12 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     const saved = { ...articles[1], content: '# 替换后的内容', editRevision: 1, hasWorkingCopy: false }
     discardArticleWorkingCopy.mockResolvedValue(saved)
     restoreArticleVersion.mockResolvedValue(saved)
-    ElMessageBox.confirm.mockResolvedValue('confirm')
+    confirmAction.mockResolvedValue('confirm')
     await open()
     const cover = deferred(), markdown = deferred()
     uploadImage.mockReturnValueOnce(cover.promise)
     uploadAndResolveUrl.mockReturnValueOnce(markdown.promise)
-    const coverRequest = wrapper.findComponent({ name: 'ElUpload' }).props('httpRequest')({ file: new File(['x'], 'cover.png') })
+    const coverRequest = wrapper.findComponent(UiFilePicker).props('request')({ file: new File(['x'], 'cover.png') })
     const editor = wrapper.findComponent(ArticleEditView).findComponent('[data-editor="md"]')
     const insert = vi.fn(urls => editor.vm.$emit('update:modelValue', `![old upload](${urls[0]})`))
     const markdownRequest = editor.props('onUploadImg')([new File(['x'], 'body.png')], insert)

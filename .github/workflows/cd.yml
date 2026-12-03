@@ -16,6 +16,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'vite.config.*'
+      - 'tsconfig*.json'
       - 'index.html'
       - '.github/workflows/cd.yml'
       - '.github/workflows/ci.yml'

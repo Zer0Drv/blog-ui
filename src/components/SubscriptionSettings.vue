@@ -1,28 +1,33 @@
 <template>
-  <el-card v-loading="loading" class="subscription-settings">
-    <template #header>新文章订阅</template>
-    <p>订阅后，新公开文章发布时会出现在通知中心。</p>
-    <el-switch v-model="state.enabled" :loading="saving" @change="toggle" />
-    <span>{{ state.enabled ? '已订阅站内通知' : '未订阅' }}</span>
+  <section class="ui-panel subscription-settings" :aria-busy="loading">
+    <h2>{{ tr('title') }}</h2>
+    <p>{{ tr('about') }}</p>
+    <label class="subscription-toggle">
+      <input v-model="state.enabled" type="checkbox" role="switch" :disabled="loading || saving" @change="toggle(state.enabled)" />
+      {{ tr(state.enabled ? 'active' : 'inactive') }}
+    </label>
     <div v-if="state.enabled" class="email-options">
       <template v-if="state.emailEnabled">
-        <p>已开启邮件订阅</p>
-        <el-button :loading="saving" @click="disableEmail">关闭邮件订阅</el-button>
+        <p>{{ tr('emailActive') }}</p>
+        <button type="button" class="ui-button" :disabled="saving" @click="disableEmail">{{ tr('emailStop') }}</button>
       </template>
       <template v-else>
-        <p>如需邮件推送，请验证当前账号邮箱。邮件附退订入口，并有发送频率限制。</p>
-        <el-button :loading="sending" @click="sendCode">发送确认码到账号邮箱</el-button>
-        <div class="confirm-row">
-          <el-input v-model="code" maxlength="6" placeholder="6 位邮箱确认码" aria-label="邮箱确认码" />
-          <el-button type="primary" :loading="saving" @click="confirm">确认邮件订阅</el-button>
-        </div>
+        <p>{{ tr('emailAbout') }}</p>
+        <button type="button" class="ui-button" :disabled="sending" @click="sendCode">{{ tr('send') }}</button>
+        <form class="confirm-row" @submit.prevent="confirm">
+          <input v-model="code" class="ui-field" maxlength="6" inputmode="numeric" autocomplete="one-time-code" :placeholder="tr('digits')" :aria-label="tr('code')" />
+          <button type="submit" class="ui-button ui-button--primary" :disabled="saving">{{ tr('confirm') }}</button>
+        </form>
       </template>
     </div>
-  </el-card>
+  </section>
 </template>
-<script setup>
+
+<script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { notify } from '../ui/feedback'
+import { t } from '../i18n'
+const tr = (key: string) => t(`components.subscription.${key}`)
 import { getSubscription, setSubscription, sendSubscriptionCode, confirmSubscriptionEmail, stopSubscriptionEmail } from '../api/subscription'
 const state = reactive({ enabled: false, emailEnabled: false })
 const code = ref('')
@@ -32,21 +37,21 @@ async function load() {
   try { Object.assign(state, await getSubscription()) } catch { /* 拦截器已提示 */ }
   finally { loading.value = false }
 }
-async function toggle(value) {
+async function toggle(value: boolean) {
   saving.value = true
-  try { await setSubscription(value); if (!value) state.emailEnabled = false; ElMessage.success(value ? '订阅成功' : '已退订') }
+  try { await setSubscription(value); if (!value) state.emailEnabled = false; notify.success(tr(value ? 'saved' : 'stopped')) }
   catch { state.enabled = !value }
   finally { saving.value = false }
 }
 async function sendCode() {
   sending.value = true
-  try { await sendSubscriptionCode(); ElMessage.success('确认码已发送，请查收邮箱') }
+  try { await sendSubscriptionCode(); notify.success(tr('sent')) }
   catch { /* 拦截器已提示 */ } finally { sending.value = false }
 }
 async function confirm() {
-  if (!/^\d{6}$/.test(code.value)) { ElMessage.warning('请输入 6 位邮箱确认码'); return }
+  if (!/^\d{6}$/.test(code.value)) { notify.warning(tr('invalid')); return }
   saving.value = true
-  try { await confirmSubscriptionEmail(code.value); state.emailEnabled = true; code.value = ''; ElMessage.success('邮件订阅已开启') }
+  try { await confirmSubscriptionEmail(code.value); state.emailEnabled = true; code.value = ''; notify.success(tr('emailActive')) }
   catch { /* 拦截器已提示 */ } finally { saving.value = false }
 }
 async function disableEmail() {
@@ -56,8 +61,9 @@ async function disableEmail() {
 }
 onMounted(load)
 </script>
-<style scoped>
+<style scoped lang="less">
 .subscription-settings { margin-bottom: 16px; }
 .email-options { margin-top: 16px; }
-.confirm-row { display: flex; gap: 10px; margin-top: 12px; max-width: 450px; }
+.confirm-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; max-width: 450px; }
+.subscription-toggle { display: inline-flex; align-items: center; gap: .5rem; }
 </style>

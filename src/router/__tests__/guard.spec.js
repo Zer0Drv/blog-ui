@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { ElMessage } from 'element-plus'
+import { notify } from '../../ui/feedback'
+import { setLocale } from '../../i18n'
 
 // 守卫必经 auth.ensureSession() → GET /auth/me：mock http 层按用例控制登录态，
 // 避免 jsdom 真实网络请求（realtime.connect 在无 WebSocket 环境下静默跳过）
@@ -11,10 +12,7 @@ vi.mock('../../api/http', () => ({
   }
 }))
 
-vi.mock('element-plus', async importOriginal => {
-  const mod = await importOriginal()
-  return { ...mod, ElMessage: { ...mod.ElMessage, warning: vi.fn() } }
-})
+vi.mock('../../ui/feedback', () => ({ notify: { warning: vi.fn() } }))
 
 import http from '../../api/http'
 import router from '../index'
@@ -24,6 +22,7 @@ describe('路由守卫分支（Cookie 会话，#22）', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
+    setLocale('zh-CN')
     sessionStorage.clear()
     vi.clearAllMocks()
   })
@@ -59,7 +58,7 @@ describe('路由守卫分支（Cookie 会话，#22）', () => {
     await router.push('/my/articles')
 
     expect(router.currentRoute.value.name).toBe('home')
-    expect(ElMessage.warning).toHaveBeenCalledWith('无权限访问该页面')
+    expect(notify.warning).toHaveBeenCalledWith('无权限访问该页面')
   })
 
   it('meta.roles 放行：AUTHOR 可访问 /my/articles', async () => {

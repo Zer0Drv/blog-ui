@@ -50,6 +50,9 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Type check
+        run: pnpm typecheck
+
       - name: Build
         run: pnpm run build
 

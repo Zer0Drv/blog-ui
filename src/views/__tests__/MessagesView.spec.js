@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import MessagesView from '../MessagesView.vue'
 import { useAuthStore } from '../../stores/auth'
-import { listConversations, pageMessages, markConversationRead } from '../../api/message'
+import { listConversations, pageMessages, markConversationRead, sendMessage } from '../../api/message'
 import { notifyUnreadChanged } from '../../utils/unreadSync'
 
 // 捕获 realtime.on 注册的回调，用于模拟 WS 推送
@@ -53,7 +52,7 @@ function mountView() {
   const auth = useAuthStore()
   auth.user = { id: 1, username: 'me', role: 'USER' }
   const wrapper = mount(MessagesView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
   return { wrapper, auth }
@@ -191,6 +190,29 @@ describe('MessagesView 加载更早的消息', () => {
     await wrapper.find('.load-more button').trigger('click')
     await flushPromises()
     expect(wrapper.find('.load-more').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('MessagesView message composer', () => {
+  it('keeps IME composition and Shift+Enter from sending the draft', async () => {
+    listConversations.mockResolvedValue([{ peer: { id: 2, username: 'bob' }, unreadCount: 0 }])
+    pageMessages.mockResolvedValue({ records: [], total: 0 })
+    markConversationRead.mockResolvedValue(undefined)
+    sendMessage.mockClear()
+    sendMessage.mockResolvedValue(undefined)
+
+    const { wrapper } = mountView()
+    await flushPromises()
+    const input = wrapper.get('textarea')
+    await input.setValue('日本語')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(sendMessage).not.toHaveBeenCalled()
+
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(sendMessage).toHaveBeenCalledWith(2, '日本語')
     wrapper.unmount()
   })
 })

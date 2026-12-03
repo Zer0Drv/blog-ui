@@ -1,92 +1,60 @@
-<template>
-  <div class="settings-view">
-    <h2 class="page-title">个人设置</h2>
+<template><div class="settings-view">
+    <h1 class="page-title">{{ t('settings.title') }}</h1>
 
     <!-- 资料卡片 -->
-    <el-card class="settings-card">
-      <template #header>
-        <span class="card-title">个人资料</span>
-      </template>
-      <el-form label-width="80px" class="profile-form">
-        <el-form-item label="头像">
-          <div class="avatar-row">
-            <el-avatar :size="64" :src="resolveUploadUrl(profileForm.avatar)">
-              {{ (profileForm.nickname || auth.user?.username || '用').slice(0, 1) }}
-            </el-avatar>
-            <el-upload :show-file-list="false" accept="image/*" :http-request="onAvatarUpload">
-              <el-button :loading="avatarUploading">更换头像</el-button>
-            </el-upload>
-            <el-button v-if="profileForm.avatar" link type="danger" @click="profileForm.avatar = ''">
-              移除
-            </el-button>
-          </div>
-        </el-form-item>
-        <el-form-item label="昵称">
-          <el-input v-model="profileForm.nickname" maxlength="20" show-word-limit placeholder="不超过 20 字" />
-        </el-form-item>
-        <el-form-item label="简介">
-          <el-input
-            v-model="profileForm.bio"
-            type="textarea"
-            :rows="3"
-            maxlength="255"
-            show-word-limit
-            placeholder="介绍一下自己吧"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="profileSaving" :disabled="!profileForm.nickname.trim()" @click="onSaveProfile">
-            保存资料
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
+    <section class="ui-panel settings-card"><header class="ui-panel-heading"><h2 class="card-title">{{ t('settings.profile') }}</h2></header>
+      <form class="ui-form profile-form" @submit.prevent="onSaveProfile"><div class="ui-form-field"><div class="ui-field-label">{{ t('settings.avatar') }}</div><div class="avatar-row">
+            <UiAvatar :size="64" :src="resolveUploadUrl(profileForm.avatar)" :name="profileForm.nickname || auth.user?.username || '•'" />
+            <UiFilePicker accept="image/*" :request="onAvatarUpload"><button class="ui-button" type="button" :aria-busy="avatarUploading" :disabled="avatarUploading">{{ t('settings.changeAvatar') }}</button></UiFilePicker>
+            <button class="ui-button ui-button--danger ui-button--text" type="button" v-if="profileForm.avatar" @click="profileForm.avatar = ''">
+              {{ t('settings.remove') }}
+            </button>
+          </div></div>
+        <div class="ui-form-field"><label for="settings-nickname">{{ t('settings.nickname') }}</label><UiInput id="settings-nickname" v-model="profileForm.nickname" maxlength="20" /></div>
+        <div class="ui-form-field"><label for="settings-bio">{{ t('settings.bio') }}</label><UiInput id="settings-bio" v-model="profileForm.bio" type="textarea" :rows="3" maxlength="255" /></div>
+        <div class="ui-form-field"><button class="ui-button ui-button--primary" type="submit" :aria-busy="profileSaving" :disabled="profileSaving || !profileForm.nickname.trim()">
+            {{ t('settings.saveProfile') }}
+          </button></div></form></section>
 
     <!-- 安全卡片 -->
-    <el-card class="settings-card">
-      <template #header>
-        <span class="card-title">账号安全</span>
-      </template>
-      <el-form ref="pwdFormRef" :model="pwdForm" :rules="pwdRules" label-width="80px">
-        <el-form-item label="旧密码" prop="oldPassword">
-          <el-input v-model="pwdForm.oldPassword" type="password" show-password autocomplete="current-password" />
-        </el-form-item>
-        <el-form-item label="新密码" prop="newPassword">
-          <el-input v-model="pwdForm.newPassword" type="password" show-password autocomplete="new-password"
-                    placeholder="6~64 位" />
-        </el-form-item>
-        <el-form-item label="确认密码" prop="confirmPassword">
-          <el-input v-model="pwdForm.confirmPassword" type="password" show-password autocomplete="new-password"
-                    placeholder="再次输入新密码" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="pwdSaving" @click="onChangePassword">修改密码</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
+    <section class="ui-panel settings-card">
+      <header class="ui-panel-heading"><h2 class="card-title">{{ t('settings.security') }}</h2></header>
+      <form class="ui-form profile-form" novalidate @submit.prevent="onChangePassword">
+        <div v-for="field in passwordFields" :key="field.name" class="ui-form-field">
+          <label :for="'settings-' + field.name">{{ t(field.label) }}</label>
+          <UiInput :id="'settings-' + field.name" v-model="pwdForm[field.name]"
+            type="password" show-password :autocomplete="field.autocomplete"
+            :aria-invalid="Boolean(passwordErrors[field.name])"
+            :aria-describedby="passwordErrors[field.name] ? 'password-error-' + field.name : undefined" />
+          <p v-if="passwordErrors[field.name]" :id="'password-error-' + field.name" class="field-error" role="alert">
+            {{ t(passwordErrors[field.name]) }}
+          </p>
+        </div>
+        <button class="ui-button ui-button--primary" type="submit" :aria-busy="pwdSaving" :disabled="pwdSaving">{{ t('settings.changePassword') }}</button>
+      </form>
+    </section>
 
     <SubscriptionSettings />
     <TotpSettings />
     <SessionDevices />
     <!-- 通知偏好卡片 -->
-    <el-card class="settings-card">
-      <template #header>
-        <span class="card-title">通知偏好</span>
-      </template>
-      <el-form label-width="80px">
-        <el-form-item label="评论邮件">
-          <el-switch v-model="emailNotifyEnabled" :loading="prefLoading" @change="onToggleEmailNotify" />
-          <span class="pref-tip">开启后，新的通知将同步发送到你的邮箱</span>
-        </el-form-item>
-      </el-form>
-    </el-card>
-  </div>
-</template>
+    <section class="ui-panel settings-card"><header class="ui-panel-heading"><h2 class="card-title">{{ t('settings.preferences') }}</h2></header>
+      <div class="ui-form-field">
+        <label for="settings-email-notification">{{ t('settings.emailNotification') }}</label>
+        <UiSwitch id="settings-email-notification" v-model="emailNotifyEnabled" :loading="prefLoading" @change="onToggleEmailNotify" />
+        <span class="pref-tip">{{ t('settings.emailNotificationHelp') }}</span>
+      </div>
+    </section>
+  </div></template>
 
-<script setup>
-import { onMounted, reactive, ref } from 'vue'
+<script setup lang="ts">
+import UiAvatar from '../ui/UiAvatar.vue'
+import UiFilePicker from '../ui/UiFilePicker.vue'
+import UiInput from '../ui/UiInput.vue'
+import UiSwitch from '../ui/UiSwitch.vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { notify } from '../ui/feedback'
 import { useAuthStore } from '../stores/auth'
 import { updateMyProfile, changeMyPassword, getMyPreferences, updateMyPreferences } from '../api/user'
 import { uploadImage, resolveUploadUrl } from '../api/upload'
@@ -94,6 +62,7 @@ import { notifyProfileUpdated } from '../utils/profileSync'
 import SubscriptionSettings from '../components/SubscriptionSettings.vue'
 import TotpSettings from '../components/TotpSettings.vue'
 import SessionDevices from '../components/SessionDevices.vue'
+import { t } from '../i18n'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -109,7 +78,7 @@ function fillProfile() {
   profileForm.bio = auth.user?.bio || ''
 }
 
-async function onAvatarUpload({ file }) {
+async function onAvatarUpload({ file }: { file: File }) {
   avatarUploading.value = true
   try {
     const data = await uploadImage(file)
@@ -121,7 +90,7 @@ async function onAvatarUpload({ file }) {
 
 async function onSaveProfile() {
   if (!profileForm.nickname.trim()) {
-    ElMessage.warning('昵称不能为空')
+    notify.warning(t('settings.nicknameMissing'))
     return
   }
   profileSaving.value = true
@@ -133,44 +102,37 @@ async function onSaveProfile() {
     })
     await auth.fetchMe()
     notifyProfileUpdated()
-    ElMessage.success('资料已保存')
+    notify.success(t('settings.profileSaved'))
   } catch { /* 拦截器已提示 */ } finally {
     profileSaving.value = false
   }
 }
 
 // ---- 安全卡片 ----
-const pwdFormRef = ref()
 const pwdSaving = ref(false)
 const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
-const pwdRules = {
-  oldPassword: [{ required: true, message: '请输入旧密码', trigger: 'blur' }],
-  newPassword: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, max: 64, message: '密码长度 6~64 位', trigger: 'blur' }
-  ],
-  confirmPassword: [
-    { required: true, message: '请再次输入新密码', trigger: 'blur' },
-    {
-      validator: (rule, value, cb) => {
-        if (value !== pwdForm.newPassword) cb(new Error('两次输入的密码不一致'))
-        else cb()
-      },
-      trigger: 'blur'
-    }
-  ]
-}
+const passwordErrors = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
+const passwordFields = [
+  { name: 'oldPassword', label: 'settings.oldPassword', autocomplete: 'current-password' },
+  { name: 'newPassword', label: 'auth.newPassword', autocomplete: 'new-password' },
+  { name: 'confirmPassword', label: 'auth.confirmPassword', autocomplete: 'new-password' }
+] as const
 
 async function onChangePassword() {
-  try {
-    await pwdFormRef.value.validate()
-  } catch {
-    return // 前端校验未通过（rules 已提示）
+  if (pwdSaving.value) return
+  passwordErrors.oldPassword = pwdForm.oldPassword ? '' : 'settings.oldPasswordMissing'
+  passwordErrors.newPassword = pwdForm.newPassword.length >= 6 && pwdForm.newPassword.length <= 64 ? '' : 'auth.registerLength'
+  passwordErrors.confirmPassword = pwdForm.confirmPassword && pwdForm.confirmPassword === pwdForm.newPassword ? '' : 'auth.passwordMismatch'
+  const invalid = passwordFields.find(field => passwordErrors[field.name])
+  if (invalid) {
+    await nextTick()
+    document.getElementById('settings-' + invalid.name)?.focus()
+    return
   }
   pwdSaving.value = true
   try {
     await changeMyPassword({ oldPassword: pwdForm.oldPassword, newPassword: pwdForm.newPassword })
-    ElMessage.success('密码已修改，请重新登录')
+    notify.success(t('settings.passwordSaved'))
     await auth.logout()
     router.push('/login')
   } catch { /* 拦截器已提示 */ } finally {
@@ -194,11 +156,11 @@ async function loadPreferences() {
   } catch { /* 拦截器已提示 */ }
 }
 
-async function onToggleEmailNotify(value) {
+async function onToggleEmailNotify(value: boolean) {
   prefLoading.value = true
   try {
     await updateMyPreferences({ emailNotifyEnabled: value })
-    ElMessage.success(value ? '已开启邮件通知' : '已关闭邮件通知')
+    notify.success(t(value ? 'settings.emailEnabled' : 'settings.emailDisabled'))
   } catch {
     // 拦截器已提示；保存失败回滚开关
     emailNotifyEnabled.value = !value
@@ -208,30 +170,31 @@ async function onToggleEmailNotify(value) {
 }
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .page-title {
   margin: 0 0 16px;
-  color: #303133;
+  font-size: clamp(1.55rem, 4vw, 2.4rem);
 }
 .settings-card {
   margin-bottom: 16px;
 }
 .card-title {
+  margin: 0 0 .85rem;
+  font-size: 1.125rem;
   font-weight: 600;
-  color: #303133;
 }
-.profile-form,
-.settings-card :deep(.el-form) {
+.profile-form {
   max-width: 520px;
 }
 .avatar-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 .pref-tip {
-  margin-left: 12px;
-  font-size: 13px;
-  color: #909399;
+  font-size: .85rem;
+  color: var(--muted);
 }
+.field-error { margin: 0; color: var(--danger); font-size: .85rem; }
 </style>

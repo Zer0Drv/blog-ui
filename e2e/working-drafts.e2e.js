@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 const origin = 'http://127.0.0.1:25173'
 const headers = { 'X-Requested-With': 'XMLHttpRequest' }
-const titleInput = page => page.getByPlaceholder('请输入文章标题')
+const titleInput = page => page.getByRole('textbox', { name: '标题', exact: true })
 const markdown = page => page.locator('.md-editor .cm-content[contenteditable=true]')
 async function data(response) {
   expect(response.ok()).toBeTruthy()
@@ -14,9 +14,10 @@ async function data(response) {
 async function login(page) {
   const fixture = JSON.parse(await readFile('e2e-artifacts/fixture.json', 'utf8'))
   await page.goto('/login')
-  await page.locator('#pane-login input').nth(0).fill(fixture.accounts.author)
-  await page.locator('#pane-login input').nth(1).fill('Browser-e2e-passw0rd!')
-  await page.locator('#pane-login').getByRole('button', { name: '登录', exact: true }).click()
+  const panel = page.getByRole('tabpanel', { name: '登录', exact: true })
+  await panel.getByLabel('用户名', { exact: true }).fill(fixture.accounts.author)
+  await panel.getByLabel('密码', { exact: true }).fill('Browser-e2e-passw0rd!')
+  await panel.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page).toHaveURL(`${origin}/`)
   return fixture
 }
@@ -38,9 +39,12 @@ async function publish(page, id) {
   return data(await response)
 }
 async function editAndWait(page, id, title, content) {
+  await page.bringToFront()
   await expect(titleInput(page)).toBeEnabled()
   await titleInput(page).fill(title)
   await markdown(page).fill(content)
+  await expect(titleInput(page)).toHaveValue(title)
+  await expect(markdown(page)).toHaveText(content, { useInnerText: true })
   await expect.poll(async () => (await editing(page, id)).content, { timeout: 45000 }).toBe(content)
 }
 
@@ -52,8 +56,8 @@ test('published edits survive refresh and a new login while readers keep the act
   const content = `# 独立修改稿\n\n尚未发布的修改 ${marker}`
   const id = await create(page, originalTitle, { slug: `working-draft-${marker}` })
   const original = await data(await page.request.get(`/api/articles/${id}`))
-  const anonymous = await browser.newContext({ baseURL: origin })
-  const relogged = await browser.newContext({ baseURL: origin })
+  const anonymous = await browser.newContext({ baseURL: origin, locale: 'zh-CN' })
+  const relogged = await browser.newContext({ baseURL: origin, locale: 'zh-CN' })
   try {
     const reader = await anonymous.newPage()
     await reader.goto(`/article/${original.slug}`)
@@ -88,7 +92,7 @@ test('published edits survive refresh and a new login while readers keep the act
     }))
     expect(layout.width, JSON.stringify(layout)).toBeLessThanOrEqual(layout.viewport)
     await resumed.screenshot({ path: info.outputPath('working-draft-preview-mobile.png'), fullPage: true, animations: 'disabled' })
-    await preview.locator('.el-dialog__headerbtn').click()
+    await preview.getByRole('button', { name: '关闭' }).click()
     await reader.reload()
     await expect(reader.getByRole('heading', { name: originalTitle, exact: true })).toBeVisible()
     const committed = await publish(resumed, id)
@@ -117,6 +121,7 @@ test('stale editor preserves local content, compares the server draft and reload
     await other.goto(`/editor/${id}`)
     await expect(titleInput(other)).toBeEnabled()
     await editAndWait(page, id, '服务器较新修改稿', '# 服务器保存的正文')
+    await other.bringToFront()
     const rejected = other.waitForResponse(r => new URL(r.url()).pathname === `/api/articles/${id}/autosave` && r.request().method() === 'PUT', { timeout: 45000 })
     await titleInput(other).fill('本地冲突标题')
     await markdown(other).fill('# 本地冲突正文仍需保留')
@@ -129,7 +134,7 @@ test('stale editor preserves local content, compares the server draft and reload
     await expect(comparison.getByLabel('本地正文', { exact: true })).toHaveValue('# 本地冲突正文仍需保留')
     await expect(comparison.getByLabel('服务器正文', { exact: true })).toHaveValue('# 服务器保存的正文')
     await other.screenshot({ path: info.outputPath('working-draft-conflict-comparison.png'), fullPage: true, animations: 'disabled' })
-    await comparison.locator('.el-dialog__headerbtn').click()
+    await comparison.getByRole('button', { name: '关闭' }).click()
     await other.getByRole('button', { name: '重新加载最新稿', exact: true }).click()
     await other.getByRole('button', { name: '放弃本地修改', exact: true }).click()
     await expect(titleInput(other)).toHaveValue('服务器较新修改稿')
@@ -164,9 +169,9 @@ test('discard and version restoration keep the active article unchanged until an
   await page.getByRole('button', { name: '历史版本', exact: true }).click()
   const history = page.getByRole('dialog', { name: '历史版本', exact: true })
   const version = history.getByRole('row').filter({ hasText: firstTitle })
-  const versionNumber = async row => (await row.getByRole('cell').first().innerText()).replace(/^v/, '')
-  const baseVersion = await versionNumber(version)
-  await history.getByLabel('基准版本').selectOption(baseVersion)
+  const versionLabel = row => row.getByRole('rowheader').innerText()
+  const baseVersion = await versionLabel(version)
+  await history.getByRole('combobox', { name: '基准版本', exact: true }).selectOption({ label: baseVersion })
   const revisionBeforeCompare = (await editing(page, id)).editRevision
   await history.getByRole('button', { name: '对比版本' }).click()
   const comparison = history.getByRole('region', { name: '版本差异' })
@@ -185,11 +190,12 @@ test('discard and version restoration keep the active article unchanged until an
   await page.screenshot({ path: info.outputPath('version-comparison-mobile.png'), fullPage: true })
   await page.setViewportSize({ width: 1440, height: 1080 })
   expect((await editing(page, id)).editRevision).toBe(revisionBeforeCompare)
-  const middleVersion = await versionNumber(history.getByRole('row').filter({ hasText: '中间发布稿' }))
-  await history.getByLabel('对比目标').selectOption(middleVersion)
+  const middleVersion = await versionLabel(history.getByRole('row').filter({ hasText: '中间发布稿' }))
+  const targetVersion = history.getByRole('combobox', { name: '对比目标', exact: true })
+  await targetVersion.selectOption({ label: middleVersion })
   await history.getByRole('button', { name: '对比版本' }).click()
   await expect(comparison.locator('ins').filter({ hasText: '中间发布稿' })).toBeVisible()
-  await history.getByLabel('对比目标').selectOption(baseVersion)
+  await targetVersion.selectOption({ label: baseVersion })
   await history.getByRole('button', { name: '对比版本' }).click()
   await expect(comparison).toContainText('可比较的内容一致')
   await version.getByRole('button', { name: '查看', exact: true }).click()
@@ -199,9 +205,9 @@ test('discard and version restoration keep the active article unchanged until an
   await expect.poll(() => editorCodeHead.evaluate(head => {
     const { x, y, width, height } = head.getBoundingClientRect()
     const top = document.elementFromPoint(x + width / 2, y + height / 2)
-    return Boolean(top?.closest('.el-overlay')) && !head.contains(top)
+    return Boolean(top?.closest('.ui-dialog-overlay, .ui-dialog')) && !head.contains(top)
   })).toBe(true)
-  await versionPreview.locator('.el-dialog__headerbtn').click()
+  await versionPreview.getByRole('button', { name: '关闭' }).click()
   await version.getByRole('button', { name: '恢复', exact: true }).click()
   await page.getByRole('dialog', { name: '恢复版本', exact: true }).getByRole('button', { name: '恢复', exact: true }).click()
   await expect(titleInput(page)).toHaveValue(firstTitle)
@@ -218,7 +224,7 @@ test('password, private and scheduled articles retain their audience and schedul
     { name: '私密稿', visibility: 'PRIVATE' },
     { name: '定时稿', visibility: 'PUBLIC', publishTime: scheduledAt }
   ]
-  const anonymous = await browser.newContext({ baseURL: origin })
+  const anonymous = await browser.newContext({ baseURL: origin, locale: 'zh-CN' })
   try {
     for (const entry of cases) {
       const { name, ...options } = entry

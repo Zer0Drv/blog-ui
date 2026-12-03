@@ -9,10 +9,12 @@ vi.mock('../../api/site', () => ({
 
 // 每个用例重置模块注册表，保证模块级状态（站点名/路由标题/覆盖标题）互不污染
 async function load() {
+  const { setLocale } = await import('../../i18n')
+  setLocale('zh-CN')
   const title = await import('../useDocumentTitle')
   const site = await import('../useSiteConfig')
   const { getSiteConfig } = await import('../../api/site')
-  return { ...title, ...site, getSiteConfig }
+  return { ...title, ...site, getSiteConfig, setLocale }
 }
 
 describe('useDocumentTitle / syncRouteTitle', () => {
@@ -21,16 +23,16 @@ describe('useDocumentTitle / syncRouteTitle', () => {
     sessionStorage.clear()
   })
 
-  it('meta.title 存在：组合为 `<页面标题> - Blog`（兜底站点名）', async () => {
+  it('meta.titleKey 存在：组合为 `<页面标题> - Blog`（兜底站点名）', async () => {
     const { syncRouteTitle } = await load()
 
-    syncRouteTitle({ meta: { title: '首页' } })
+    syncRouteTitle({ meta: { titleKey: 'routes.home' } })
     await nextTick()
 
     expect(document.title).toBe('首页 - Blog')
   })
 
-  it('meta.title 缺失：只显示站点名', async () => {
+  it('meta.titleKey 缺失：只显示站点名', async () => {
     const { syncRouteTitle } = await load()
 
     syncRouteTitle({ meta: {} })
@@ -46,7 +48,7 @@ describe('useDocumentTitle / syncRouteTitle', () => {
     const { syncRouteTitle, ensureSiteConfig, getSiteConfig } = await load()
     getSiteConfig.mockResolvedValue({ 'site.name': '我的小站' })
 
-    syncRouteTitle({ meta: { title: '首页' } })
+    syncRouteTitle({ meta: { titleKey: 'routes.home' } })
     await nextTick()
     expect(document.title).toBe('首页 - Blog')
 
@@ -59,7 +61,7 @@ describe('useDocumentTitle / syncRouteTitle', () => {
     const { syncRouteTitle, ensureSiteConfig, getSiteConfig } = await load()
     getSiteConfig.mockRejectedValue(new Error('网络错误'))
 
-    syncRouteTitle({ meta: { title: '归档' } })
+    syncRouteTitle({ meta: { titleKey: 'routes.archives' } })
     await ensureSiteConfig()
     await nextTick()
 
@@ -71,7 +73,7 @@ describe('useDocumentTitle / syncRouteTitle', () => {
     const { syncRouteTitle, ensureSiteConfig, getSiteConfig } = await load()
 
     await ensureSiteConfig()
-    syncRouteTitle({ meta: { title: '首页' } })
+    syncRouteTitle({ meta: { titleKey: 'routes.home' } })
     await nextTick()
 
     expect(getSiteConfig).toHaveBeenCalled()
@@ -96,7 +98,7 @@ describe('useDocumentTitle 动态覆盖', () => {
 
   it('setTitle 覆盖为动态标题，resetTitle 恢复路由标题', async () => {
     const mod = await load()
-    mod.syncRouteTitle({ meta: { title: '文章详情' } })
+    mod.syncRouteTitle({ meta: { titleKey: 'routes.article-detail' } })
     const wrapper = mountConsumer(mod)
 
     wrapper.vm.setTitle('深入理解 Vue 响应式')
@@ -112,7 +114,7 @@ describe('useDocumentTitle 动态覆盖', () => {
 
   it('组件卸载时自动恢复路由标题', async () => {
     const mod = await load()
-    mod.syncRouteTitle({ meta: { title: '用户主页' } })
+    mod.syncRouteTitle({ meta: { titleKey: 'routes.user-profile' } })
     const wrapper = mountConsumer(mod)
 
     wrapper.vm.setTitle('neo')
@@ -126,23 +128,43 @@ describe('useDocumentTitle 动态覆盖', () => {
 
   it('syncRouteTitle 会清掉动态覆盖（离开详情页回到路由标题）', async () => {
     const mod = await load()
-    mod.syncRouteTitle({ meta: { title: '文章详情' } })
+    mod.syncRouteTitle({ meta: { titleKey: 'routes.article-detail' } })
     const wrapper = mountConsumer(mod)
 
     wrapper.vm.setTitle('某篇文章')
     await nextTick()
     expect(document.title).toBe('某篇文章 - Blog')
 
-    mod.syncRouteTitle({ meta: { title: '首页' } })
+    mod.syncRouteTitle({ meta: { titleKey: 'routes.home' } })
     await nextTick()
     expect(document.title).toBe('首页 - Blog')
 
     wrapper.unmount()
   })
 
+  it('语言切换重算路由标题和口令提示，保留真实文章标题', async () => {
+    const mod = await load()
+    mod.syncRouteTitle({ meta: { titleKey: 'routes.article-detail' } })
+    const wrapper = mountConsumer(mod)
+    mod.setLocale('en-US')
+    await nextTick()
+    expect(document.title).toBe('Article - Blog')
+    wrapper.vm.setTitleKey('routes.article-password')
+    await nextTick()
+    expect(document.title).toBe('Article access password required - Blog')
+    wrapper.vm.setTitle('原文章标题')
+    mod.setLocale('ja-JP')
+    await nextTick()
+    expect(document.title).toBe('原文章标题 - Blog')
+    wrapper.vm.resetTitle()
+    await nextTick()
+    expect(document.title).toBe('記事 - Blog')
+    wrapper.unmount()
+  })
+
   it('setTitle 空值不产生覆盖', async () => {
     const mod = await load()
-    mod.syncRouteTitle({ meta: { title: '文章详情' } })
+    mod.syncRouteTitle({ meta: { titleKey: 'routes.article-detail' } })
     const wrapper = mountConsumer(mod)
 
     wrapper.vm.setTitle('')

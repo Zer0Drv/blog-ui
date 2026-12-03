@@ -1,14 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import { notify } from '../../ui/feedback'
 import AdminArticles from '../admin/AdminArticles.vue'
 import { pageAdminArticles } from '../../api/admin'
 import { exportArticlesZip } from '../../api/article'
-
-vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() })
-}))
 
 vi.mock('../../api/admin', () => ({
   pageAdminArticles: vi.fn(),
@@ -26,7 +22,7 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   return mount(AdminArticles, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia], stubs: { RouterLink: true } },
     attachTo: document.body
   })
 }
@@ -42,19 +38,17 @@ describe('AdminArticles 批量导出', () => {
     document.body.innerHTML = ''
     pageAdminArticles.mockResolvedValue({ records: ROWS, total: 2 })
     exportArticlesZip.mockResolvedValue(undefined)
-    vi.spyOn(ElMessage, 'error').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
+    vi.spyOn(notify, 'error').mockImplementation(() => {})
+    vi.spyOn(notify, 'success').mockImplementation(() => {})
   })
 
-  // 批量导出按钮（排除 el-table hidden-columns 的隐藏克隆）
   function batchButton(wrapper) {
-    return wrapper.findAll('button')
-      .find(b => b.text().includes('批量导出') && !b.element.closest('.hidden-columns'))
+    return wrapper.findAll('button').find(b => b.text().includes('批量导出'))
   }
 
   async function selectRow(wrapper, rowIndex) {
-    const checkbox = wrapper.findAll('tbody tr')[rowIndex].find('.el-checkbox')
-    await checkbox.trigger('click')
+    const checkbox = wrapper.findAll('tbody tr')[rowIndex].find('input[type="checkbox"]:not([role="switch"])')
+    await checkbox.setValue(true)
     await flushPromises()
   }
 

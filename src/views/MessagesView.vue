@@ -1,405 +1,366 @@
 <template>
-  <div class="messages-page">
-    <el-card class="messages-card">
-      <div class="messages-layout">
-        <!-- 左侧会话列表 -->
-        <aside class="conv-col">
-          <div class="conv-header">私信</div>
-          <el-skeleton v-if="convsLoading" :rows="4" animated class="conv-skeleton" />
-          <template v-else>
-            <div v-if="!conversations.length" class="conv-empty">暂无会话</div>
-            <div
-              v-for="c in conversations"
-              :key="c.peer?.id"
-              class="conv-item"
-              :class="{ active: activePeer?.id === c.peer?.id }"
-              @click="selectConversation(c.peer)"
-            >
-              <el-badge :value="c.unreadCount" :hidden="!c.unreadCount" :max="99">
-                <el-avatar :size="40" :src="resolveUploadUrl(c.peer?.avatar) || undefined">
-                  {{ (c.peer?.nickname || c.peer?.username || '?')[0] }}
-                </el-avatar>
-              </el-badge>
-              <div class="conv-info">
-                <div class="conv-name">{{ c.peer?.nickname || c.peer?.username }}</div>
-                <div class="conv-last">{{ c.lastMessage?.content || '' }}</div>
-              </div>
-            </div>
-          </template>
-        </aside>
+  <section class="messages-page" aria-labelledby="messages-title">
+    <h1 id="messages-title">{{ tr('title') }}</h1>
+    <div class="messages-layout" :class="{ 'open-conversation': mobileConversationOpen }">
+      <aside class="conv-col" :aria-label="tr('conversations')">
+        <p v-if="convsLoading" class="ui-empty" role="status">{{ t('common.loading') }}</p>
+        <p v-else-if="!conversations.length" class="ui-empty" role="status">{{ tr('none') }}</p>
+        <ul v-else ref="conversationList" class="conversations">
+          <li v-for="item in conversations" :key="item.peer.id">
+            <button type="button" class="conv-item" :aria-current="samePeer(activePeer?.id, item.peer.id) ? 'true' : undefined" @click="selectConversation(item.peer)">
+              <UiAvatar :src="resolveUploadUrl(item.peer.avatar)" :name="displayName(item.peer)" />
+              <span class="conv-info">
+                <strong>{{ displayName(item.peer) }}</strong>
+                <span v-if="item.lastMessage" class="conv-last">{{ item.lastMessage.content }}</span>
+              </span>
+              <span v-if="item.unreadCount" class="unread-count" :aria-label="tr('unread', { count: item.unreadCount })">
+                {{ item.unreadCount > 99 ? '99+' : formatNumber(item.unreadCount) }}
+              </span>
+            </button>
+          </li>
+        </ul>
+      </aside>
 
-        <!-- 右侧聊天窗 -->
-        <section class="chat-col">
-          <template v-if="activePeer">
-            <div class="chat-header">
-              {{ activePeer.nickname || activePeer.username }}
+      <section v-if="activePeer" class="chat-col" aria-labelledby="conversation-heading">
+        <header class="chat-header">
+          <button type="button" class="ui-button ui-button--text mobile-back" @click="backToConversations">
+            <ArrowLeft :size="17" aria-hidden="true" />{{ tr('back') }}
+          </button>
+          <h2 id="conversation-heading" ref="chatHeading" tabindex="-1">{{ displayName(activePeer) }}</h2>
+        </header>
+        <div ref="msgBoxRef" class="chat-body" role="region" tabindex="0" :aria-label="tr('history', { name: displayName(activePeer) })">
+          <p v-if="msgsLoading" class="ui-empty" role="status">{{ t('common.loading') }}</p>
+          <template v-else>
+            <div v-if="messages.length && messages.length < msgTotal" class="load-more">
+              <button type="button" class="ui-button ui-button--text" :disabled="loadingMore" @click="loadMoreMessages">{{ tr('more') }}</button>
             </div>
-            <div ref="msgBoxRef" class="chat-body">
-              <el-skeleton v-if="msgsLoading" :rows="4" animated />
-              <template v-else>
-                <div v-if="messages.length && messages.length < msgTotal" class="load-more">
-                  <el-button link type="primary" size="small" @click="loadMoreMessages">加载更早的消息</el-button>
+            <p v-if="!messages.length" class="ui-empty" role="status">{{ tr('empty') }}</p>
+            <ol class="message-list">
+              <li v-for="message in messages" :key="message.id" class="msg-row" :class="{ mine: isMine(message) }">
+                <UiAvatar v-if="!isMine(message)" :src="resolveUploadUrl(activePeer.avatar)" :name="displayName(activePeer)" :size="32" />
+                <div class="msg-bubble">
+                  <p class="msg-content">{{ message.content }}</p>
+                  <time v-if="message.createTime" class="msg-time" :datetime="message.createTime">{{ formatDateTime(message.createTime) }}</time>
                 </div>
-                <el-empty v-if="!messages.length" description="暂无消息，打个招呼吧" />
-                <div
-                  v-for="m in messages"
-                  :key="m.id"
-                  class="msg-row"
-                  :class="{ mine: isMine(m) }"
-                >
-                  <el-avatar
-                    v-if="!isMine(m)"
-                    :size="32"
-                    :src="resolveUploadUrl(activePeer.avatar) || undefined"
-                    class="msg-avatar"
-                  >{{ (activePeer.nickname || activePeer.username || '?')[0] }}</el-avatar>
-                  <div class="msg-bubble">
-                    <div class="msg-content">{{ m.content }}</div>
-                    <div class="msg-time">{{ formatTime(m.createTime) }}</div>
-                  </div>
-                </div>
-              </template>
-            </div>
-            <div class="chat-input">
-              <el-input
-                v-model="draft"
-                type="textarea"
-                :rows="2"
-                maxlength="1000"
-                placeholder="输入消息，Enter 发送（Shift+Enter 换行）"
-                @keydown.enter.exact.prevent="send"
-              />
-              <el-button
-                type="primary"
-                :loading="sending"
-                :disabled="!draft.trim()"
-                @click="send"
-              >发送</el-button>
-            </div>
+              </li>
+            </ol>
           </template>
-          <div v-else class="chat-placeholder">
-            <el-empty description="选择左侧会话开始聊天" />
-          </div>
-        </section>
-      </div>
-    </el-card>
-  </div>
+        </div>
+        <p class="sr-only" role="status">{{ liveMessage }}</p>
+        <form class="chat-input" @submit.prevent="send">
+          <label class="composer-label">
+            <span class="sr-only">{{ tr('composer') }}</span>
+            <textarea v-model="draft" class="ui-field" :aria-describedby="hintId" rows="2" maxlength="1000" :placeholder="tr('composer')" @keydown="onDraftKeydown"></textarea>
+          </label>
+          <button class="ui-button ui-button--primary" type="submit" :aria-busy="sending" :disabled="sending || !draft.trim()">{{ tr('send') }}</button>
+          <small :id="hintId" class="chat-hint">{{ tr('hint') }}</small>
+        </form>
+      </section>
+      <section v-else class="chat-placeholder">
+        <p class="ui-empty">{{ tr('choose') }}</p>
+      </section>
+    </div>
+  </section>
 </template>
 
-<script setup>
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+<script setup lang="ts">
+import { ArrowLeft } from '@lucide/vue'
+import { nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import UiAvatar from '../ui/UiAvatar.vue'
+import { t } from '../i18n'
 import { listConversations, pageMessages, sendMessage, markConversationRead } from '../api/message'
 import { getUserProfile } from '../api/social'
 import { resolveUploadUrl } from '../api/upload'
+import type { Conversation, Id, Message, UserSummary } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 import { useRealtimeTopic } from '../composables/useRealtimeTopic'
 import { onProfileUpdated } from '../utils/profileSync'
 import { notifyUnreadChanged } from '../utils/unreadSync'
+import { formatDateTime, formatNumber } from '../utils/format'
 
 const auth = useAuthStore()
 const route = useRoute()
+const tr = (key: string, params?: Record<string, unknown>) => t(`social.messages.${key}`, params)
+const hintId = useId()
 
-const conversations = ref([])
+const conversations = ref<Conversation[]>([])
+const activePeer = ref<UserSummary | null>(null)
+const messages = ref<Message[]>([])
 const msgPage = ref(1)
 const msgTotal = ref(0)
 const MSG_SIZE = 20
 const convsLoading = ref(true)
-const activePeer = ref(null)
-
-const messages = ref([])
 const msgsLoading = ref(false)
 const loadingMore = ref(false)
-const msgBoxRef = ref(null)
-
+const mobileConversationOpen = ref(false)
+const liveMessage = ref('')
+const msgBoxRef = ref<HTMLElement>()
+const chatHeading = ref<HTMLHeadingElement>()
+const conversationList = ref<HTMLUListElement>()
 const draft = ref('')
 const sending = ref(false)
+let disposed = false
+let conversationRequest = 0
+let newestRequest = 0
+let peerRequest = 0
 
-function isMine(m) {
-  return String(m.senderId) === String(auth.user?.id)
+function samePeer(left?: Id, right?: Id) {
+  return left != null && right != null && String(left) === String(right)
 }
 
-function formatTime(t) {
-  return t ? String(t).replace('T', ' ').slice(0, 16) : ''
+function displayName(peer: UserSummary) {
+  return peer.nickname || peer.username
+}
+
+function isMine(message: Message) {
+  return samePeer(message.senderId, auth.user?.id)
+}
+
+function mobileScreen() {
+  return window.matchMedia?.('(max-width: 720px)').matches ?? false
+}
+
+function canMarkRead() {
+  return Boolean(activePeer.value && (!mobileScreen() || mobileConversationOpen.value))
 }
 
 async function loadConversations() {
+  const request = ++conversationRequest
   try {
-    conversations.value = await listConversations() || []
-  } catch { /* 拦截器已提示 */ } finally {
-    convsLoading.value = false
+    const rows = await listConversations()
+    if (disposed || request !== conversationRequest) return
+    conversations.value = rows || []
+    const selected = conversations.value.find(item => samePeer(item.peer.id, activePeer.value?.id))
+    if (selected) activePeer.value = selected.peer
+  } catch { /* Shared HTTP feedback. */ } finally {
+    if (!disposed && request === conversationRequest) convsLoading.value = false
   }
 }
 
-// 消息分页返回 create_time 倒序，前端倒转为正序展示
-async function loadMessages(silent = false) {
-  if (!activePeer.value) return
-  if (!silent) msgsLoading.value = true
+// Page one is the newest. Keep previously fetched older messages when refreshing through WS.
+async function loadMessages(keepHistory = false, pinToBottom = false) {
+  const id = activePeer.value?.id
+  if (id == null) return
+  const request = ++newestRequest
+  const box = msgBoxRef.value
+  const atBottom = box && box.scrollHeight - box.clientHeight - box.scrollTop < 40
+  if (!keepHistory) msgsLoading.value = true
+
   try {
-    const data = await pageMessages(activePeer.value.id, 1, MSG_SIZE)
-    msgPage.value = 1
+    const data = await pageMessages(id, 1, MSG_SIZE)
+    if (disposed || request !== newestRequest || !samePeer(id, activePeer.value?.id)) return
+    const latest = (data.records || []).slice().reverse()
     msgTotal.value = Number(data.total) || 0
-    messages.value = (data.records || []).slice().reverse()
-    if (!silent) await nextTick()
-    scrollToBottom()
-  } catch { /* 拦截器已提示 */ } finally {
+
+    if (keepHistory && msgPage.value > 1) {
+      const latestIds = new Set(latest.map(message => String(message.id)))
+      messages.value = messages.value.filter(message => !latestIds.has(String(message.id))).concat(latest)
+    } else {
+      msgPage.value = 1
+      messages.value = latest
+    }
+
     msgsLoading.value = false
+    await nextTick()
+    if (!keepHistory || pinToBottom || atBottom) scrollToBottom()
+  } catch { /* Shared HTTP feedback. */ } finally {
+    if (request === newestRequest) msgsLoading.value = false
   }
 }
 
 function scrollToBottom() {
-  const el = msgBoxRef.value
-  if (el) el.scrollTop = el.scrollHeight
+  const box = msgBoxRef.value
+  if (box) box.scrollTop = box.scrollHeight
 }
 
-// 加载更早的一页：前插到消息头部，并按滚动高度差补偿，避免视口跳动
 async function loadMoreMessages() {
-  if (!activePeer.value || loadingMore.value) return
-  if (messages.value.length >= msgTotal.value) return
+  const id = activePeer.value?.id
+  if (id == null || loadingMore.value || messages.value.length >= msgTotal.value) return
   loadingMore.value = true
-  const el = msgBoxRef.value
-  const prevHeight = el ? el.scrollHeight : 0
-  const prevTop = el ? el.scrollTop : 0
+  const box = msgBoxRef.value
+  const previousHeight = box?.scrollHeight ?? 0
+  const previousTop = box?.scrollTop ?? 0
+
   try {
-    const data = await pageMessages(activePeer.value.id, msgPage.value + 1, MSG_SIZE)
-    const older = (data.records || []).slice().reverse()
-    if (!older.length) return
+    const data = await pageMessages(id, msgPage.value + 1, MSG_SIZE)
+    if (disposed || !samePeer(id, activePeer.value?.id)) return
+    const known = new Set(messages.value.map(message => String(message.id)))
+    const older = (data.records || []).slice().reverse().filter(message => !known.has(String(message.id)))
     msgPage.value += 1
+    msgTotal.value = Number(data.total) || 0
     messages.value = older.concat(messages.value)
     await nextTick()
-    if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight)
-  } catch { /* 拦截器已提示 */ } finally {
-    loadingMore.value = false
+    if (box) box.scrollTop = previousTop + (box.scrollHeight - previousHeight)
+  } catch { /* Shared HTTP feedback. */ } finally {
+    if (samePeer(id, activePeer.value?.id)) loadingMore.value = false
   }
 }
 
-// 切换会话：拉消息 + 清未读 + 刷新会话列表未读数
-async function selectConversation(peer) {
-  if (!peer || activePeer.value?.id === peer.id) return
-  activePeer.value = peer
-  draft.value = ''
-  await loadMessages()
-  markConversationRead(peer.id)
-    .then(() => {
-      const c = conversations.value.find(x => x.peer?.id === peer.id)
-      if (c) c.unreadCount = 0
-      notifyUnreadChanged() // 通知导航栏立即刷新未读徽标
-    })
-    .catch(() => {})
+async function selectConversation(peer: UserSummary, openOnMobile = true) {
+  const openingOnMobile = openOnMobile && !mobileConversationOpen.value && mobileScreen()
+  if (openOnMobile) mobileConversationOpen.value = true
+  if (!samePeer(activePeer.value?.id, peer.id)) {
+    activePeer.value = peer
+    draft.value = ''
+    messages.value = []
+    msgPage.value = 1
+    msgTotal.value = 0
+    loadingMore.value = false
+    void loadMessages()
+  } else if (openingOnMobile) {
+    void loadMessages(true, true)
+  }
+  if (canMarkRead()) markActiveRead()
+  if (openOnMobile && mobileScreen()) {
+    await nextTick()
+    chatHeading.value?.focus()
+  }
+}
+
+async function backToConversations() {
+  mobileConversationOpen.value = false
+  await nextTick()
+  const list = conversationList.value
+  const button = list?.querySelector<HTMLButtonElement>('[aria-current="true"]') ?? list?.querySelector<HTMLButtonElement>('button')
+  button?.focus()
+}
+
+function onDraftKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 ||
+      event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
+  event.preventDefault()
+  void send()
 }
 
 async function send() {
-  const content = draft.value.trim()
-  if (!content || !activePeer.value || sending.value) return
+  const draftAtSend = draft.value
+  const content = draftAtSend.trim()
+  const id = activePeer.value?.id
+  if (!content || id == null || sending.value) return
+
   sending.value = true
   try {
-    await sendMessage(activePeer.value.id, content)
-    draft.value = ''
-    await loadMessages(true)
-    scrollToBottom()
-    loadConversations()
-  } catch { /* 拦截器已提示 */ } finally {
+    await sendMessage(id, content)
+    if (!disposed && samePeer(id, activePeer.value?.id)) {
+      if (draft.value === draftAtSend) draft.value = ''
+      await loadMessages(true, true)
+    }
+    if (!disposed) void loadConversations()
+  } catch { /* Shared HTTP feedback. */ } finally {
     sending.value = false
   }
 }
 
-// 把当前会话中发给我的未读消息标记已读，并清零会话列表里的未读角标
 function markActiveRead() {
-  if (!activePeer.value) return
-  const peerId = activePeer.value.id
-  markConversationRead(peerId)
-    .then(() => {
-      const c = conversations.value.find(x => x.peer?.id === peerId)
-      if (c) c.unreadCount = 0
-      notifyUnreadChanged() // 通知导航栏立即刷新未读徽标
-    })
-    .catch(() => {})
+  const peerId = activePeer.value?.id
+  if (peerId == null) return
+  void markConversationRead(peerId).then(() => {
+    if (disposed) return
+    const item = conversations.value.find(entry => samePeer(entry.peer.id, peerId))
+    if (item) item.unreadCount = 0
+    notifyUnreadChanged()
+  }).catch(() => {})
 }
 
-// 5s 轮询：会话列表始终刷新（无会话时别人来第一条也能看到）；有活跃会话则拉新消息并顺手已读
 async function poll() {
-  loadConversations()
-  if (!activePeer.value) return
+  void loadConversations()
+  if (!canMarkRead()) return
   await loadMessages(true)
-  markActiveRead()
+  if (canMarkRead()) markActiveRead()
 }
 
-// WS 推送的私信：当前会话则刷新消息并标记已读，否则只刷新会话列表（未读角标/最后一条）
-function onRealtimeMessage(msg) {
-  if (!msg) return
-  if (activePeer.value && String(msg.senderId) === String(activePeer.value.id)) {
-    loadMessages(true)
+function onRealtimeMessage(message: Message | null) {
+  if (message && samePeer(message.senderId, activePeer.value?.id) && canMarkRead()) {
+    liveMessage.value = tr('received')
+    void loadMessages(true)
     markActiveRead()
   } else {
-    loadConversations()
+    void loadConversations()
   }
 }
 
-// WS 订阅 + 断线 5s 轮询兜底（挂载订阅、卸载退订、连上即停，全部内收于惯用法）
 useRealtimeTopic('private_message', onRealtimeMessage, { poll, interval: 5000 })
 
-// 通过 ?peerId= 发起新会话：会话列表里没有时，用用户资料构造一个临时会话
-async function openPeerFromQuery() {
-  const peerId = route.query.peerId
-  if (!peerId) return
-  const existed = conversations.value.find(c => String(c.peer?.id) === String(peerId))
-  if (existed) {
-    selectConversation(existed.peer)
-    return
-  }
-  try {
-    const profile = await getUserProfile(peerId)
-    const peer = { id: profile.id, nickname: profile.nickname, username: profile.username, avatar: profile.avatar }
-    conversations.value.unshift({ peer, lastMessage: null, unreadCount: 0 })
-    selectConversation(peer)
-  } catch { /* 用户不存在等，拦截器已提示 */ }
+const queryPeer = () => {
+  const raw = route.query.peerId
+  return Array.isArray(raw) ? raw.find(value => typeof value === 'string') : raw
 }
 
-// 资料变更（头像/昵称等）时刷新会话列表，会话头像即时更新
-const offProfileUpdated = onProfileUpdated(loadConversations)
+async function openPeerFromQuery(id: string) {
+  const request = ++peerRequest
+  const known = conversations.value.find(item => samePeer(item.peer.id, id))
+  if (known) return selectConversation(known.peer)
+  try {
+    const { id: peerId, nickname, username, avatar } = await getUserProfile(id)
+    if (disposed || request !== peerRequest) return
+    const peer: UserSummary = { id: peerId, nickname, username, avatar }
+    if (!conversations.value.some(item => samePeer(item.peer.id, peerId))) {
+      conversations.value.unshift({ peer, lastMessage: null, unreadCount: 0 })
+    }
+    await selectConversation(peer)
+  } catch { /* Shared HTTP feedback. */ }
+}
 
+watch(queryPeer, id => {
+  if (id) void openPeerFromQuery(id)
+  else peerRequest += 1
+})
+
+const offProfileUpdated = onProfileUpdated(loadConversations)
 onMounted(async () => {
   await loadConversations()
-  if (route.query.peerId) {
-    await openPeerFromQuery()
-  } else if (conversations.value.length) {
-    selectConversation(conversations.value[0].peer)
-  }
+  if (disposed) return
+  const id = queryPeer()
+  const first = conversations.value[0]
+  if (id) await openPeerFromQuery(id)
+  else if (first && !activePeer.value) await selectConversation(first.peer, false)
 })
 
 onUnmounted(() => {
+  disposed = true
   offProfileUpdated()
 })
 </script>
 
-<style scoped>
-.messages-page {
-  max-width: 960px;
-  margin: 0 auto;
-}
-.messages-layout {
-  display: flex;
-  height: 600px;
-}
-.conv-col {
-  width: 280px;
-  flex-shrink: 0;
-  border-right: 1px solid #ebeef5;
-  overflow-y: auto;
-}
-.conv-header {
-  padding: 12px 16px;
-  font-weight: 600;
-  color: #303133;
-  border-bottom: 1px solid #ebeef5;
-}
-.conv-skeleton {
-  padding: 12px;
-}
-.conv-empty {
-  padding: 24px;
-  text-align: center;
-  color: #909399;
-  font-size: 13px;
-}
+<style scoped lang="less">
+.messages-page { max-width: 70rem; margin-inline: auto; }
+.messages-layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); height: clamp(25rem, 66dvh, 48rem); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: clip; }
+.conv-col { border-inline-end: 1px solid var(--border); overflow: auto; }
+.conversations, .message-list { list-style: none; margin: 0; padding: 0; }
 .conv-item {
-  display: flex;
-  gap: 10px;
-  padding: 12px 16px;
-  cursor: pointer;
-  align-items: center;
+  display: flex; align-items: center; gap: .65rem; width: 100%; min-height: 3.75rem; padding: .6rem .8rem;
+  border: 0; border-block-end: 1px solid var(--border); background: transparent; color: var(--text); text-align: start; font: inherit; cursor: pointer;
 }
-.conv-item:hover {
-  background: #f5f7fa;
-}
-.conv-item.active {
-  background: #ecf5ff;
-}
-.conv-info {
-  flex: 1;
-  min-width: 0;
-}
-.conv-name {
-  font-size: 14px;
-  color: #303133;
-  font-weight: 500;
-}
-.conv-last {
-  font-size: 12px;
-  color: #909399;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chat-col {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.chat-header {
-  padding: 12px 16px;
-  font-weight: 600;
-  color: #303133;
-  border-bottom: 1px solid #ebeef5;
-}
-.load-more {
-  text-align: center;
-  padding: 4px 0;
-}
-.chat-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px;
-}
-.chat-placeholder {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.msg-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
-  align-items: flex-start;
-}
-.msg-row.mine {
-  justify-content: flex-end;
-}
-.msg-bubble {
-  max-width: 70%;
-}
-.msg-row.mine .msg-content {
-  background: #409eff;
-  color: #fff;
-  border-radius: 10px 2px 10px 10px;
-}
-.msg-content {
-  background: #f4f4f5;
-  color: #303133;
-  padding: 8px 12px;
-  border-radius: 2px 10px 10px 10px;
-  font-size: 14px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.msg-time {
-  font-size: 11px;
-  color: #c0c4cc;
-  margin-top: 4px;
-}
-.msg-row.mine .msg-time {
-  text-align: right;
-}
-.chat-input {
-  display: flex;
-  gap: 10px;
-  padding: 12px 16px;
-  border-top: 1px solid #ebeef5;
-  align-items: flex-end;
-}
-.chat-input .el-textarea {
-  flex: 1;
+.conv-item:hover, .conv-item[aria-current='true'] { background: var(--surface-raised); }
+.conv-item[aria-current='true'] { box-shadow: inset 3px 0 var(--text); }
+.conv-item:focus-visible { position: relative; outline: 2px solid var(--focus); outline-offset: -3px; }
+.conv-info { min-inline-size: 0; flex: 1; }
+.conv-info strong, .conv-last { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.conv-last, .msg-time, .chat-hint { color: var(--muted); font-size: .82rem; }
+.unread-count { font-size: .75rem; padding: .15rem .4rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.chat-col { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.chat-header { padding: .7rem 1rem; border-block-end: 1px solid var(--border); }
+.chat-header h2 { margin: 0; overflow-wrap: anywhere; font-size: 1.125rem; }
+.chat-placeholder { display: grid; place-items: center; }
+.chat-body { flex: 1; overflow: auto; padding: 1rem; }
+.chat-body:focus-visible { outline-offset: -2px; }
+.load-more { display: flex; justify-content: center; }
+.msg-row { display: flex; gap: .5rem; margin-block-end: 1rem; align-items: flex-start; }
+.msg-row.mine { justify-content: flex-end; }
+.msg-bubble { max-inline-size: min(83%, 44rem); }
+.msg-content { margin: 0 0 .25rem; padding: .55rem .75rem; background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.mine .msg-content { background: var(--accent); color: var(--accent-contrast); }
+.mine .msg-time { display: block; text-align: end; }
+.chat-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem .65rem; align-items: end; padding: .75rem 1rem; border-block-start: 1px solid var(--border); }
+.composer-label, .composer-label .ui-field { width: 100%; }
+.chat-hint { grid-column: 1 / -1; }
+.mobile-back { display: none; }
+@media (max-width: 720px) {
+  .messages-layout { display: flex; flex-direction: column; }
+  .conv-col { border: 0; }
+  .chat-col { flex: 1; }
+  .messages-layout:not(.open-conversation) :is(.chat-col, .chat-placeholder), .open-conversation .conv-col { display: none; }
+  .mobile-back { display: inline-flex; gap: .35rem; }
 }
 </style>

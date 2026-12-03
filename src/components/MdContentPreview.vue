@@ -4,25 +4,24 @@
   <MdPreview
     :model-value="content"
     :editor-id="editorId"
-    :theme="theme"
+    :theme="theme || resolvedTheme"
+    :language="locale"
     :sanitize="sanitizeHtml"
     @on-get-catalog="list => emit('get-catalog', list)"
   />
 </template>
 
-<script setup>
+<script setup lang="ts">
 import '../lib/mdEditorConfig'
-import { MdPreview } from 'md-editor-v3'
+import { MdPreview, type HeadList, type Themes } from 'md-editor-v3'
 import 'md-editor-v3/lib/preview.css'
 import { sanitizeHtml } from '../utils/sanitize'
+import { locale } from '../i18n'
+import { resolvedTheme } from '../preferences'
 
 // Markdown 正文只读预览（详情页 / 历史版本抽屉共用）。
 // 差异点全部以 props/emits 收口：editorId 供 MdCatalog 联动，
 // get-catalog 透传给需要目录的调用方（无监听方时静默丢弃）。
-defineProps({
-  content: { type: String, default: '' },
-  editorId: { type: String, default: undefined },
-  theme: { type: String, default: 'light' }
-})
-const emit = defineEmits(['get-catalog'])
+withDefaults(defineProps<{ content?: string; editorId?: string; theme?: Themes }>(), { content: '' })
+const emit = defineEmits<{ 'get-catalog': [HeadList[]] }>()
 </script>

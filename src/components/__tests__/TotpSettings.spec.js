@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import ElementPlus, { ElMessageBox } from 'element-plus'
+import { confirmAction } from '../../ui/feedback'
+vi.mock('../../ui/feedback', () => ({ confirmAction: vi.fn() }))
 import TotpSettings from '../TotpSettings.vue'
 import http from '../../api/http'
 import { toDataURL } from 'qrcode'
@@ -10,13 +11,13 @@ vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ expireSession: mock
 vi.mock('../../api/http', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('qrcode', () => ({ toDataURL: vi.fn() }))
 const button = (w, text) => w.findAll('button').find(b => b.text() === text)
-const mountCard = () => mount(TotpSettings, { global: { plugins: [ElementPlus] } })
+const mountCard = () => mount(TotpSettings, {})
 describe('TOTP 设置', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     http.get.mockResolvedValue({ enabled: false, available: true, recoveryRemaining: 0 })
     toDataURL.mockResolvedValue('data:image/png;base64,cXJjb2Rl')
-    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm')
+    confirmAction.mockResolvedValue(undefined)
   })
   it('本地二维码绑定，确认后只展示一次恢复码并保护离开', async () => {
     http.post.mockResolvedValueOnce({ secret: 'SECRET', uri: 'otpauth://totp/Blog:test?secret=SECRET' }).mockResolvedValueOnce(['recovery-one', 'recovery-two'])
@@ -55,7 +56,7 @@ describe('TOTP 设置', () => {
     const w = mountCard(); await flushPromises()
     await w.find('input[type="password"]').setValue('password')
     await w.find('input[autocomplete="one-time-code"]').setValue('recovery')
-    ElMessageBox.confirm.mockRejectedValueOnce('cancel')
+    confirmAction.mockRejectedValueOnce('cancel')
     await button(w, '关闭两步验证').trigger('click'); await flushPromises()
     expect(http.post).not.toHaveBeenCalled()
     await button(w, '关闭两步验证').trigger('click'); await flushPromises()

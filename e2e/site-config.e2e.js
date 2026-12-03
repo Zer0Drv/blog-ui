@@ -21,8 +21,8 @@ test('friend links switch commits on save and updates another tab, reload and di
     await reader.goto('/links')
     await expect(reader.getByRole('link', { name: /Acceptance link/ })).toBeVisible()
     await page.goto('/admin/site')
-    const toggle = page.locator('.el-form-item').filter({ hasText: '点击保存后生效' }).locator('.el-switch')
-    await expect(toggle.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+    const toggle = page.getByRole('switch', { name: '友情链接' })
+    await expect(toggle).toBeChecked()
     await toggle.click()
     // Local edits must not publish the uncommitted switch.
     expect((await data(await page.request.get('/api/site/config')))['site.friend_links_enabled']).toBe('true')

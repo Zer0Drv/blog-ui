@@ -1,189 +1,137 @@
 <template>
-  <el-dialog
-    :model-value="visible"
-    title="选择附件"
-    width="760px"
-    @update:model-value="v => emit('update:visible', v)"
-    @open="onOpen"
-  >
-    <el-tabs v-model="tab">
-      <el-tab-pane label="从附件库选择" name="library">
-        <div class="filter-bar">
-          <el-select
-            v-model="groupId"
-            placeholder="全部分组"
-            clearable
-            style="width: 150px"
-            @change="onFilter"
-          >
-            <el-option v-for="g in groups" :key="g.id" :label="`${g.name}（${g.count}）`" :value="g.id" />
-          </el-select>
-          <el-input
-            v-model="keyword"
-            placeholder="按文件名搜索"
-            clearable
-            style="width: 200px"
-            @keyup.enter="onFilter"
-            @clear="onFilter"
-          />
-          <el-button @click="onFilter">搜索</el-button>
+  <UiDialog :model-value="visible" :title="tr('title')" width="760px" @update:model-value="emit('update:visible', $event)">
+    <UiTabs v-model="tab" :options="tabs" :label="tr('title')">
+      <template #panel-library>
+        <form class="filter-bar" @submit.prevent="onFilter">
+          <UiSelect v-model="groupId" :options="groupOptions" :placeholder="tr('all')" :aria-label="tr('all')" :empty-value="null" clearable @change="onFilter" />
+          <input v-model="keyword" class="ui-field" type="search" :placeholder="tr('keyword')" :aria-label="tr('keyword')" />
+          <button class="ui-button" type="submit">{{ tr('search') }}</button>
+        </form>
+        <p v-if="loading" role="status">{{ t('ui.loading') }}</p>
+        <div v-else class="grid">
+          <button v-for="item in rows" :key="item.id" type="button" class="grid-item ui-button" @click="onPick(item.url)">
+            <img :src="resolveUploadUrl(item.url)" loading="lazy" class="grid-img" alt="" />
+            <span>{{ item.filename || item.name || item.url }}</span>
+          </button>
+          <p v-if="!rows.length">{{ tr('none') }}</p>
         </div>
-        <div v-loading="loading" class="grid">
-          <el-card
-            v-for="item in rows"
-            :key="item.id"
-            shadow="hover"
-            class="grid-item"
-            :body-style="{ padding: '8px' }"
-            @click="onPick(item)"
-          >
-            <el-image :src="resolveUploadUrl(item.url)" fit="cover" lazy class="grid-img" />
-            <div class="grid-name" :title="item.filename">{{ item.filename || item.url }}</div>
-          </el-card>
-          <el-empty v-if="!loading && !rows.length" description="暂无附件" class="grid-empty" />
-        </div>
-        <div class="pager">
-          <el-pagination
-            v-model:current-page="page"
-            :page-size="24"
-            :total="total"
-            layout="prev, pager, next"
-            background
-            @current-change="loadAttachments"
-          />
-        </div>
-      </el-tab-pane>
-      <el-tab-pane label="上传新图" name="upload">
-        <el-upload
-          drag
-          :show-file-list="false"
-          accept="image/jpeg,image/png,image/gif,image/webp"
-          :http-request="onUpload"
-        >
-          <div class="upload-tip">点击或拖拽图片到此处上传</div>
-        </el-upload>
-        <div v-if="uploading" class="uploading">上传中...</div>
-      </el-tab-pane>
-    </el-tabs>
-  </el-dialog>
+        <UiPagination v-model:current-page="page" :page-size="24" :total="total" hide-on-single-page @current-change="loadAttachments" />
+      </template>
+      <template #panel-upload>
+        <label class="upload-zone" @dragover.prevent @drop.prevent="onDrop">
+          {{ tr('drop') }}
+          <input type="file" :accept="allowedTypes.join(',')" :disabled="uploading" @change="onFileSelected" />
+        </label>
+        <p v-if="uploading" role="status">{{ tr('uploading') }}</p>
+      </template>
+    </UiTabs>
+  </UiDialog>
 </template>
 
-<script setup>
-import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { pageAttachmentGroups, pageAttachments } from '../api/attachment'
+import type { Attachment, AttachmentGroup, Id } from '../api/types'
 import { resolveUploadUrl, uploadImage } from '../api/upload'
+import { notify } from '../ui/feedback'
+import UiDialog from '../ui/UiDialog.vue'
+import UiPagination from '../ui/UiPagination.vue'
+import UiSelect from '../ui/UiSelect.vue'
+import UiTabs from '../ui/UiTabs.vue'
+import { t } from '../i18n'
 
-const props = defineProps({
-  visible: { type: Boolean, default: false }
-})
-const emit = defineEmits(['update:visible', 'select'])
-
-const tab = ref('library')
-const groups = ref([])
-const rows = ref([])
+const props = defineProps<{ visible?: boolean }>()
+const emit = defineEmits<{ 'update:visible': [boolean]; select: [string] }>()
+const tr = (key: string) => t(`components.attachment.${key}`)
+const tab = ref<'library' | 'upload'>('library')
+const tabs = computed(() => [{ value: 'library' as const, label: tr('library') }, { value: 'upload' as const, label: tr('upload') }])
+const groups = ref<AttachmentGroup[]>([])
+const groupOptions = computed(() => groups.value.map(group => ({ value: group.id, label: `${group.name} (${group.count ?? group.attachmentCount ?? 0})` })))
+const rows = ref<Attachment[]>([])
 const total = ref(0)
 const page = ref(1)
-const groupId = ref(null)
+const groupId = ref<Id | null>(null)
 const keyword = ref('')
 const loading = ref(false)
 const uploading = ref(false)
+const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+let dialogRun = 0
+let listRun = 0
 
-function onOpen() {
-  loadGroups()
-  onFilter()
-}
+watch(() => props.visible, visible => {
+  const run = ++dialogRun
+  listRun += 1
+  if (!visible) return
+  void loadGroups(run)
+  void onFilter()
+}, { immediate: true })
 
-async function loadGroups() {
+onBeforeUnmount(() => { dialogRun += 1; listRun += 1 })
+
+async function loadGroups(run: number) {
   try {
-    groups.value = await pageAttachmentGroups() || []
-  } catch { /* 拦截器已提示 */ }
+    const result = await pageAttachmentGroups()
+    if (run === dialogRun) groups.value = result || []
+  } catch { /* Shared HTTP feedback. */ }
 }
 
 async function loadAttachments() {
+  const run = ++listRun
   loading.value = true
   try {
     const data = await pageAttachments({
-      page: page.value,
-      size: 24,
-      groupId: groupId.value || undefined,
-      keyword: keyword.value.trim() || undefined
+      page: page.value, size: 24, groupId: groupId.value ?? undefined, keyword: keyword.value.trim() || undefined
     })
+    if (run !== listRun) return
     rows.value = data.records || []
     total.value = Number(data.total) || 0
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
+  } catch { /* Shared HTTP feedback. */ } finally {
+    if (run === listRun) loading.value = false
   }
 }
 
 function onFilter() {
   page.value = 1
-  loadAttachments()
+  return loadAttachments()
 }
 
-function onPick(item) {
-  emit('select', item.url)
+function onPick(url: string) {
+  emit('select', url)
   emit('update:visible', false)
 }
 
-async function onUpload({ file }) {
+function onFileSelected(event: Event) {
+  if (!(event.currentTarget instanceof HTMLInputElement)) return
+  const [file] = Array.from(event.currentTarget.files ?? [])
+  event.currentTarget.value = ''
+  if (file) void onUpload(file)
+}
+
+function onDrop(event: DragEvent) {
+  const file = event.dataTransfer?.files[0]
+  if (file && allowedTypes.includes(file.type)) void onUpload(file)
+}
+
+async function onUpload(file: File) {
+  if (uploading.value) return
+  const run = dialogRun
   uploading.value = true
   try {
     const data = await uploadImage(file)
-    ElMessage.success('上传成功')
-    emit('select', data.url)
-    emit('update:visible', false)
-  } catch { /* 拦截器已提示 */ } finally {
+    if (run !== dialogRun) return
+    notify.success(tr('success'))
+    onPick(data.url)
+  } catch { /* Shared HTTP feedback. */ } finally {
     uploading.value = false
   }
 }
 </script>
 
-<style scoped>
-.filter-bar {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-.grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  min-height: 120px;
-}
-.grid-item {
-  width: 120px;
-  cursor: pointer;
-}
-.grid-img {
-  width: 104px;
-  height: 72px;
-  border-radius: 4px;
-  display: block;
-}
-.grid-name {
-  margin-top: 6px;
-  font-size: 12px;
-  color: #606266;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.grid-empty {
-  width: 100%;
-}
-.pager {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 12px;
-}
-.upload-tip {
-  padding: 40px 0;
-  color: #909399;
-}
-.uploading {
-  margin-top: 8px;
-  color: #909399;
-  font-size: 12px;
-}
+<style scoped lang="less">
+.filter-bar { display: flex; align-items: start; flex-wrap: wrap; gap: .65rem; margin-block-end: 1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr)); gap: .65rem; min-block-size: 6rem; }
+.grid-item { display: grid; justify-items: stretch; align-items: start; min-inline-size: 0; padding: .5rem; }
+.grid-item span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.grid-img { inline-size: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius); }
+.upload-zone { display: grid; justify-items: start; gap: 1rem; padding: 2rem; border: 1px dashed var(--border); border-radius: var(--radius); }
 </style>

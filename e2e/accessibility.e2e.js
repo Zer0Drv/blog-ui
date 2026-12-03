@@ -36,12 +36,22 @@ test('article meets automated WCAG 2.1 AA checks', async ({ page }, info) => {
 
 test('search meets automated WCAG 2.1 AA checks', async ({ page }, info) => {
   await page.goto('/search')
-  await expect(page.getByRole('status')).toContainText('共找到')
+  await expect(page.getByRole('main').getByRole('status')).toContainText('共找到')
   await checkAccessibility(page, info)
 })
 
 test('sign-in meets automated WCAG 2.1 AA checks', async ({ page }, info) => {
   await page.goto('/login')
   await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+  await checkAccessibility(page, info)
+})
+
+test('mobile dark home meets automated WCAG 2.1 AA checks', async ({ page }, info) => {
+  const fixture = JSON.parse(await readFile('e2e-artifacts/fixture.json', 'utf8'))
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('heading', { name: `E2E public ${fixture.runId}` })).toBeVisible()
   await checkAccessibility(page, info)
 })

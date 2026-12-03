@@ -1,255 +1,231 @@
 <template>
-  <div class="login-wrap">
-    <el-card class="login-card">
-      <h2 class="title">Blog</h2>
-      <el-tabs v-model="tab" stretch>
-        <el-tab-pane label="登录" name="login">
-          <el-form :model="loginForm" label-position="top" @submit.prevent>
-            <el-form-item label="用户名">
-              <el-input v-model="loginForm.username" autocomplete="username" />
-            </el-form-item>
-            <el-form-item label="密码">
-              <el-input v-model="loginForm.password" type="password" show-password
-                        autocomplete="current-password" @keyup.enter="onLogin" />
-            </el-form-item>
-            <el-form-item v-if="loginCaptcha.visible" label="图形验证码">
-              <CaptchaInput ref="loginCaptchaRef" v-model="loginCaptcha.value" scene="login" />
-            </el-form-item>
-            <div class="forgot-row">
-              <el-button link type="primary" size="small" class="forgot-link" @click="goReset">忘记密码？</el-button>
+  <AuthShell>
+    <h1>{{ t('auth.signIn') }}</h1>
+    <UiTabs v-model="tab" :options="tabs" :label="t('auth.account')">
+      <template #panel-login>
+        <form class="ui-form" @submit.prevent="onLogin">
+          <div class="ui-form-field">
+            <label for="login-user">{{ t('auth.username') }}</label>
+            <UiInput id="login-user" v-model="loginForm.username" autocomplete="username" />
+          </div>
+          <div class="ui-form-field">
+            <label for="login-password">{{ t('auth.password') }}</label>
+            <UiInput id="login-password" v-model="loginForm.password" type="password" show-password autocomplete="current-password" />
+          </div>
+          <div v-if="loginCaptcha.visible" class="ui-form-field">
+            <div class="ui-field-label">{{ t('auth.imageCode') }}</div>
+            <CaptchaInput ref="loginCaptchaRef" v-model="loginCaptcha.value" scene="login" />
+          </div>
+          <div class="forgot-row">
+            <button class="ui-button ui-button--text forgot-link" type="button" @click="goReset">{{ t('auth.forgot') }}</button>
+          </div>
+          <button class="ui-button ui-button--primary" type="submit" :aria-busy="loading" :disabled="loading">{{ t('auth.signIn') }}</button>
+          <button class="ui-button github-btn" type="button" @click="onGithubLogin">{{ t('auth.github') }}</button>
+        </form>
+      </template>
+      <template #panel-register>
+        <form class="ui-form" @submit.prevent="onRegister">
+          <div class="ui-form-field">
+            <label for="register-user">{{ t('auth.username') }}</label>
+            <UiInput id="register-user" v-model="regForm.username" :placeholder="t('auth.usernameLength')" autocomplete="username" />
+          </div>
+          <div class="ui-form-field">
+            <label for="register-password">{{ t('auth.password') }}</label>
+            <UiInput id="register-password" v-model="regForm.password" type="password" show-password :placeholder="t('auth.registerLength')" autocomplete="new-password" />
+          </div>
+          <div class="ui-form-field">
+            <label for="register-name">{{ t('auth.optionalName') }}</label>
+            <UiInput id="register-name" v-model="regForm.nickname" autocomplete="nickname" />
+          </div>
+          <div class="ui-form-field">
+            <label for="register-email">{{ t('auth.email') }}</label>
+            <div class="code-row">
+              <UiInput id="register-email" v-model="regForm.email" type="email" autocomplete="email" />
+              <button class="ui-button" type="button" @click="onSendCode" :disabled="countdown > 0">{{ countdown > 0 ? t('auth.seconds', { count: countdown }) : t('auth.sendCode') }}</button>
             </div>
-            <el-button type="primary" class="full" :loading="loading" @click="onLogin">登录</el-button>
-          </el-form>
-          <el-divider>其他登录方式</el-divider>
-          <el-button class="full github-btn" @click="onGithubLogin">
-            <svg class="github-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
-            </svg>
-            使用 GitHub 登录
-          </el-button>
-        </el-tab-pane>
-        <el-tab-pane label="注册" name="register">
-          <el-form :model="regForm" label-position="top" @submit.prevent>
-            <el-form-item label="用户名">
-              <el-input v-model="regForm.username" placeholder="3~32 位字母/数字/下划线" />
-            </el-form-item>
-            <el-form-item label="密码">
-              <el-input v-model="regForm.password" type="password" show-password placeholder="6~64 位" />
-            </el-form-item>
-            <el-form-item label="昵称（可选）">
-              <el-input v-model="regForm.nickname" />
-            </el-form-item>
-            <el-form-item label="邮箱">
-              <div class="code-row">
-                <el-input v-model="regForm.email" placeholder="用于接收验证码" />
-                <el-button :disabled="countdown > 0" @click="onSendCode">
-                  {{ countdown > 0 ? `${countdown}s` : '发送验证码' }}
-                </el-button>
-              </div>
-            </el-form-item>
-            <el-form-item label="验证码">
-              <el-input v-model="regForm.code" placeholder="6 位数字" maxlength="6" />
-            </el-form-item>
-            <el-button type="primary" class="full" :loading="loading" @click="onRegister">注册并登录</el-button>
-          </el-form>
-        </el-tab-pane>
-        <el-tab-pane label="重置密码" name="reset">
-          <el-form ref="resetFormRef" :model="resetForm" :rules="resetRules" label-position="top" @submit.prevent>
-            <el-form-item label="邮箱" prop="email">
-              <div class="code-row">
-                <el-input v-model="resetForm.email" placeholder="注册时使用的邮箱" autocomplete="email" />
-                <el-button :disabled="resetCountdown > 0" @click="onSendResetCode">
-                  {{ resetCountdown > 0 ? `${resetCountdown}s` : '发送验证码' }}
-                </el-button>
-              </div>
-            </el-form-item>
-            <el-form-item label="验证码" prop="code">
-              <el-input v-model="resetForm.code" placeholder="6 位数字" maxlength="6" />
-            </el-form-item>
-            <el-form-item label="新密码" prop="newPassword">
-              <el-input v-model="resetForm.newPassword" type="password" show-password
-                        placeholder="6~32 位" autocomplete="new-password" />
-            </el-form-item>
-            <el-form-item label="确认密码" prop="confirmPassword">
-              <el-input v-model="resetForm.confirmPassword" type="password" show-password
-                        placeholder="再次输入新密码" autocomplete="new-password" />
-            </el-form-item>
-            <el-button type="primary" class="full" :loading="loading" @click="onResetPassword">重置密码</el-button>
-          </el-form>
-        </el-tab-pane>
-      </el-tabs>
-    </el-card>
-  </div>
+          </div>
+          <div class="ui-form-field">
+            <label for="register-code">{{ t('auth.code') }}</label>
+            <UiInput id="register-code" v-model="regForm.code" :placeholder="t('auth.sixDigits')" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+          </div>
+          <button class="ui-button ui-button--primary" type="submit" :aria-busy="loading" :disabled="loading">{{ t('auth.registerSubmit') }}</button>
+        </form>
+      </template>
+      <template #panel-reset>
+        <form class="ui-form" novalidate @submit.prevent="onResetPassword">
+          <div class="ui-form-field">
+            <label for="reset-email">{{ t('auth.email') }}</label>
+            <div class="code-row">
+              <UiInput id="reset-email" v-model="resetForm.email" type="email" autocomplete="email"
+                :aria-invalid="Boolean(resetErrors.email)" :aria-describedby="resetErrors.email ? 'reset-email-error' : undefined" />
+              <button class="ui-button" type="button" @click="onSendResetCode" :disabled="resetCountdown > 0">{{ resetCountdown > 0 ? t('auth.seconds', { count: resetCountdown }) : t('auth.sendCode') }}</button>
+            </div>
+            <p v-if="resetErrors.email" id="reset-email-error" class="field-error" role="alert">{{ t(resetErrors.email) }}</p>
+          </div>
+          <div class="ui-form-field">
+            <label for="reset-code">{{ t('auth.code') }}</label>
+            <UiInput id="reset-code" v-model="resetForm.code" :placeholder="t('auth.sixDigits')" maxlength="6" inputmode="numeric"
+              autocomplete="one-time-code" :aria-invalid="Boolean(resetErrors.code)" :aria-describedby="resetErrors.code ? 'reset-code-error' : undefined" />
+            <p v-if="resetErrors.code" id="reset-code-error" class="field-error" role="alert">{{ t(resetErrors.code) }}</p>
+          </div>
+          <div class="ui-form-field">
+            <label for="reset-password">{{ t('auth.newPassword') }}</label>
+            <UiInput id="reset-password" v-model="resetForm.newPassword" type="password" show-password autocomplete="new-password"
+              :aria-invalid="Boolean(resetErrors.newPassword)" :aria-describedby="resetErrors.newPassword ? 'reset-password-error' : undefined" />
+            <p v-if="resetErrors.newPassword" id="reset-password-error" class="field-error" role="alert">{{ t(resetErrors.newPassword) }}</p>
+          </div>
+          <div class="ui-form-field">
+            <label for="reset-confirm">{{ t('auth.confirmPassword') }}</label>
+            <UiInput id="reset-confirm" v-model="resetForm.confirmPassword" type="password" show-password autocomplete="new-password"
+              :aria-invalid="Boolean(resetErrors.confirmPassword)" :aria-describedby="resetErrors.confirmPassword ? 'reset-confirm-error' : undefined" />
+            <p v-if="resetErrors.confirmPassword" id="reset-confirm-error" class="field-error" role="alert">{{ t(resetErrors.confirmPassword) }}</p>
+          </div>
+          <button class="ui-button ui-button--primary" type="submit" :aria-busy="loading" :disabled="loading">{{ t('auth.reset') }}</button>
+        </form>
+      </template>
+    </UiTabs>
+  </AuthShell>
 </template>
 
-<script setup>
-import { reactive, ref, onMounted } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../stores/auth'
 import CaptchaInput from '../components/CaptchaInput.vue'
+import { t } from '../i18n'
+import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../stores/auth'
+import { notify } from '../ui/feedback'
+import AuthShell from '../ui/AuthShell.vue'
+import UiInput from '../ui/UiInput.vue'
+import UiTabs from '../ui/UiTabs.vue'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
-const tab = ref('login')
+const tab = ref<'login' | 'register' | 'reset'>('login')
+const tabs = computed(() => [
+  { value: 'login' as const, label: t('auth.signIn') },
+  { value: 'register' as const, label: t('auth.register') },
+  { value: 'reset' as const, label: t('auth.reset') }
+])
 const loading = ref(false)
 const countdown = ref(0)
+const resetCountdown = ref(0)
+let registrationTimer: ReturnType<typeof setInterval> | undefined
+let resetTimer: ReturnType<typeof setInterval> | undefined
 
 const loginForm = reactive({ username: '', password: '' })
 const regForm = reactive({ username: '', password: '', nickname: '', email: '', code: '' })
-
-// 自适应验证码：三个场景（登录/注册/邮箱验证码）状态互相独立，触发 CAPTCHA_REQUIRED 后才显示
 const loginCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const regCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const emailCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const loginCaptchaRef = ref()
-const regCaptchaRef = ref()
-const emailCaptchaRef = ref()
-
-// 验证码可见时把 captchaId/captchaCode 并入请求体
-function captchaPayload(c) {
-  return c.visible ? { captchaId: c.value.captchaId, captchaCode: c.value.captchaCode } : {}
-}
-
-function isCaptchaRequired(err) {
-  return err?.code === CAPTCHA_REQUIRED_CODE
-}
-
-// 显示验证码；已显示（再次触发）时换新图——验证码一次性，失败即作废
-function showCaptcha(c, captchaRef) {
-  if (c.visible) captchaRef.value?.refresh()
-  c.visible = true
-}
-
-function clearCaptcha(c) {
-  c.visible = false
-  c.value = { captchaId: '', captchaCode: '' }
-}
-
-// 密码找回
-const resetFormRef = ref()
-const resetCountdown = ref(0)
+const loginCaptchaRef = useTemplateRef<{ refresh: () => void }>('loginCaptchaRef')
 const resetForm = reactive({ email: '', code: '', newPassword: '', confirmPassword: '' })
-const resetRules = {
-  email: [
-    { required: true, message: '请输入邮箱', trigger: 'blur' },
-    { type: 'email', message: '邮箱格式不正确', trigger: 'blur' }
-  ],
-  code: [{ required: true, message: '请输入验证码', trigger: 'blur' }],
-  newPassword: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, max: 32, message: '密码长度 6~32 位', trigger: 'blur' }
-  ],
-  confirmPassword: [
-    { required: true, message: '请再次输入新密码', trigger: 'blur' },
-    {
-      validator: (rule, value, cb) => {
-        if (value !== resetForm.newPassword) cb(new Error('两次输入的密码不一致'))
-        else cb()
-      },
-      trigger: 'blur'
-    }
-  ]
-}
+const resetErrors = reactive({ email: '', code: '', newPassword: '', confirmPassword: '' })
 
-// OAuth 失败回跳提示（failure-redirect 带 error=oauth_failed）；
-// 401 出口跳回登录页（reason=expired）时提示会话过期，登录成功后回跳 redirect
 onMounted(() => {
-  if (route.query.error === 'oauth_failed') {
-    ElMessage.error('GitHub 登录失败，请重试')
-  }
-  if (route.query.reason === 'expired') {
-    ElMessage.warning('登录已过期，请重新登录')
-  }
+  if (route.query.error === 'oauth_failed') notify.error(t('auth.oauthFailed'))
+  if (route.query.reason === 'expired') notify.warning(t('auth.expired'))
 })
 
-// GitHub OAuth：直连后端授权端点（不走 vite 代理，避免 redirect_uri 被算成前端域名）
+onUnmounted(() => {
+  clearInterval(registrationTimer)
+  clearInterval(resetTimer)
+})
+
 function onGithubLogin() {
   const origin = import.meta.env.VITE_API_ORIGIN || 'http://localhost:8082'
   window.location.href = `${origin}/oauth2/authorization/github`
 }
 
 async function onLogin() {
+  if (loading.value) return
   loading.value = true
   try {
-    // store 是 /auth/login 唯一调用方（#22）；后端校验通过后 Set-Cookie（AUTH_TOKEN, HttpOnly），
-    // 前端不持有 token，login 内部经 fetchMe 建立会话（#13）
     const result = await auth.login({
-      username: loginForm.username,
-      password: loginForm.password,
-      ...captchaPayload(loginCaptcha)
+      ...loginForm,
+      ...(loginCaptcha.visible ? loginCaptcha.value : {})
     })
-    clearCaptcha(loginCaptcha)
+    loginCaptcha.visible = false
+    loginCaptcha.value = { captchaId: '', captchaCode: '' }
     loginForm.password = ''
     if (result?.mfaRequired) {
       await router.push({ name: 'totp-login', query: route.query.redirect ? { redirect: route.query.redirect } : {} })
       return
     }
-    ElMessage.success('登录成功')
-    // 401 过期跳来的（?redirect=）回原页面，其余回首页
-    router.push(route.query.redirect ? String(route.query.redirect) : { name: 'home' })
-  } catch (err) {
-    if (isCaptchaRequired(err)) showCaptcha(loginCaptcha, loginCaptchaRef)
+    notify.success(t('auth.signedIn'))
+    await router.push(route.query.redirect ? String(route.query.redirect) : { name: 'home' })
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === CAPTCHA_REQUIRED_CODE) {
+      if (loginCaptcha.visible) loginCaptchaRef.value?.refresh()
+      loginCaptcha.visible = true
+    }
   } finally {
     loading.value = false
   }
 }
 
 async function onSendCode() {
+  if (countdown.value) return
   if (!regForm.email) {
-    ElMessage.warning('请先填写邮箱')
+    notify.warning(t('auth.emailFirst'))
     return
   }
   try {
     await auth.sendEmailCode(regForm.email)
-    ElMessage.success('验证码已发送（dev 模式见后端日志）')
+    notify.success(t('auth.codeSent'))
     countdown.value = 60
-    const timer = setInterval(() => {
+    registrationTimer = setInterval(() => {
       countdown.value -= 1
-      if (countdown.value <= 0) clearInterval(timer)
+      if (countdown.value <= 0) clearInterval(registrationTimer)
     }, 1000)
-  } catch { /* 拦截器已提示 */ }
+  } catch { /* The request handler reports the failure. */ }
 }
 
 async function onRegister() {
+  if (loading.value) return
   loading.value = true
   try {
     await auth.register({ ...regForm })
-    ElMessage.success('注册成功')
-    router.push({ name: 'home' })
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
-  }
+    notify.success(t('auth.registered'))
+    await router.push({ name: 'home' })
+  } catch { /* The request handler reports the failure. */ }
+  finally { loading.value = false }
 }
 
-// 「忘记密码？」切到重置 tab 并预填注册邮箱（如有）
 function goReset() {
   resetForm.email = resetForm.email || regForm.email
   tab.value = 'reset'
 }
 
 async function onSendResetCode() {
+  if (resetCountdown.value) return
   if (!resetForm.email) {
-    ElMessage.warning('请先填写邮箱')
+    notify.warning(t('auth.emailFirst'))
     return
   }
   try {
     await auth.sendResetCode(resetForm.email)
-    ElMessage.success('验证码已发送（dev 模式见后端日志）')
+    notify.success(t('auth.codeSent'))
     resetCountdown.value = 60
-    const timer = setInterval(() => {
+    resetTimer = setInterval(() => {
       resetCountdown.value -= 1
-      if (resetCountdown.value <= 0) clearInterval(timer)
+      if (resetCountdown.value <= 0) clearInterval(resetTimer)
     }, 1000)
-  } catch { /* 拦截器已提示（含邮箱未注册 EMAIL_NOT_REGISTERED） */ }
+  } catch { /* The request handler reports the failure. */ }
 }
 
 async function onResetPassword() {
-  try {
-    await resetFormRef.value.validate()
-  } catch {
-    return // 前端校验未通过（rules 已提示）
+  if (loading.value) return
+  resetErrors.email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resetForm.email) ? '' : 'auth.invalidEmail'
+  resetErrors.code = resetForm.code ? '' : 'auth.requireCode'
+  resetErrors.newPassword = resetForm.newPassword.length >= 6 && resetForm.newPassword.length <= 32 ? '' : 'auth.resetLength'
+  resetErrors.confirmPassword = resetForm.confirmPassword && resetForm.confirmPassword === resetForm.newPassword ? '' : 'auth.passwordMismatch'
+  const invalid = [
+    [resetErrors.email, 'reset-email'], [resetErrors.code, 'reset-code'],
+    [resetErrors.newPassword, 'reset-password'], [resetErrors.confirmPassword, 'reset-confirm']
+  ].find(([message]) => message)
+  if (invalid) {
+    await nextTick()
+    document.getElementById(invalid[1])?.focus()
+    return
   }
   loading.value = true
   try {
@@ -258,63 +234,23 @@ async function onResetPassword() {
       code: resetForm.code,
       newPassword: resetForm.newPassword
     })
-    ElMessage.success('密码已重置，请使用新密码登录')
+    notify.success(t('auth.resetComplete'))
     loginForm.username = resetForm.email
     resetForm.code = ''
     resetForm.newPassword = ''
     resetForm.confirmPassword = ''
     tab.value = 'login'
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
-  }
+  } catch { /* The request handler reports the failure. */ }
+  finally { loading.value = false }
 }
 </script>
 
-<style scoped>
-.login-wrap {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: #f5f7fa;
-}
-.login-card {
-  width: 400px;
-}
-.title {
-  text-align: center;
-  margin: 0 0 12px;
-}
-.full {
-  width: 100%;
-}
-.forgot-row {
-  display: flex;
-  justify-content: flex-end;
-  margin: -8px 0 12px;
-}
-.code-row {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-}
-.github-btn {
-  background: #24292f;
-  border-color: #24292f;
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.github-btn:hover {
-  background: #32383f;
-  border-color: #32383f;
-  color: #fff;
-}
-.github-icon {
-  flex-shrink: 0;
+<style scoped lang="less">
+h1 { margin: 0 0 .8rem; font-size: clamp(1.75rem, 7vw, 2.65rem); line-height: 1.12; }
+.forgot-row { display: flex; justify-content: flex-end; margin-top: -.45rem; }
+.code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.field-error { margin: 0; color: var(--danger); font-size: .85rem; }
+@media (max-width: 380px) {
+  .code-row { grid-template-columns: 1fr; }
 }
 </style>

@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
 import ContentAnalyticsPanel from '../admin/ContentAnalyticsPanel.vue'
 import { getContentAnalytics } from '../../api/admin'
 import { downloadContentAnalyticsCsv } from '../../utils/contentAnalyticsCsv'
@@ -26,7 +25,6 @@ it('按 UTC 范围查询并仅导出当前已加载的报表，失败可重试',
   }))
   panel = mount(ContentAnalyticsPanel, {
     global: {
-      plugins: [ElementPlus],
       stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } }
     }
   })

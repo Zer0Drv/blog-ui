@@ -1,0 +1,35 @@
+export const commonMessages = {
+  'zh-CN': {
+    common: {
+      language: '界面语言', appearance: '外观', system: '跟随系统', light: '浅色', dark: '深色',
+      switchLight: '切换到浅色', switchDark: '切换到深色',
+      commentSensitiveReview: '包含敏感内容，已进入审核', commentPendingReview: '评论已提交，审核通过后展示',
+      search: '搜索', loading: '加载中', retry: '重试', close: '关闭', back: '返回', cancel: '取消',
+      confirm: '确认', save: '保存', delete: '删除', edit: '编辑', refresh: '刷新', empty: '暂无数据',
+      clear: '清除', showPassword: '显示密码', hidePassword: '隐藏密码',
+      success: '操作成功', failed: '操作失败，请重试', networkError: '网络连接失败，请重试'
+    }
+  },
+  'en-US': {
+    common: {
+      language: 'Language', appearance: 'Appearance', system: 'Use system setting', light: 'Light', dark: 'Dark',
+      switchLight: 'Switch to light mode', switchDark: 'Switch to dark mode',
+      commentSensitiveReview: 'This comment contains sensitive content and is under review.', commentPendingReview: 'Comment submitted. It will appear once approved.',
+      search: 'Search', loading: 'Loading', retry: 'Retry', close: 'Close', back: 'Back', cancel: 'Cancel',
+      confirm: 'Confirm', save: 'Save', delete: 'Delete', edit: 'Edit', refresh: 'Refresh', empty: 'No results',
+      clear: 'Clear', showPassword: 'Show password', hidePassword: 'Hide password',
+      success: 'Done', failed: 'Something went wrong. Please try again.', networkError: 'Connection failed. Please try again.'
+    }
+  },
+  'ja-JP': {
+    common: {
+      language: '表示言語', appearance: '外観', system: 'システム設定に従う', light: 'ライト', dark: 'ダーク',
+      switchLight: 'ライトモードに切り替え', switchDark: 'ダークモードに切り替え',
+      commentSensitiveReview: '確認が必要な内容が含まれているため、コメントを審査しています。', commentPendingReview: 'コメントを送信しました。承認後に表示されます。',
+      search: '検索', loading: '読み込み中', retry: '再試行', close: '閉じる', back: '戻る', cancel: 'キャンセル',
+      confirm: '確認', save: '保存', delete: '削除', edit: '編集', refresh: '更新', empty: 'データがありません',
+      clear: '消去', showPassword: 'パスワードを表示', hidePassword: 'パスワードを隠す',
+      success: '完了しました', failed: '処理に失敗しました。もう一度お試しください。', networkError: '接続できませんでした。もう一度お試しください。'
+    }
+  }
+}

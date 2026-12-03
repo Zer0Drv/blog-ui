@@ -1,78 +1,77 @@
 <template>
-  <el-card class="session-devices">
-    <template #header>登录设备</template>
-    <p v-if="loading" role="status">正在读取登录设备…</p>
+  <section class="ui-panel session-devices">
+    <h2>{{ tr('title') }}</h2>
+    <p v-if="loading" role="status">{{ tr('loading') }}</p>
     <div v-else-if="loadFailed" role="alert">
-      <p>无法读取登录设备。</p>
-      <el-button @click="load">重试</el-button>
+      <p>{{ tr('loadFailed') }}</p>
+      <button type="button" class="ui-button" @click="load">{{ t('ui.retry') }}</button>
     </div>
     <template v-else>
-      <el-empty v-if="!devices.length" description="暂无可管理的登录设备" :image-size="72" />
+      <p v-if="!devices.length">{{ tr('empty') }}</p>
       <template v-else>
-        <p v-if="!currentKnown">无法识别当前设备，请重新登录后再管理其他设备。</p>
+        <p v-if="!currentKnown">{{ tr('currentMissing') }}</p>
         <ul class="device-list">
           <li v-for="device in devices" :key="device.id" class="device">
             <div>
               <strong>{{ device.label }}</strong>
-              <el-tag v-if="device.current" size="small">当前设备</el-tag>
-              <p>登录时间 {{ formatTime(device.signedInAt) }} · 最近活动 {{ formatTime(device.lastActiveAt) }}</p>
+              <span v-if="device.current" class="device-current">{{ tr('current') }}</span>
+              <p>{{ tr('signedIn', { time: deviceTime(device.signedInAt) }) }}</p>
+              <p>{{ tr('lastActive', { time: deviceTime(device.lastActiveAt) }) }}</p>
             </div>
-            <el-button v-if="!device.current && currentKnown" :disabled="Boolean(action)" @click="confirm(device)">
-              退出此设备
-            </el-button>
+            <button v-if="!device.current && currentKnown" type="button" class="ui-button" :disabled="Boolean(action)" @click="confirm(device)">{{ tr('one') }}</button>
           </li>
         </ul>
-        <el-button v-if="hasOtherDevices" type="danger" plain :disabled="Boolean(action)" @click="confirm(null)">
-          退出所有其他设备
-        </el-button>
+        <button v-if="hasOtherDevices" type="button" class="ui-button ui-button--danger" :disabled="Boolean(action)" @click="confirm(null)">{{ tr('others') }}</button>
       </template>
     </template>
-    <p v-if="outcome" role="status">{{ outcome }}</p>
-  </el-card>
+    <p v-if="outcome !== null" role="status">{{ outcome ? tr('count', { count: outcome }) : tr('done') }}</p>
+  </section>
 
-  <el-dialog
+  <UiDialog
     v-model="open"
-    :title="action?.device ? '退出此设备' : '退出所有其他设备'"
-    width="min(480px, calc(100vw - 32px))"
-    append-to-body
+    :title="tr(action?.device ? 'one' : 'others')"
+    width="480px"
     :close-on-click-modal="!busy"
     :close-on-press-escape="!busy"
     :show-close="!busy"
     @closed="clear"
   >
-    <p>{{ action?.device ? `确认退出「${action.device.label}」？` : '确认退出除当前设备外的所有设备？' }}</p>
-    <p>请输入账号密码验证身份。仅使用 GitHub 登录时，请先通过邮箱重置设置密码。</p>
-    <p v-if="loadingSecurity" role="status">正在读取两步验证设置…</p>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <el-button v-if="securityFailed" @click="loadSecurity">重试验证设置</el-button>
-    <el-form v-else label-position="top" @submit.prevent="submit">
-      <el-form-item label="当前密码">
-        <el-input v-model="password" type="password" autocomplete="current-password" maxlength="64" />
-      </el-form-item>
-      <el-form-item v-if="requiresCode" label="动态码或恢复码">
-        <el-input v-model="code" autocomplete="one-time-code" maxlength="32" />
-      </el-form-item>
-      <el-button :disabled="busy" @click="open = false">取消</el-button>
-      <el-button
-        native-type="submit"
-        type="danger"
-        :disabled="loadingSecurity || !password || (requiresCode && !code.trim())"
-        :loading="busy"
-      >确认退出</el-button>
-    </el-form>
-  </el-dialog>
+    <p>{{ action?.device ? tr('confirmOne', { name: action.device.label }) : tr('confirmOthers') }}</p>
+    <p>{{ tr('proof') }}</p>
+    <p v-if="loadingSecurity" role="status">{{ tr('loadingSecurity') }}</p>
+    <p v-if="error || securityFailed" role="alert">{{ securityFailed ? tr('securityFailed') : error }}</p>
+    <button v-if="securityFailed" type="button" class="ui-button" @click="loadSecurity">{{ tr('retrySecurity') }}</button>
+    <form v-else class="device-form" @submit.prevent="submit">
+      <label>{{ t('components.totp.password') }}
+        <input v-model="password" class="ui-field" type="password" autocomplete="current-password" maxlength="64" />
+      </label>
+      <label v-if="requiresCode">{{ t('components.totp.code') }}
+        <input v-model="code" class="ui-field" autocomplete="one-time-code" maxlength="32" />
+      </label>
+      <div class="device-actions">
+        <button type="button" class="ui-button" :disabled="busy" @click="open = false">{{ t('ui.cancel') }}</button>
+        <button type="submit" class="ui-button ui-button--danger" :disabled="busy || loadingSecurity || !password || (requiresCode && !code.trim())">{{ tr('confirm') }}</button>
+      </div>
+    </form>
+  </UiDialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import http from '../api/http'
+import { t } from '../i18n'
+import type { SessionDevice } from '../api/types'
+import { formatDateTime } from '../utils/format'
+import UiDialog from '../ui/UiDialog.vue'
+
+const tr = (key: string, params?: Record<string, unknown>) => t(`components.devices.${key}`, params)
 import { listSessionDevices, revokeSessionDevices } from '../api/sessionDevices'
 
-const devices = ref([])
+const devices = ref<SessionDevice[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
-const outcome = ref('')
-const action = ref(null)
+const outcome = ref<number | null>(null)
+const action = ref<{ device: SessionDevice | null } | null>(null)
 const open = ref(false)
 const busy = ref(false)
 const password = ref('')
@@ -83,11 +82,10 @@ const securityFailed = ref(false)
 const requiresCode = ref(false)
 const currentKnown = computed(() => devices.value.some(device => device.current))
 const hasOtherDevices = computed(() => currentKnown.value && devices.value.some(device => !device.current))
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 let disposed = false
 
-function formatTime(seconds) {
-  return Number.isFinite(seconds) && seconds > 0 ? timeFormat.format(seconds * 1000) : '未知'
+function deviceTime(seconds?: number | null) {
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? formatDateTime(seconds * 1000) : tr('unknown')
 }
 
 async function load() {
@@ -108,12 +106,11 @@ async function loadSecurity() {
   securityFailed.value = false
   error.value = ''
   try {
-    const state = await http.get('/auth/totp', { silent: true })
+    const state = await http.get<{ enabled?: boolean }>('/auth/totp', { silent: true })
     if (open.value && action.value === target) requiresCode.value = Boolean(state?.enabled)
   } catch {
     if (open.value && action.value === target) {
       securityFailed.value = true
-      error.value = '无法读取两步验证设置。'
     }
   } finally {
     if (action.value === target) loadingSecurity.value = false
@@ -128,29 +125,31 @@ function clear() {
   requiresCode.value = false
 }
 
-function confirm(device) {
+function confirm(device: SessionDevice | null) {
   if (action.value) return
   action.value = { device }
-  outcome.value = ''
+  outcome.value = null
   open.value = true
   void loadSecurity()
 }
 
 async function submit() {
-  if (!open.value || busy.value || loadingSecurity.value || securityFailed.value ||
+  const target = action.value
+  if (!target || !open.value || busy.value || loadingSecurity.value || securityFailed.value ||
       !password.value || (requiresCode.value && !code.value.trim())) return
   busy.value = true
   error.value = ''
   try {
-    const { count } = await revokeSessionDevices(action.value.device?.id, {
+    const { count } = await revokeSessionDevices(target.device?.id, {
       password: password.value, code: code.value.trim() || null
     })
     if (disposed) return
-    outcome.value = count ? `已退出 ${count} 台设备。` : '所选设备已退出。'
+    outcome.value = count || 0
     open.value = false
     await load()
   } catch (failure) {
-    error.value = failure.response?.data?.message || failure.message || '退出失败，请重试。'
+    const details = failure as { response?: { data?: { message?: string } }; message?: string }
+    error.value = details.response?.data?.message || details.message || tr('failed')
   } finally {
     password.value = ''
     code.value = ''
@@ -162,11 +161,14 @@ onMounted(load)
 onBeforeUnmount(() => { disposed = true; clear() })
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .session-devices { margin: 20px 0; }
 .device-list { list-style: none; margin: 0 0 16px; padding: 0; }
 .device { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; }
-.device + .device { border-top: 1px solid var(--el-border-color-light); }
-.device p { margin: 6px 0 0; color: var(--el-text-color-regular); font-size: .875rem; }
-.device .el-tag { margin-inline-start: 8px; }
+.device + .device { border-top: 1px solid var(--border); }
+.device p { margin: 6px 0 0; color: var(--muted); font-size: .875rem; }
+.device-current { margin-inline-start: .5rem; color: var(--muted); }
+.device-form { display: grid; justify-items: start; gap: .85rem; }
+.device-form label { display: grid; gap: .3rem; inline-size: 100%; }
+.device-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
 </style>

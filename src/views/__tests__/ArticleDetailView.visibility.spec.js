@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { reactive } from 'vue'
-import ElementPlus from 'element-plus'
 import ArticleDetailView from '../ArticleDetailView.vue'
 import { getArticle, getArticleBySlug, verifyArticlePassword } from '../../api/article'
 import { recordPublicArticleRead } from '../../utils/articleAnalytics'
 
 const params = reactive({ id: '7', slug: undefined })
-vi.mock('vue-router', () => ({ useRoute: () => ({ params }), useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', async importOriginal => ({ ...await importOriginal(), useRoute: () => ({ params }), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('../../api/article', () => ({ getArticle: vi.fn(), getArticleBySlug: vi.fn(), verifyArticlePassword: vi.fn(), exportArticle: vi.fn() }))
 vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ user: null, isLoggedIn: false }) }))
 vi.mock('../../utils/articleAnalytics', () => ({ recordPublicArticleRead: vi.fn() }))
@@ -20,7 +19,7 @@ vi.mock('../../components/ArticleSeriesNavigation.vue', () => ({ default: { prop
 
 const gate = { id: 7, slug: 'secret-post', visibility: 'PASSWORD', passwordRequired: true }
 const unlocked = { ...gate, passwordRequired: false, title: '受保护标题', content: '受保护正文', editorType: 'MARKDOWN' }
-const mountView = () => mount(ArticleDetailView, { global: { plugins: [ElementPlus] } })
+const mountView = () => mount(ArticleDetailView)
 
 describe('文章密码门禁', () => {
   beforeEach(() => {

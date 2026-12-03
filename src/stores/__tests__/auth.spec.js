@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { setLocale } from '../../i18n'
 import http from '../../api/http'
 import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../auth'
 
@@ -20,6 +21,7 @@ describe('auth store（Cookie 会话，#13）', () => {
   it('密码与 OAuth 挑战都不提前建立会话或持久化凭据', async () => {
     setActivePinia(createPinia())
     const auth = useAuthStore()
+    const preferencesBefore = Object.entries(localStorage)
     http.post.mockResolvedValue({ mfa_required: 'true', challenge: 'memory-only' })
     http.get.mockClear()
     expect(await auth.login({ username: 'neo', password: 'secret' })).toEqual({ mfaRequired: true })
@@ -28,7 +30,7 @@ describe('auth store（Cookie 会话，#13）', () => {
     expect(http.get).not.toHaveBeenCalled()
     expect(await auth.exchangeOAuthCode('oauth-code')).toEqual({ mfaRequired: true })
     expect(http.get).not.toHaveBeenCalled()
-    expect(localStorage.length).toBe(0)
+    expect(Object.entries(localStorage)).toEqual(preferencesBefore)
     http.post.mockResolvedValue({})
     http.get.mockResolvedValue({ id: 1, username: 'neo' })
     await auth.completeMfa('123456')
@@ -52,6 +54,7 @@ describe('auth store（Cookie 会话，#13）', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    setLocale('zh-CN')
   })
 
   it('login 成功后不写本地 token，拉取 /auth/me 建立会话', async () => {

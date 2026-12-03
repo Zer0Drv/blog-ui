@@ -1,16 +1,25 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import { notify } from '../../ui/feedback'
+import { formatDateTime } from '../../utils/format'
 import MyFavoritesView from '../MyFavoritesView.vue'
 import { pageMyFavorites } from '../../api/interaction'
 
 const mocks = vi.hoisted(() => ({ push: vi.fn() }))
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
-  useRouter: () => ({ push: mocks.push, replace: vi.fn() })
-}))
+vi.mock('vue-router', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    RouterLink: defineComponent({
+      props: ['to'],
+      setup: (props, { slots }) => () => h('a', {
+        href: props.to,
+        onClick: event => { event.preventDefault(); mocks.push(props.to) }
+      }, slots.default?.())
+    })
+  }
+})
 
 vi.mock('../../api/interaction', () => ({
   pageMyFavorites: vi.fn()
@@ -35,7 +44,7 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const wrapper = mount(MyFavoritesView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
   return { wrapper }
@@ -69,16 +78,16 @@ describe('MyFavoritesView 已下架文章置灰', () => {
     // 其余字段正常渲染
     expect(offline.text()).toContain('文章1')
     expect(offline.text()).toContain('bob')
-    expect(offline.text()).toContain('2024-01-01 00:00')
+    expect(offline.get('time').text()).toBe(formatDateTime('2024-01-01T00:00:00'))
     wrapper.unmount()
   })
 
   it('visible=false：点击不跳转详情，提示「文章已下架」', async () => {
-    const warning = vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
+    const warning = vi.spyOn(notify, 'warning').mockImplementation(() => {})
     const { wrapper } = mountView()
     await flushPromises()
 
-    await wrapper.findAll('.article-card')[0].trigger('click')
+    await wrapper.get('.offline-title').trigger('click')
 
     expect(mocks.push).not.toHaveBeenCalled()
     expect(warning).toHaveBeenCalledWith('文章已下架')
@@ -96,9 +105,9 @@ describe('MyFavoritesView 已下架文章置灰', () => {
       expect(card.find('.offline-badge').exists()).toBe(false)
     }
 
-    await cards[1].trigger('click')
+    await cards[1].get('a').trigger('click')
     expect(mocks.push).toHaveBeenCalledWith('/article/2')
-    await cards[2].trigger('click')
+    await cards[2].get('a').trigger('click')
     expect(mocks.push).toHaveBeenCalledWith('/article/3')
     wrapper.unmount()
   })

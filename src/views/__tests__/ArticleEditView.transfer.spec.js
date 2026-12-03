@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import { notify } from '../../ui/feedback'
+import { setLocale } from '../../i18n'
 import ArticleEditView from '../ArticleEditView.vue'
 import { autosaveArticle, exportArticle, getArticleEditing as getArticle, getAutosave, importArticle, updateArticle } from '../../api/article'
 import { useAuthStore } from '../../stores/auth'
@@ -52,18 +53,17 @@ function mountView() {
   const auth = useAuthStore()
   auth.user = { id: 7, role: 'AUTHOR', nickname: '作者' }
   return mount(ArticleEditView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [pinia] },
     attachTo: document.body
   })
 }
 
-// 操作区按钮（视图无 el-table，无需排除隐藏克隆）
 function actionButton(wrapper, text) {
-  return wrapper.findAll('.actions button').find(b => b.text().trim() === text)
+  return wrapper.findAll('.editor-page button').find(b => b.text().trim() === text)
 }
 
 async function chooseFile(wrapper, file) {
-  // 封面 el-upload 内部也有隐藏 file input，按导入框独有的 accept 精确定位
+  // 封面另有上传入口，按导入框独有的 accept 定位。
   const input = wrapper.find('input[type="file"][accept=".md,.markdown,.txt,.html,.htm,.zip"]')
   Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
   await input.trigger('change')
@@ -75,12 +75,13 @@ describe('ArticleEditView 导入/导出入口（Zer0Drv/blog#16）', () => {
     vi.clearAllMocks()
     document.body.innerHTML = ''
     localStorage.clear()
+    setLocale('zh-CN')
     routeParams.id = undefined
     exportArticle.mockResolvedValue(undefined)
     autosaveArticle.mockImplementation(async (_id, body) => ({ ...body, editRevision: body.editRevision + 1, activeStatus: 'DRAFT', hasWorkingCopy: true }))
-    vi.spyOn(ElMessage, 'error').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
-    vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
+    vi.spyOn(notify, 'error').mockImplementation(() => {})
+    vi.spyOn(notify, 'success').mockImplementation(() => {})
+    vi.spyOn(notify, 'warning').mockImplementation(() => {})
   })
 
   it('新建页：有「导入」入口，无「导出」（文章尚未保存）', async () => {
@@ -124,7 +125,7 @@ describe('ArticleEditView 导入/导出入口（Zer0Drv/blog#16）', () => {
     await chooseFile(wrapper, new File(['# hi'], 'draft.md'))
 
     expect(importArticle).toHaveBeenCalledTimes(1)
-    expect(ElMessage.success).toHaveBeenCalledWith('导入成功，已创建草稿')
+    expect(notify.success).toHaveBeenCalledWith('导入成功，已创建草稿')
     expect(routerPush).toHaveBeenCalledWith('/editor/99')
     wrapper.unmount()
   })
@@ -136,7 +137,7 @@ describe('ArticleEditView 导入/导出入口（Zer0Drv/blog#16）', () => {
     await chooseFile(wrapper, new File(['x'], 'note.pdf'))
 
     expect(importArticle).not.toHaveBeenCalled()
-    expect(ElMessage.error).toHaveBeenCalledWith('仅支持 .md/.markdown/.txt/.html/.htm/.zip 文件')
+    expect(notify.error).toHaveBeenCalledWith('仅支持 .md/.markdown/.txt/.html/.htm/.zip 文件')
     wrapper.unmount()
   })
 

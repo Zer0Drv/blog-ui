@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
 import OAuthCallbackView from '../OAuthCallbackView.vue'
 
 const route = { query: {} }
@@ -18,9 +17,7 @@ vi.mock('../../stores/auth', () => ({
 }))
 
 function mountView() {
-  return mount(OAuthCallbackView, {
-    global: { plugins: [ElementPlus] }
-  })
+  return mount(OAuthCallbackView)
 }
 
 describe('OAuthCallbackView（一次性 code 换 Cookie 会话，#13）', () => {
