@@ -61,32 +61,21 @@ function fracture(width: number, height: number, impact: Point) {
   })
 }
 
-function captureHero(viewWidth: number, viewHeight: number, scale: number): Reflection | undefined {
-  const video = document.querySelector<HTMLVideoElement>('.hero video.hero-stage')
-  if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) return
-  const hero = video.closest('.hero')!.getBoundingClientRect()
-  const media = video.getBoundingClientRect()
-  const left = Math.max(0, media.left, hero.left)
-  const top = Math.max(0, media.top, hero.top)
-  const width = Math.min(viewWidth, media.right, hero.right) - left
-  const height = Math.min(viewHeight, media.bottom, hero.bottom) - top
-  if (width <= 0 || height <= 0) return
-
+function captureStage(width: number, height: number, scale: number): Reflection | undefined {
+  const layers = document.querySelectorAll<HTMLCanvasElement>('.home-stage-art > canvas')
+  if (!layers.length) return
   const canvas = document.createElement('canvas')
-  const resolution = Math.min(scale, video.videoWidth / media.width, video.videoHeight / media.height)
-  canvas.width = Math.max(1, Math.ceil(width * resolution))
-  canvas.height = Math.max(1, Math.ceil(height * resolution))
+  canvas.width = Math.ceil(width * scale)
+  canvas.height = Math.ceil(height * scale)
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  try {
-    // The banner fills its projected box, including its responsive crop and parallax transform.
-    ctx.drawImage(video, (left - media.left) / media.width * video.videoWidth,
-      (top - media.top) / media.height * video.videoHeight, width / media.width * video.videoWidth,
-      height / media.height * video.videoHeight, 0, 0, canvas.width, canvas.height)
-    return { canvas, left, top, width, height }
-  } catch {
-    return
+  ctx.scale(scale, scale)
+  for (const layer of layers) {
+    if (!layer.width || !layer.height) continue
+    const bounds = layer.getBoundingClientRect()
+    ctx.drawImage(layer, bounds.left, bounds.top, bounds.width, bounds.height)
   }
+  return { canvas, left: 0, top: 0, width, height }
 }
 
 function stop() {
@@ -120,7 +109,7 @@ function play(event?: Event) {
     ? { x: Math.max(0, Math.min(width, detail.clientX)), y: Math.max(0, Math.min(height, detail.clientY)) }
     : { x: width * 0.55, y: height * 0.44 }
   const shards = fracture(width, height, impact)
-  if (event) reflection = captureHero(width, height, scale)
+  if (event) reflection = captureStage(width, height, scale)
   const dark = resolvedTheme.value === 'dark'
   const start = performance.now()
 

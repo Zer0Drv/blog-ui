@@ -1,5 +1,5 @@
 <template>
-  <div class="site-layout stage-backdrop min-h-dvh flex flex-col">
+  <div class="site-layout stage-backdrop min-h-dvh flex flex-col" :class="{ 'site-layout--stage': route.name === 'home' }">
     <a class="skip-link" href="#site-content">{{ t('nav.skip') }}</a>
     <header class="site-bar">
       <div class="site-bar-inner">
@@ -404,7 +404,9 @@ onUnmounted(() => {
 }
 
 .site-content { width: min(100%, var(--site-width)); margin-inline: auto; padding: clamp(24px, 4.5vw, 72px) var(--site-edge) 72px; box-sizing: border-box; }
-.site-content--home { width: 100%; padding: 0 0 clamp(42px, 6vw, 84px); }
+.site-content--home { width: 100%; padding: 0; }
+.site-layout--stage { isolation: isolate; background-image: none; }
+.site-layout--stage .site-footer { position: relative; background: color-mix(in srgb, var(--background) 65%, transparent); }
 .site-content--editor { max-width: 1320px; }
 .site-footer { border-top: 1px solid var(--border); color: var(--muted); }
 .footer-inner { max-width: var(--site-width); margin-inline: auto; padding: 36px var(--site-edge); display: flex; justify-content: space-between; align-items: flex-start; gap: 18px 36px; flex-wrap: wrap; }
