@@ -1,11 +1,11 @@
 <template>
   <div ref="home" class="home" :class="{ 'home--paused': motionPaused }">
     <div class="home-stage-art" aria-hidden="true">
-      <CrystalOptics :progress="stageProgress" :paused="motionPaused" :revealed="revealed" />
-      <CardFlourish :progress="stageProgress" :paused="motionPaused" :revealed="revealed" />
+      <CrystalOptics :progress="stageProgress" :paused="motionPaused" :release="release" />
+      <CardFlourish :progress="stageProgress" :paused="motionPaused" :release="release" />
       <div class="stage-reading-veil" :style="{ opacity: readingVeil }"></div>
-      <div class="finale-reading-veil" :class="{ 'finale-reading-veil--visible': revealed }"></div>
-      <HeroParticles :list="indexElement" :paused="motionPaused" :revealed="revealed" />
+      <div class="finale-reading-veil" :style="{ opacity: release }"></div>
+      <HeroParticles :paused="motionPaused" :finale-progress="finaleProgress" />
     </div>
     <button v-if="!prefersReducedMotion" type="button" class="hero-motion-toggle" :aria-label="motionLabel" :title="motionLabel"
       @click="motionPaused = !motionPaused">
@@ -30,7 +30,7 @@
       <a v-if="!initialLoading" class="stage-scroll-link" href="#article-index"><span aria-hidden="true">↓</span>{{ t('public.scrollToArticles') }}</a>
     </section>
 
-    <div v-if="!initialLoading" ref="indexElement" class="home-index" id="article-index">
+    <div v-if="!initialLoading" class="home-index" id="article-index">
       <section class="index-main min-w-0" aria-labelledby="articles-heading" :aria-busy="loading">
         <div class="index-tools">
           <div class="index-heading">
@@ -75,8 +75,8 @@
         <div v-else-if="loading" class="index-state" role="status">{{ t('public.loading') }}</div>
         <div v-else-if="!articles.length" class="index-state">{{ t('public.noArticles') }}</div>
         <ul v-else class="article-results">
-          <li v-for="article in indexArticles" :key="article.id">
-            <article class="article-row" :class="{ 'article-row--with-cover': article.cover }">
+          <li v-for="article in indexArticles" :key="article.id" data-reading-track>
+            <article class="article-row" data-reading-state="arriving" :class="{ 'article-row--with-cover': article.cover }">
               <RouterLink v-if="article.cover" :to="articlePath(article)" class="row-cover-link"
                 tabindex="-1" aria-hidden="true">
                 <img :src="resolveUploadUrl(article.cover)" alt="" loading="lazy" decoding="async" width="240" height="164">
@@ -111,18 +111,26 @@
       </section>
     </div>
     <section v-if="featured" class="stage-finale" :class="{ 'stage-finale--open': showFinaleCopy }">
-      <GlareHover class="finale-copy" :inert="!showFinaleCopy" :aria-hidden="!showFinaleCopy">
-        <p class="hero-kicker">{{ t('public.featured') }}</p>
-        <h2 id="finale-title" data-stage-ink="finale"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h2>
-        <p v-if="heroExcerpt" class="hero-summary" data-stage-ink="finale">{{ heroExcerpt }}</p>
-        <div class="hero-footer flex flex-wrap items-center justify-center gap-4">
-          <RouterLink class="hero-link" :to="articlePath(featured)">{{ t('public.readArticle') }} <span aria-hidden="true">↗</span></RouterLink>
-          <div v-if="byline(featured) || articleDate(featured)" class="hero-byline">
-            <span v-if="byline(featured)">{{ byline(featured) }}</span>
-            <time v-if="articleDate(featured)" :datetime="articleDate(featured)">{{ formatDate(articleDate(featured)) }}</time>
+      <div class="finale-frame">
+        <GlareHover class="finale-copy" :inert="!showFinaleCopy" :aria-hidden="!showFinaleCopy"
+          :style="{ '--finale-details': motionPaused || prefersReducedMotion ? 1 : release }">
+          <p class="hero-kicker">{{ t('public.featured') }}</p>
+          <h2 id="finale-title" data-stage-ink="finale"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h2>
+          <p v-if="heroExcerpt" class="hero-summary" data-stage-ink="finale">{{ heroExcerpt }}</p>
+          <div class="hero-footer flex flex-wrap items-center justify-center gap-4">
+            <RouterLink class="hero-link" :to="articlePath(featured)">{{ t('public.readArticle') }} <span aria-hidden="true">↗</span></RouterLink>
+            <div v-if="byline(featured) || articleDate(featured)" class="hero-byline">
+              <span v-if="byline(featured)">{{ byline(featured) }}</span>
+              <time v-if="articleDate(featured)" :datetime="articleDate(featured)">{{ formatDate(articleDate(featured)) }}</time>
+            </div>
           </div>
-        </div>
-      </GlareHover>
+        </GlareHover>
+        <p v-if="!motionPaused && !prefersReducedMotion && !revealed" class="finale-cue"
+          :style="{ opacity: Math.min(1, (mirrorImpactAt - finaleProgress) / .12) }">
+          <span class="finale-cue-line" aria-hidden="true"><i :style="{ transform: 'scaleX(' + finaleProgress / mirrorImpactAt + ')' }" /></span>
+          {{ t('public.scrollToFracture') }} <span aria-hidden="true">↓</span>
+        </p>
+      </div>
     </section>
   </div>
 </template>
@@ -137,6 +145,7 @@ import { listTags } from '../api/tag'
 import type { ArticleSummary, Category, Id, Tag } from '../api/types'
 import { resolveUploadUrl } from '../api/upload'
 import { useStageSequence } from '../composables/useStageSequence'
+import { mirrorImpactAt } from '../ui/motion/mirrorTimeline'
 import { useSiteConfig } from '../composables/useSiteConfig'
 import { prefersReducedMotion } from '../preferences'
 import GlareHover from '../ui/motion/GlareHover.vue'
@@ -173,9 +182,8 @@ const featured = computed(() => {
     ?? items[0]
 })
 const home = useTemplateRef<HTMLElement>('home')
-const indexElement = useTemplateRef<HTMLElement>('indexElement')
 const hasFinale = computed(() => Boolean(featured.value))
-const { progress: stageProgress, revealed, readingVeil } = useStageSequence(home, hasFinale, motionPaused)
+const { progress: stageProgress, finaleProgress, release, revealed, readingVeil } = useStageSequence(home, hasFinale, motionPaused)
 const showFinaleCopy = computed(() => revealed.value || motionPaused.value || prefersReducedMotion.value)
 const heroExcerpt = computed(() => {
   const characters = Array.from(featured.value?.summary || siteDescription.value)
@@ -287,10 +295,9 @@ onMounted(() => {
   background: radial-gradient(ellipse at 48% 44%, color-mix(in srgb, var(--background) 70%, transparent), color-mix(in srgb, var(--background) 58%, transparent) 65%, color-mix(in srgb, var(--background) 32%, transparent));
 }
 .finale-reading-veil {
-  position: absolute; inset: 0; opacity: 0; transition: opacity 440ms ease-out;
+  position: absolute; inset: 0; opacity: 0;
   background: radial-gradient(ellipse 42% 31% at 50% 46%, color-mix(in srgb, var(--background) 80%, transparent) 0%, color-mix(in srgb, var(--background) 56%, transparent) 52%, transparent 100%);
 }
-.finale-reading-veil--visible { opacity: 1; }
 .hero { position: relative; display: grid; align-items: center; min-height: max(520px, calc(100svh - var(--stage-header-height))); }
 .hero-inner, .home-index {
   width: min(100%, var(--site-width, 1440px));
@@ -313,16 +320,29 @@ onMounted(() => {
   background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(8px);
 }
 .hero-motion-toggle:hover { color: var(--accent); border-color: var(--accent); }
-.stage-finale {
-  position: relative; display: grid; align-content: center; justify-items: center;
-  min-height: max(480px, calc(100svh - var(--stage-footer-height, 110px)));
-  padding: clamp(55px, 8vh, 110px) var(--site-edge, 24px);
+.stage-finale { position: relative; }
+.stage-finale::after { content: ''; display: block; height: clamp(760px, 155svh, 1700px); }
+.finale-frame {
+  position: sticky; top: var(--stage-header-height);
+  display: grid; place-items: center;
+  min-height: max(360px, calc(100svh - var(--stage-header-height)));
+  padding: clamp(50px, 8vh, 108px) var(--site-edge, 24px);
+}
+.finale-cue {
+  position: absolute; inset-inline: 0; bottom: clamp(25px, 7svh, 72px);
+  margin: 0; display: flex; gap: .7rem; justify-content: center; align-items: center;
+  color: var(--reading-ink); font-size: .85rem;
+}
+.finale-cue-line {
+  display: block; width: 42px; height: 2px; background: color-mix(in srgb, var(--metal) 28%, transparent);
+  i { display: block; height: 100%; background: var(--metal); transform-origin: left; }
 }
 .finale-copy {
-  position: relative; isolation: isolate; max-width: 760px; text-align: center; visibility: hidden; opacity: 0;
-  transition: opacity 350ms ease-out;
+  position: relative; isolation: isolate; max-width: 760px; text-align: center; visibility: hidden;
 }
-.stage-finale--open .finale-copy { visibility: visible; opacity: 1; transform: none; }
+.stage-finale--open .finale-copy { visibility: visible; }
+.finale-copy :is(.hero-kicker, .hero-footer) { opacity: var(--finale-details, 1); }
+.finale-copy:focus-within :is(.hero-kicker, .hero-footer) { opacity: 1; }
 .finale-copy h2 { margin: 0; font-weight: 600; font-size: clamp(2.5rem, 5vw, 5rem); line-height: 1.15; text-wrap: balance; }
 .finale-copy h2 a { color: var(--text); text-decoration: none; }
 .finale-copy h2 a:hover { text-decoration: underline; }
@@ -408,19 +428,29 @@ onMounted(() => {
   --offset: 7%; --measure: 48%; --interval: 13vh;
   width: var(--measure); margin-inline-start: var(--offset); margin-block-end: clamp(56px, var(--interval), 156px);
 }
+.article-results > [data-reading-track]::after {
+  content: ''; display: block; block-size: clamp(120px, 33svh, 380px);
+}
+.article-results > [data-reading-long]::after { display: none; }
 .article-results > li:nth-child(6n + 2) { --offset: 51%; --measure: 44%; --interval: 17vh; }
 .article-results > li:nth-child(6n + 3) { --offset: 21%; --measure: 49%; --interval: 10vh; }
 .article-results > li:nth-child(6n + 4) { --offset: 43%; --measure: 50%; --interval: 15vh; }
 .article-results > li:nth-child(6n + 5) { --offset: 1%; --measure: 45%; --interval: 11vh; }
 .article-results > li:nth-child(6n) { --offset: 34%; --measure: 47%; --interval: 16vh; }
 .article-row {
-  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0;
+  position: sticky; top: var(--reading-seat, 31svh);
   gap: clamp(12px, 2vw, 28px); padding-block-start: 19px;
   &::before {
     content: ''; position: absolute; inset: 0 auto auto 0; height: 1px; width: clamp(56px, 9vw, 125px);
     background: linear-gradient(90deg, var(--metal) 0 15%, color-mix(in srgb, var(--metal) 45%, transparent) 15% 62%, transparent);
+    transform-origin: left;
+    transform: scaleX(calc(.56 + .44 * var(--reading-presence, 1)));
+    opacity: calc(.52 + .48 * var(--reading-presence, 1));
   }
 }
+[data-reading-long] > .article-row { position: relative; top: auto; }
+.article-row:focus-within::before { transform: none; opacity: 1; }
 .article-row--with-cover { grid-template-columns: minmax(88px, 31%) minmax(0, 1fr); }
 .row-cover-link {
   display: block;
@@ -474,8 +504,11 @@ onMounted(() => {
   .index-pager { gap: 8px 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .finale-reading-veil { transition: none; }
+  .article-results > [data-reading-track]::after { display: none; }
+  .article-results .article-row { position: relative; top: auto; }
+  .article-results .article-row::before { transform: none; opacity: 1; }
+  .stage-finale::after { display: none; }
+  .finale-frame { position: relative; top: auto; min-height: max(360px, 70svh); }
   .hero-link span, .row-cover-link img { transition: none; transform: none !important; }
-  .finale-copy { transition: none; transform: none; }
 }
 </style>

@@ -1,12 +1,14 @@
 <template>
-  <canvas ref="surface" class="mirror-transition" width="1" height="1" hidden aria-hidden="true" />
+  <canvas ref="surface" class="mirror-transition" width="1" height="1" data-progress="0" hidden aria-hidden="true" />
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { prefersReducedMotion, resolvedTheme } from '../../preferences'
-import { drawCracks, drawImpact, drawPressure, drawShards, makeGlass, splitExposure } from './fracturedGlass'
+import { drawCracks, drawImpact, drawPressure, drawShards, makeGlass, splitExposure, type Glass } from './fracturedGlass'
+
+import { mirrorCracksAt, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
 
 type Point = { x: number; y: number }
 
@@ -23,6 +25,8 @@ let frame = 0
 let reflection: HTMLCanvasElement | undefined
 let exposures: HTMLCanvasElement[] = []
 let stage: HTMLElement | null = null
+let glass: Glass | undefined
+let currentProgress = 0
 let playing: 'home' | 'route' | undefined
 let removeRouteHook: (() => void) | undefined
 
@@ -65,129 +69,151 @@ function fracture(width: number, height: number, impact: Point) {
 }
 
 function captureStage(width: number, height: number, scale: number): HTMLCanvasElement | undefined {
-  const layers = document.querySelectorAll<HTMLCanvasElement>('.home-stage-art > canvas')
+  if (!stage) return
+  const layers = stage.querySelectorAll<HTMLCanvasElement>(':scope > canvas')
   if (!layers.length) return
+  const origin = stage.getBoundingClientRect()
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(width * scale)
   canvas.height = Math.ceil(height * scale)
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.scale(scale, scale)
+  ctx.fillStyle = getComputedStyle(stage).backgroundColor
+  ctx.fillRect(0, 0, width, height)
   for (const layer of layers) {
     if (!layer.width || !layer.height) continue
     const bounds = layer.getBoundingClientRect()
-    ctx.drawImage(layer, bounds.left, bounds.top, bounds.width, bounds.height)
+    ctx.drawImage(layer, bounds.left - origin.left, bounds.top - origin.top, bounds.width, bounds.height)
   }
   return canvas
+}
+
+function releaseStress() {
+  if (!stage?.hasAttribute('data-mirror-stress')) return
+  delete stage.dataset.mirrorStress
+  stage.style.removeProperty('--mirror-shake-x')
+  stage.style.removeProperty('--mirror-shake-y')
+}
+
+function hideSurface() {
+  const canvas = surface.value
+  if (!canvas || canvas.hidden) return
+  canvas.hidden = true
+  canvas.width = canvas.height = 1
+  delete canvas.dataset.phase
 }
 
 function stop() {
   cancelAnimationFrame(frame)
   frame = 0
   playing = undefined
+  currentProgress = 0
+  glass = undefined
   for (const plate of exposures) plate.width = plate.height = 1
   exposures = []
-  if (stage) {
-    delete stage.dataset.mirrorStress
-    stage.style.removeProperty('--mirror-shake-x')
-    stage.style.removeProperty('--mirror-shake-y')
-    stage = null
-  }
+  releaseStress()
+  stage = null
   if (reflection) {
     reflection.width = reflection.height = 1
     reflection = undefined
   }
-  if (surface.value && !surface.value.hidden) {
-    surface.value.hidden = true
-    surface.value.width = surface.value.height = 1
-    delete surface.value.dataset.phase
-  }
+  hideSurface()
+  if (surface.value) surface.value.dataset.progress = '0'
 }
 
-function playFinale(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D,
-  width: number, height: number, scale: number, impact: Point) {
-  const glass = makeGlass(width, height, impact)
-  const cracksAt = 1120, impactAt = 2220, impactHold = 80, release = 940
-  let struckAt: number | undefined
-  let strainCaptured = false
-  const start = performance.now()
-  const pixelScale = Math.min(scale, 1320 / Math.max(width, height))
-  playing = 'home'
-  canvas.dataset.phase = 'charge'
-  stage = document.querySelector<HTMLElement>('.home-stage-art')
-  if (stage) stage.dataset.mirrorStress = ''
-
-  function drawFinale(now: number) {
-    if (playing !== 'home') return
-    const elapsed = Math.max(0, now - start)
-    const stress = Math.min(1, elapsed / impactAt)
-    ctx.clearRect(0, 0, width, height)
-    if (elapsed < impactAt) {
-      const shake = stress ** 2.6 * (width < 650 ? 3.1 : 5.4)
-      stage?.style.setProperty('--mirror-shake-x', (shake * (Math.sin(elapsed * .067) + .4 * Math.sin(elapsed * .104))).toFixed(2) + 'px')
-      stage?.style.setProperty('--mirror-shake-y', (shake * .65 * Math.sin(elapsed * .083)).toFixed(2) + 'px')
-      drawPressure(ctx, glass, elapsed, stress)
-      if (elapsed >= cracksAt) {
-        if (!strainCaptured) {
-          strainCaptured = true
-          canvas.dataset.phase = 'cracks'
-          const image = captureStage(width, height, pixelScale * .6)
-          if (image) {
-            exposures = splitExposure(image)
-            image.width = image.height = 1
-          }
-        }
-        drawCracks(ctx, glass, (elapsed - cracksAt) / (impactAt - cracksAt), exposures)
-      }
-    } else {
-      if (struckAt === undefined) {
-        struckAt = now
-        if (stage) delete stage.dataset.mirrorStress
-        reflection = captureStage(width, height, pixelScale)
-        canvas.dataset.phase = 'impact'
-        drawCracks(ctx, glass, 1, exposures)
-        drawImpact(ctx, glass, 0)
-        window.dispatchEvent(new Event('blog:mirror-impact'))
-        if (playing !== 'home') return
-      } else if (now - struckAt < impactHold) {
-        drawCracks(ctx, glass, 1, exposures)
-        drawImpact(ctx, glass, (now - struckAt) / impactHold)
-      } else {
-        const t = (now - struckAt - impactHold) / release
-        if (t >= 1) { stop(); return }
-        if (canvas.dataset.phase !== 'shards') canvas.dataset.phase = 'shards'
-        drawShards(ctx, glass, t, reflection)
-      }
-    }
-    frame = requestAnimationFrame(drawFinale)
+function prepareSurface(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const scale = Math.min(window.devicePixelRatio || 1, 1.5, 2300 / Math.max(width, height))
+  const pixelsWide = Math.max(1, Math.round(width * scale))
+  const pixelsHigh = Math.max(1, Math.round(height * scale))
+  if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+    canvas.width = pixelsWide
+    canvas.height = pixelsHigh
   }
-  frame = requestAnimationFrame(drawFinale)
+  canvas.hidden = false
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  return scale
 }
 
-function play(event?: Event) {
+function renderProgress(progress: number) {
   const canvas = surface.value
-  if (event && playing === 'home') { event.preventDefault(); return }
+  if (!canvas || document.hidden || prefersReducedMotion.value) return
+  if (progress === 0) {
+    if (playing === 'home') stop()
+    return
+  }
+  if (playing === 'route') stop()
+  playing = 'home'
+  currentProgress = progress
+  canvas.dataset.progress = String(progress)
+  if (progress === 1) {
+    releaseStress()
+    hideSurface()
+    return
+  }
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  const width = window.innerWidth, height = window.innerHeight
+  const scale = prepareSurface(canvas, ctx, width, height)
+  if (!glass || glass.width !== width || glass.height !== height) glass = makeGlass(width, height)
+  stage ??= document.querySelector<HTMLElement>('.home-stage-art')
+  const phase = progress < mirrorCracksAt ? 'charge' : progress < mirrorImpactAt ? 'cracks'
+    : progress < mirrorShardsAt ? 'impact' : 'shards'
+  if (canvas.dataset.phase !== phase) canvas.dataset.phase = phase
+  ctx.clearRect(0, 0, width, height)
+
+  // Keep the same exposure for the whole excursion, including a rewind from 1.
+  // The full-resolution reflection is captured at impact so it contains the turned card.
+  const pixelScale = Math.min(scale, 1320 / Math.max(width, height))
+  if (!exposures.length && (phase === 'cracks' || phase === 'impact')) {
+    const image = captureStage(width, height, pixelScale * .6)
+    if (image) {
+      exposures = splitExposure(image)
+      image.width = image.height = 1
+    }
+  }
+  if (!reflection && progress >= mirrorImpactAt) reflection = captureStage(width, height, pixelScale)
+
+  if (phase === 'charge' || phase === 'cracks') {
+    const stress = progress / mirrorImpactAt
+    if (stage) {
+      stage.dataset.mirrorStress = ''
+      const shake = stress ** 2.6 * (width < 650 ? 3.1 : 5.4)
+      const x = shake * (Math.sin(stress * 78) + .4 * Math.sin(stress * 127))
+      const y = shake * .65 * Math.sin(stress * 97)
+      stage.style.setProperty('--mirror-shake-x', x.toFixed(2) + 'px')
+      stage.style.setProperty('--mirror-shake-y', y.toFixed(2) + 'px')
+    }
+    drawPressure(ctx, glass, stress)
+    if (phase === 'cracks') {
+      drawCracks(ctx, glass, (progress - mirrorCracksAt) / (mirrorImpactAt - mirrorCracksAt), exposures)
+    }
+  } else {
+    releaseStress()
+    if (phase === 'impact') {
+      drawCracks(ctx, glass, 1, exposures)
+      drawImpact(ctx, glass, (progress - mirrorImpactAt) / (mirrorShardsAt - mirrorImpactAt))
+    } else {
+      drawShards(ctx, glass, (progress - mirrorShardsAt) / (1 - mirrorShardsAt), reflection)
+    }
+  }
+}
+
+function scrub(event: Event) {
+  const value = event instanceof CustomEvent ? event.detail?.progress : undefined
+  if (typeof value === 'number' && Number.isFinite(value)) renderProgress(Math.max(0, Math.min(1, value)))
+}
+
+function playRoute() {
+  const canvas = surface.value
   if (playing) stop()
   if (!canvas || document.hidden || prefersReducedMotion.value) return
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-
-  const width = window.innerWidth
-  const height = window.innerHeight
-  const scale = Math.min(window.devicePixelRatio || 1, 1.5, 2300 / Math.max(width, height))
-  canvas.width = Math.max(1, Math.round(width * scale))
-  canvas.height = Math.max(1, Math.round(height * scale))
-  canvas.hidden = false
-  ctx.setTransform(scale, 0, 0, scale, 0, 0)
-  const detail = event instanceof CustomEvent ? event.detail : undefined
-  const impact = Number.isFinite(detail?.clientX) && Number.isFinite(detail?.clientY)
-    ? { x: Math.max(0, Math.min(width, detail.clientX)), y: Math.max(0, Math.min(height, detail.clientY)) }
-    : { x: width * 0.55, y: height * 0.44 }
-  if (event) {
-    playFinale(canvas, ctx, width, height, scale, impact)
-    event.preventDefault()
-    return
-  }
+  const width = window.innerWidth, height = window.innerHeight
+  prepareSurface(canvas, ctx, width, height)
+  const impact = { x: width * .55, y: height * .44 }
   playing = 'route'
   const shards = fracture(width, height, impact)
   const dark = resolvedTheme.value === 'dark'
@@ -230,31 +256,39 @@ function play(event?: Event) {
   frame = requestAnimationFrame(draw)
 }
 
-function interrupt() {
-  const wasHome = playing === 'home'
-  stop()
-  if (wasHome) window.dispatchEvent(new Event('blog:mirror-interrupted'))
+function onResize() {
+  if (playing === 'home') renderProgress(currentProgress)
+  else if (playing === 'route') stop()
 }
 function cancelHome() { if (playing === 'home') stop() }
-function onVisibilityChange() { if (document.hidden) interrupt() }
+function onVisibilityChange() {
+  if (!document.hidden) {
+    if (playing === 'home') renderProgress(currentProgress)
+  } else if (playing === 'home') {
+    releaseStress()
+    hideSurface()
+  } else {
+    stop()
+  }
+}
 
 onMounted(() => {
   removeRouteHook = router.afterEach((to, from, failure) => {
-    if (!failure && from.matched.length && to.path !== from.path) play()
+    if (!failure && from.matched.length && to.path !== from.path) playRoute()
   })
-  window.addEventListener('blog:mirror-transition', play)
+  window.addEventListener('blog:mirror-scrub', scrub)
   window.addEventListener('blog:mirror-cancel', cancelHome)
-  window.addEventListener('resize', interrupt)
+  window.addEventListener('resize', onResize)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
-watch(prefersReducedMotion, reduced => { if (reduced) interrupt() })
+watch(prefersReducedMotion, reduced => { if (reduced) stop() })
 
 onBeforeUnmount(() => {
   removeRouteHook?.()
-  window.removeEventListener('blog:mirror-transition', play)
+  window.removeEventListener('blog:mirror-scrub', scrub)
   window.removeEventListener('blog:mirror-cancel', cancelHome)
-  window.removeEventListener('resize', interrupt)
+  window.removeEventListener('resize', onResize)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   stop()
 })

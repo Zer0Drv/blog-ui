@@ -6,9 +6,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { prefersReducedMotion, resolvedTheme } from '../../preferences'
+import { observeArticles } from './articleReading'
+import { mirrorImpactAt, mirrorInkCompleteAt } from './mirrorTimeline'
 import { sampleTitle, type GlyphCloud } from './titleParticleMask'
 
-const props = defineProps<{ list?: HTMLElement | null; paused?: boolean; revealed?: boolean }>()
+const props = defineProps<{ paused?: boolean; finaleProgress: number }>()
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const turn = Math.PI * 2
 let dispose: (() => void) | undefined
@@ -42,6 +44,7 @@ interface Target {
   solid?: string
   opening: boolean
   finale: boolean
+  article: HTMLElement | null
 }
 
 function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home: HTMLElement) {
@@ -54,6 +57,7 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
     phase: Math.random() * turn, size: Math.random(), color: index % 3
   }))
   const targets = new Map<HTMLElement, Target>()
+  const articles = observeArticles(home)
   const visible = new Set<HTMLElement>()
   const selected = new Set<HTMLElement>()
   let width = 0, height = 0, scale = 1
@@ -92,6 +96,7 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
     }, { rootMargin: '48px 0px' })
 
   function collect() {
+    articles.collect()
     const current = new Set(home.querySelectorAll<HTMLElement>('[data-stage-ink]'))
     for (const [element, target] of targets) {
       if (current.has(element)) continue
@@ -103,7 +108,10 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
     }
     for (const element of current) {
       if (targets.has(element)) continue
-      targets.set(element, { opening: !!element.closest('.hero'), finale: element.dataset.stageInk === 'finale' })
+      targets.set(element, {
+        opening: !!element.closest('.hero'), finale: element.dataset.stageInk === 'finale',
+        article: element.closest<HTMLElement>('[data-reading-track] > .article-row')
+      })
       const box = element.getBoundingClientRect()
       if (!intersection || (box.bottom >= -48 && box.top <= height + 48)) visible.add(element)
       intersection?.observe(element)
@@ -122,19 +130,43 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
       const x = width * (.5 + mote.x * .56 * depth) + Math.sin(time * .29 + mote.phase) * 11
       const y = height * (.5 + mote.y * .55 * depth) + Math.cos(time * .35 + mote.phase) * 14
       const size = (2.8 + mote.size * 5.2) * depth
-      ctx.globalAlpha = (props.revealed ? .22 : .56) * (.77 + .23 * Math.sin(time + mote.phase))
+      ctx.globalAlpha = (.56 - .34 * props.finaleProgress) * (.77 + .23 * Math.sin(time + mote.phase))
       ctx.drawImage(ink[mote.color], x - size / 2, y - size / 2, size, size)
     }
   }
 
   function drawInk(element: HTMLElement, target: Target, ink: HTMLCanvasElement[], now: number) {
-    if ((target.finale && !props.revealed) || selected.has(element) ||
+    const finale = target.finale ? props.finaleProgress : undefined
+    if (selected.has(element) || target.article?.matches(':focus-within') ||
       element.matches(':focus-within') || element.closest('a:focus-visible')) {
       restore(element, target)
       return
     }
+    if (finale !== undefined && finale <= mirrorImpactAt) {
+      nativeInk(element, target, 0)
+      return
+    }
     const box = element.getBoundingClientRect()
     if (!box.width || !box.height || box.bottom < -48 || box.top > height + 48) return
+    const position = (box.top + Math.min(box.height / 2, height * .16)) / height
+    const article = target.article && articles.get(target.article)
+    let progress: number
+    if (finale !== undefined) {
+      progress = smooth((finale - mirrorImpactAt) / (mirrorInkCompleteAt - mirrorImpactAt))
+    } else if (article) {
+      progress = article.presence
+    } else {
+      target.arrival ??= now
+      const elapsed = Math.min(1, (now - target.arrival) / 890)
+      const arrival = .11 + .89 * (1 - (1 - elapsed) ** 1.6)
+      const entry = target.opening ? 1 : smooth((1.025 - position) / .26)
+      progress = Math.min(entry, smooth((position + .05) / .29), arrival)
+    }
+    const visibility = finale === undefined ? 1 : smooth((finale - mirrorImpactAt) / .055)
+    const ghost = article ? .32 * smooth((progress - .22) / .55) : 0
+    const solid = Math.max(ghost, smooth((progress - .92) / .08))
+    if (solid >= 1) return restore(element, target)
+
     const shapeWidth = Math.round(box.width), shapeHeight = Math.round(box.height)
     if (target.shape === undefined || shapeWidth !== target.shapeWidth || shapeHeight !== target.shapeHeight) {
       target.shapeWidth = shapeWidth
@@ -144,21 +176,11 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
     }
     const shape = target.shape
     if (!shape) return restore(element, target)
-    target.arrival ??= now
-    const position = (box.top + Math.min(box.height / 2, height * .16)) / height
-    const entry = target.opening ? 1 : smooth(((target.finale ? 1.18 : 1.025) - position) / .26)
-    const exit = smooth((position + .05) / .29)
-    // Use elapsed wall time for reading, independently of the ambient animation's
-    // capped simulation step. The leading strokes arrive before the loose tail.
-    const elapsed = Math.min(1, (now - target.arrival) / (target.finale ? 990 : 890))
-    const arrival = .11 + .89 * (1 - (1 - elapsed) ** 1.6)
-    const progress = Math.min(entry, exit, arrival)
-    const solid = smooth((progress - .92) / .08)
     nativeInk(element, target, solid)
-    if (solid >= 1) return
 
     const { atlas, grains, cell, padding, scale: rasterScale } = shape
-    const sway = Math.sin(time * .44)
+    const inkTime = finale === undefined ? time : finale * 4
+    const sway = Math.sin(inkTime * .44)
     const direction = position < .38 ? -1 : 1
     const faded = .31 + .69 * smooth(progress / .49)
     const reachX = Math.min(width * .16, 182)
@@ -170,7 +192,7 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
       const delay = .11 * column + .07 * (.5 + grain.wind * .5)
       const settle = .54 + .43 * column + .03 * (.5 + grain.wind * .5)
       const loose = 1 - smooth((progress - delay) / (settle - delay))
-      const angle = grain.spin + (time * .34 + sway * .21) * loose
+      const angle = grain.spin + (inkTime * .34 + sway * .21) * loose
       const dx = loose * (Math.cos(angle) * reachX * (.38 + .62 * Math.abs(grain.wind)) + Math.sin(angle * 2) * 15)
       const dy = loose * (Math.sin(angle) * reachY * .76 + direction * (19 + 33 * grain.weight))
       const w = Math.min(cell, atlas.width - grain.x)
@@ -178,17 +200,18 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
       const shrink = 1 - .86 * loose
       const x = box.left - padding + (grain.x + w * (1 - shrink) / 2) / rasterScale + dx
       const y = box.top - padding + (grain.y + h * (1 - shrink) / 2) / rasterScale + dy
-      ctx.globalAlpha = (1 - solid) * faded
+      ctx.globalAlpha = visibility * (1 - solid) * faded
       ctx.drawImage(atlas, grain.x, grain.y, w, h, x, y, w * shrink / rasterScale, h * shrink / rasterScale)
       if (loose > .10 && i % 3 === 0) {
         const size = 3 + 2.7 * grain.weight
-        ctx.globalAlpha = (1 - solid) * (.43 + .55 * grain.weight) * Math.sin(loose * 2.25)
+        ctx.globalAlpha = visibility * (1 - solid) * (.43 + .55 * grain.weight) * Math.sin(loose * 2.25)
         ctx.drawImage(ink[i % 3], x - size / 2, y - size / 2, size, size)
       }
     }
   }
 
   function paint() {
+    articles.update()
     ctx.clearRect(0, 0, width, height)
     const ink = sparks[resolvedTheme.value]
     const now = performance.now()
@@ -236,6 +259,7 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
     surface.width = Math.max(1, Math.round(width * scale))
     surface.height = Math.max(1, Math.round(height * scale))
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    articles.resize(height)
     collect()
     invalidate()
     playback()
@@ -268,14 +292,6 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
   dimensions?.observe(surface)
   const stopPlayback = watch([() => props.paused, prefersReducedMotion], playback, { flush: 'post' })
   const stopTheme = watch(resolvedTheme, invalidate, { flush: 'post' })
-  const stopReveal = watch(() => props.revealed, () => {
-    for (const [element, target] of targets) {
-      if (!target.finale) continue
-      target.arrival = undefined
-      restore(element, target)
-    }
-    if (frame) paint()
-  }, { flush: 'post' })
   document.fonts?.addEventListener('loadingdone', invalidate)
   document.addEventListener('visibilitychange', playback)
   document.addEventListener('selectionchange', selectionChange)
@@ -285,8 +301,8 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
   return () => {
     stopPlayback()
     stopTheme()
-    stopReveal()
     cancelAnimationFrame(frame)
+    articles.dispose()
     intersection?.disconnect()
     dimensions?.disconnect()
     changes.disconnect()

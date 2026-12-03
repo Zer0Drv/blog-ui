@@ -7,8 +7,8 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { prefersReducedMotion } from '../../preferences'
 import { engraveDeck } from './cardDeck'
 
-const props = withDefaults(defineProps<{ progress?: number; paused?: boolean; revealed?: boolean }>(), {
-  progress: 0, paused: false, revealed: false
+const props = withDefaults(defineProps<{ progress?: number; paused?: boolean; release?: number }>(), {
+  progress: 0, paused: false, release: 0
 })
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 let redraw: (() => void) | undefined
@@ -146,7 +146,7 @@ onMounted(() => {
   if (!element || !ctx) return
   const deck = engraveDeck()
   let width = 0, height = 0, clock = 0, frame = 0, lastFrame = 0
-  let progress = props.progress, aftermath = props.revealed ? 1 : 0
+  let progress = props.progress, aftermath = props.release
   let lamp = 0, pointerLamp = 0
   let dirty: { left: number; top: number; right: number; bottom: number } | undefined
   let visible = true
@@ -170,19 +170,17 @@ onMounted(() => {
     dirty = bounds
   }
 
-  function tick(now: number) {
-    frame = 0
+  function paintAt(now: number, force: boolean) {
     if (document.hidden || !visible) return
     const frozen = props.paused || prefersReducedMotion.value
     const elapsed = lastFrame ? (now - lastFrame) / 1000 : 1 / 30
-    if (frozen || elapsed >= 1 / 30 - .001) {
+    if (force || frozen || elapsed >= 1 / 30 - .001) {
       lastFrame = now
       if (!frozen) {
         const dt = Math.min(elapsed, .06)
         clock += dt
         progress = props.progress
-        aftermath = mix(aftermath, props.revealed ? 1 : 0, 1 - Math.exp(-dt * 3.2))
-        if (aftermath < .001) aftermath = 0
+        aftermath = props.release
         lamp = mix(lamp, pointerLamp, 1 - Math.exp(-dt * 6))
       } else if (prefersReducedMotion.value) {
         progress = 0
@@ -190,7 +188,12 @@ onMounted(() => {
       }
       paint()
     }
-    if (!frozen) frame = requestAnimationFrame(tick)
+  }
+
+  function tick(now: number) {
+    frame = 0
+    paintAt(now, false)
+    if (visible && !document.hidden && !props.paused && !prefersReducedMotion.value) frame = requestAnimationFrame(tick)
   }
 
   function requestPaint() {
@@ -214,6 +217,9 @@ onMounted(() => {
     requestPaint()
   }
   redraw = wake
+  const stopPose = watch([() => props.progress, () => props.release], () => {
+    if (!props.paused && !prefersReducedMotion.value) paintAt(performance.now(), true)
+  }, { flush: 'post' })
   function aimLamp(event: PointerEvent) {
     if (event.pointerType !== 'touch') pointerLamp = (event.clientX / width - .5) * 2.4 + event.clientY / height * .65
   }
@@ -229,6 +235,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', wake)
   resize()
   dispose = () => {
+    stopPose()
     cancelAnimationFrame(frame)
     sizes?.disconnect()
     observer?.disconnect()
@@ -239,7 +246,7 @@ onMounted(() => {
   }
 })
 
-watch([() => props.paused, () => props.revealed, prefersReducedMotion], () => redraw?.())
+watch([() => props.paused, prefersReducedMotion], () => redraw?.())
 onBeforeUnmount(() => dispose?.())
 </script>
 

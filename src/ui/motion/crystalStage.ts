@@ -1,4 +1,4 @@
-import { drawOrbitSparks, engraveRings, makeFloor } from './summoningCircle'
+import { engraveRings, makeSealMist, type MistWake } from './summoningCircle'
 
 // The astrolabe uses millimetre-like model units. The crystal vertices are projected
 // from a separate 3D model so the stone can turn independently of the engraved rings.
@@ -15,6 +15,7 @@ export interface StageFrame {
   pointerX: number
   pointerY: number
   reveal: number
+  wakes: MistWake[]
 }
 
 function smooth(start: number, end: number, value: number) {
@@ -62,21 +63,6 @@ function drawAtmosphere(ctx: Context, w: number, h: number, dark: boolean) {
   ctx.fillRect(0, 0, w, h)
   glow(ctx, w * .78, h * .22, w * .52, h * .91, dark ? '#a866494f' : '#ffe9caad')
   glow(ctx, w * .22, h * .45, w * .56, h * .74, dark ? '#110c1ae3' : '#fff8e9ae')
-  // Inclined, tapering washes suggest theatre silk without a tiled fabric texture.
-  for (let i = 0; i < 15; i++) {
-    const y = h * (.51 + i * .046)
-    const wash = ctx.createLinearGradient(w * .48, y - h * .07, w * .50, y + h * .09)
-    wash.addColorStop(0, dark ? '#4d254200' : '#fff3dc00')
-    wash.addColorStop(.48, dark ? '#7e526211' : '#886b7410')
-    wash.addColorStop(.55, dark ? '#13091918' : '#fff9e826')
-    wash.addColorStop(1, '#0000')
-    ctx.fillStyle = wash
-    ctx.beginPath()
-    ctx.moveTo(-w * .1, y + h * .16)
-    ctx.bezierCurveTo(w * .24, y + h * .32, w * .83, y - h * .35, w * 1.1, y - h * .38 + sin(i * .56) * h * .04)
-    ctx.bezierCurveTo(w * .81, y - h * .25, w * .22, y + h * .39, -w * .1, y + h * .21)
-    ctx.fill()
-  }
   // Seeded flecks sit in the paper or velvet, so resizing never re-rolls the grain.
   const flecks = Math.min(9000, Math.round(w * h / 110))
   for (let i = 0; i < flecks; i++) {
@@ -271,13 +257,13 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
   const outerTicks = radialTicks(156, 97, 13), innerTicks = radialTicks(72, 72, 6)
   const star = makeStar(), seal = makeSeal()
   const etching = engraveRings()
-  const drawFloor = makeFloor(w, h, dark)
+  const narrow = w < 710
+  const drawMist = makeSealMist(dark, narrow)
   const brass = dark ? ['#563c3c', '#ffdc95', '#a87658', '#f3cc87', '#66423e'] :
     ['#795447', '#dbaf71', '#976b49', '#f3dca0', '#765246']
   const ink = dark ? '#d8ae7d' : '#836049'
-  return ({ time, progress, pointerX, pointerY, reveal }: StageFrame) => {
+  return ({ time, progress, pointerX, pointerY, reveal, wakes }: StageFrame) => {
     ctx.drawImage(backdrop, 0, 0, w, h)
-    const narrow = w < 710
     const crossing = smooth(.035, .54, progress), returnToCenter = smooth(.75, .985, progress)
     const drift = crossing * (1 - returnToCenter)
     const approachX = (narrow ? .57 : .75) + crossing * (narrow ? .29 : .12)
@@ -287,7 +273,6 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     const r = Math.min(w * (narrow ? .449 : .275), h * (narrow ? .256 : .408)) * (1 - .08 * drift - .14 * reveal)
     const scale = r / 100
     const yaw = time * .20 + progress * 3.4 + pointerX * .34
-    drawFloor(ctx, time, x, y, pointerX, pointerY, r * 1.28)
     ctx.save()
     ctx.globalAlpha = 1 - .32 * drift - .32 * reveal
     ctx.translate(x, y)
@@ -295,11 +280,23 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     glow(ctx, 7, 1, 138, 107, dark ? '#d393a52e' : '#fff5e195')
 
     ctx.save()
-    ctx.rotate(-.1 + pointerX * .035 + .09 * returnToCenter + .08 * drift)
-    ctx.scale(1, .95 + pointerY * .022 - .12 * drift)
+    const roll = -.1 + pointerX * .035 + .09 * returnToCenter + .08 * drift
+    const aspect = .95 + pointerY * .022 - .12 * drift
+    ctx.rotate(roll)
+    ctx.scale(1, aspect)
     const metal = ctx.createLinearGradient(-90, 65, 86, -72)
     brass.forEach((c, i) => metal.addColorStop(i / 4, c))
-    drawOrbitSparks(ctx, time, progress, dark)
+    // Invert the stage projection. Only billows actually touched by the pointer
+    // acquire displacement, even as the seal crosses the page or tilts.
+    const localWakes = wakes.map(wake => {
+      const dx = (wake.x - x) / scale, dy = (wake.y - y) / scale
+      return {
+        x: dx * cos(roll) + dy * sin(roll), y: (dy * cos(roll) - dx * sin(roll)) / aspect,
+        dx: wake.dx * cos(roll) + wake.dy * sin(roll), dy: (wake.dy * cos(roll) - wake.dx * sin(roll)) / aspect,
+        strength: wake.strength
+      }
+    })
+    drawMist(ctx, time, progress, localWakes)
     ctx.strokeStyle = dark ? '#281b24' : '#957868'
     ctx.lineWidth = 4.5
     ellipse(ctx, 0, 1.4, 99, 99)

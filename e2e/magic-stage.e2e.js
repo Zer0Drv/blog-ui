@@ -6,148 +6,196 @@ async function openStage(page) {
   await page.goto('/')
   await expect(page.locator('#featured-title')).toBeVisible()
   await expect(page.locator('.home-stage-art > canvas')).toHaveCount(3)
-  await page.evaluate(() => {
-    window.stageBreaks = []
-    window.stagePhases = []
-    window.stageImpacts = []
-    const mirror = document.querySelector('.mirror-transition')
-    const phases = new MutationObserver(() => {
-      const phase = mirror.dataset.phase
-      if (phase && phase !== window.stagePhases.at(-1)) window.stagePhases.push(phase)
-    })
-    phases.observe(mirror, { attributes: true, attributeFilter: ['data-phase'] })
-    window.addEventListener('blog:mirror-impact', () => window.stageImpacts.push(performance.now()))
-    window.addEventListener('blog:mirror-transition', event => {
-      const doc = document.scrollingElement
-      window.stageBreaks.push({ at: performance.now(), distance: doc.scrollHeight - doc.clientHeight - window.scrollY, drawn: !mirror.hidden && mirror.width > 1, ...event.detail })
-    })
+}
+
+function scroll(page, y) {
+  return page.evaluate(top => window.scrollTo({top, behavior: 'instant'}), y)
+}
+
+async function runway(page) {
+  return page.locator('.stage-finale').evaluate(el => {
+    const frame = el.querySelector('.finale-frame')
+    return {
+      start: scrollY + el.getBoundingClientRect().top - parseFloat(getComputedStyle(frame).top),
+      length: el.offsetHeight - frame.offsetHeight
+    }
   })
 }
 
-async function scrollToEnd(page) {
-  await page.evaluate(() => window.scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' }))
-  await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollHeight - document.documentElement.clientHeight - window.scrollY)).toBeLessThanOrEqual(3)
+async function scrub(page, geometry, fraction) {
+  await scroll(page, geometry.start + geometry.length * fraction)
+  await expect.poll(() => page.locator('.mirror-transition').evaluate((el, target) => Math.abs(Number(el.dataset.progress) - target), fraction)).toBeLessThan(.002)
 }
 
 async function pixels(layer) {
   return layer.evaluate(canvas => {
-    const reduced = document.createElement('canvas')
-    reduced.width = 144
-    reduced.height = 96
-    const ctx = reduced.getContext('2d')
-    ctx.drawImage(canvas, 0, 0, reduced.width, reduced.height)
-    const data = ctx.getImageData(0, 0, reduced.width, reduced.height).data
+    const small = document.createElement('canvas')
+    small.width = 144
+    small.height = 96
+    const ctx = small.getContext('2d')
+    ctx.drawImage(canvas, 0, 0, small.width, small.height)
+    const data = ctx.getImageData(0, 0, small.width, small.height).data
     let hash = 0, weight = 0, horizontal = 0
     for (let i = 0; i < data.length; i += 4) {
       for (let j = 0; j < 4; j++) hash = (Math.imul(hash, 31) + data[i + j]) | 0
       weight += data[i + 3]
-      horizontal += (i / 4 % reduced.width) * data[i + 3]
+      horizontal += (i / 4 % small.width) * data[i + 3]
     }
-    return { hash, x: weight ? horizontal / weight / reduced.width : 0 }
+    return { hash, x: weight ? horizontal / weight / small.width : 0 }
   })
 }
 
-test('the drawn hand changes sides, then breaks the mirror only at the end of the document', async ({ page }) => {
+test('reaching each article holds its position between the translucent entrance and exit', async ({ page }) => {
   await openStage(page)
-  const crystal = page.locator('canvas.crystal-optics')
-  const cards = page.locator('canvas.card-flourish')
-  const title = page.locator('#finale-title')
-  await expect(page.locator('.home-stage-art :is(img,video)')).toHaveCount(0)
-  await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.62)
-  const initialFrame = (await pixels(crystal)).hash
-  await expect.poll(async () => (await pixels(crystal)).hash).not.toBe(initialFrame)
-  const travel = await page.evaluate(() => document.scrollingElement.scrollHeight - document.documentElement.clientHeight)
-  await page.mouse.wheel(0, Math.round(travel * .52))
-  await expect.poll(async () => (await pixels(cards)).x).toBeLessThan(.32)
-  await expect(title).toBeHidden()
-  const bounds = await crystal.boundingBox()
-  expect(bounds.y).toBe(0)
-  expect(bounds.height).toBe(800)
-  await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight - innerHeight - 24))
-  await expect.poll(async () => (await pixels(cards)).x).toBeCloseTo(.50, 1)
-  expect(await page.evaluate(() => window.stageBreaks)).toHaveLength(0)
-  await scrollToEnd(page)
-  await expect.poll(() => page.evaluate(() => window.stageBreaks.length)).toBe(1)
-  await expect(title).toBeHidden()
-  await expect(title).toBeVisible()
-  await expect(title).toBeInViewport()
-  const [impact] = await page.evaluate(() => window.stageBreaks)
-  expect(impact.distance).toBeLessThanOrEqual(3)
-  expect(impact.drawn).toBe(true)
-  expect(impact.clientX).toBeCloseTo(640)
-  await expect(page.locator('.mirror-transition')).toBeHidden()
-  const sequence = await page.evaluate(() => ({ phases: window.stagePhases, elapsed: window.stageImpacts[0] - window.stageBreaks[0].at }))
-  expect(sequence.phases).toEqual(['charge', 'cracks', 'impact', 'shards'])
-  expect(sequence.elapsed).toBeGreaterThan(1900)
-  for (const layer of [cards, crystal]) {
-    const frame = await pixels(layer)
-    expect(frame.x).toBeGreaterThan(0)
-    await expect.poll(async () => (await pixels(layer)).hash).not.toBe(frame.hash)
-  }
-  await page.mouse.wheel(0, -travel - 200)
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
-  await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.62)
-  await expect(title).toBeHidden()
-  await scrollToEnd(page)
-  await expect.poll(() => page.evaluate(() => window.stageBreaks.length)).toBe(2)
+  const rows = page.locator('[data-reading-track] > .article-row')
+  const row = rows.first()
+  const title = row.locator('.row-title-text')
+  const layout = await row.evaluate(el => {
+    const track = el.parentElement
+    return {
+      start: scrollY + track.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top),
+      hold: track.offsetHeight - el.offsetHeight
+    }
+  })
+  const opacity = () => title.evaluate(el => Number(getComputedStyle(el).opacity))
+  expect(layout.hold).toBeGreaterThan(150)
+  await scroll(page, layout.start - 290)
+  await expect(row).toHaveAttribute('data-reading-state', 'arriving')
+  await expect.poll(opacity).toBeGreaterThan(0)
+  await expect.poll(opacity).toBeLessThan(.95)
+  await scroll(page, layout.start + 20)
+  await expect(row).toHaveAttribute('data-reading-state', 'held')
+  await expect.poll(opacity).toBe(1)
+  const seat = await row.boundingBox()
+  const cards = page.locator('.card-flourish')
+  const handAtRest = (await pixels(cards)).x
+  await scroll(page, layout.start + layout.hold - 15)
+  await expect(row).toHaveAttribute('data-reading-state', 'held')
+  expect(Math.abs((await row.boundingBox()).y - seat.y)).toBeLessThan(2)
+  expect(Math.abs((await pixels(cards)).x - handAtRest)).toBeLessThan(.015)
+  await scroll(page, layout.start + layout.hold + 150)
+  await expect(row).toHaveAttribute('data-reading-state', 'leaving')
+  await expect.poll(opacity).toBeLessThan(.9)
+  const second = rows.nth(1)
+  expect(Math.abs((await second.boundingBox()).x - seat.x)).toBeGreaterThan(150)
+  await scroll(page, layout.start + layout.hold / 2)
+  await expect(row).toHaveAttribute('data-reading-state', 'held')
+  await expect.poll(opacity).toBe(1)
 })
 
-test('leaving the footer during the charge cancels the reveal and returning deals again', async ({ page }) => {
+test('scrubbing the finale holds and reverses the same glass cuts, impact and shards', async ({ page }) => {
   await openStage(page)
-  await scrollToEnd(page)
+  const range = await runway(page)
   const mirror = page.locator('.mirror-transition')
-  await expect(mirror).toHaveAttribute('data-phase', 'charge')
-  await page.evaluate(() => window.scrollBy(0, -280))
+  const title = page.locator('#finale-title')
+  const cards = page.locator('.card-flourish')
+  const crystal = page.locator('.crystal-optics')
+  expect(range.length).toBeGreaterThan(650)
+  await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.62)
+  await scroll(page, range.start * .53)
+  await expect.poll(async () => (await pixels(cards)).x).toBeLessThan(.32)
   await expect(mirror).toBeHidden()
-  await expect(page.locator('#finale-title')).toBeHidden()
-  expect(await page.evaluate(() => window.stageImpacts)).toHaveLength(0)
-  await scrollToEnd(page)
-  await expect(page.locator('#finale-title')).toBeVisible()
-  expect(await page.evaluate(() => window.stageBreaks)).toHaveLength(2)
-  expect(await page.evaluate(() => window.stageImpacts)).toHaveLength(1)
-})
-
-test('article ink disperses as independently placed entries leave the reading area', async ({ page }) => {
-  await openStage(page)
-  const rows = page.locator('.article-row')
-  const title = rows.first().locator('.row-title-text[data-stage-ink]')
-  const positions = await rows.evaluateAll(items => items.slice(0, 3).map(el => el.getBoundingClientRect().left))
-  expect(Math.max(...positions) - Math.min(...positions)).toBeGreaterThan(200)
-  async function placeTitle(fraction) {
-    await title.evaluate((el, f) => window.scrollBy(0, el.getBoundingClientRect().top - innerHeight * f), fraction)
+  await scrub(page, range, .19)
+  await expect(mirror).toHaveAttribute('data-phase', 'charge')
+  await expect.poll(async () => (await pixels(cards)).x).toBeCloseTo(.50, 1)
+  await expect(title).toBeHidden()
+  await scrub(page, range, .65)
+  await expect(mirror).toHaveAttribute('data-phase', 'cracks')
+  const cracks = await pixels(mirror)
+  // Let more than the old timed charge elapse without any scroll input.
+  await page.waitForTimeout(2400)
+  expect(await pixels(mirror)).toEqual(cracks)
+  await expect(title).toBeHidden()
+  await scrub(page, range, .755)
+  await expect(mirror).toHaveAttribute('data-phase', 'impact')
+  await scrub(page, range, .87)
+  await expect(mirror).toHaveAttribute('data-phase', 'shards')
+  const shards = await pixels(mirror)
+  const ink = () => title.evaluate(el => getComputedStyle(el).opacity)
+  await expect.poll(ink).not.toBe('1')
+  await scrub(page, range, 1)
+  await expect(mirror).toBeHidden()
+  await expect(title).toBeInViewport()
+  await expect.poll(ink).toBe('1')
+  for (const layer of [cards, crystal]) {
+    const captured = (await pixels(layer)).hash
+    await expect.poll(async () => (await pixels(layer)).hash).not.toBe(captured)
   }
-  await placeTitle(.46)
-  await expect.poll(() => title.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
-  await placeTitle(.09)
-  await expect.poll(() => title.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(.1)
-  await page.locator('.hero-motion-toggle').click()
-  await expect.poll(() => title.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  await scrub(page, range, .87)
+  expect(await pixels(mirror)).toEqual(shards)
+  await scrub(page, range, .65)
+  expect(await pixels(mirror)).toEqual(cracks)
+  await expect(title).toBeHidden()
+  await scrub(page, range, 0)
+  await expect(mirror).toBeHidden()
 })
 
-test('the pause control freezes drawing and preserves access to the articles', async ({ page }) => {
+test('pausing mid-fracture restores readable text and resuming keeps the scroll position', async ({ page }) => {
   await openStage(page)
-  await page.locator('.hero-motion-toggle').click()
-  const crystal = page.locator('canvas.crystal-optics')
-  const frozen = (await pixels(crystal)).hash
-  await page.mouse.move(100, 310)
-  await page.mouse.wheel(0, 250)
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
-  expect((await pixels(crystal)).hash).toBe(frozen)
-  await page.locator('.hero-motion-toggle').click()
-  await expect.poll(async () => (await pixels(crystal)).hash).not.toBe(frozen)
-  await page.locator('.hero-link').first().click()
+  const range = await runway(page)
+  await scrub(page, range, .55)
+  const toggle = page.locator('.hero-motion-toggle')
+  await toggle.click()
+  const mirror = page.locator('.mirror-transition')
+  await expect(mirror).toBeHidden()
+  await expect(page.locator('#finale-title')).toBeVisible()
+  const crystal = page.locator('.crystal-optics')
+  const frozen = await pixels(crystal)
+  await page.mouse.move(71, 370)
+  await page.waitForTimeout(170)
+  expect(await pixels(crystal)).toEqual(frozen)
+  await toggle.click()
+  await expect(mirror).toHaveAttribute('data-phase', 'cracks')
+  await expect(page.locator('#finale-title')).toBeHidden()
+  await scrub(page, range, 1)
+  await page.locator('#finale-title a').click()
   await expect(page).toHaveURL(/\/article\//)
   await expect(page.locator('.home-stage-art')).toHaveCount(0)
 })
 
-test('reduced motion keeps the illustrated stage still and opens the footer story directly', async ({ page }) => {
+test('reduced motion removes the sticky runway and leaves the footer story readable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openStage(page)
-  const crystal = page.locator('canvas.crystal-optics')
-  const initial = (await pixels(crystal)).hash
-  await scrollToEnd(page)
+  const crystal = page.locator('.crystal-optics')
+  const frozen = await pixels(crystal)
+  await expect(page.locator('.finale-frame')).toHaveCSS('position', 'relative')
+  await expect(page.locator('.article-row').first()).toHaveCSS('position', 'relative')
+  await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight))
   await expect(page.locator('#finale-title')).toBeInViewport()
-  expect((await pixels(crystal)).hash).toBe(initial)
-  expect(await page.evaluate(() => window.stageBreaks)).toHaveLength(0)
+  expect(await pixels(crystal)).toEqual(frozen)
+  await expect(page.locator('.mirror-transition')).toBeHidden()
   await expect(page.locator('.hero-motion-toggle')).toHaveCount(0)
+})
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  test('a touch drag advances the mirror, holds on release, and can scrub backwards', async ({ page }) => {
+    await openStage(page)
+    const range = await runway(page)
+    await scrub(page, range, .35)
+    const mirror = page.locator('.mirror-transition')
+    const session = await page.context().newCDPSession(page)
+    async function drag(from, to) {
+      await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: 175, y: from}]})
+      for (let i = 1; i <= 9; i++) {
+        await session.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: 175, y: from + (to - from) * i / 9}]})
+        await page.waitForTimeout(24)
+      }
+      await page.waitForTimeout(180)
+      await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+    }
+    const progress = () => mirror.evaluate(el => Number(el.dataset.progress))
+    await drag(630, 360)
+    await expect.poll(progress).toBeGreaterThan(.45)
+    await page.waitForTimeout(200)
+    const held = await progress()
+    await page.waitForTimeout(500)
+    expect(await progress()).toBe(held)
+    await drag(370, 600)
+    await expect.poll(progress).toBeLessThan(held - .1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    await scrub(page, range, 1)
+    await page.locator('#finale-title a').tap()
+    await expect(page).toHaveURL(/\/article\//)
+  })
 })

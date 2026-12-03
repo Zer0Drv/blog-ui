@@ -53,6 +53,7 @@ const publicCopy = {
   featured: ['给你的底牌', 'Your ace', '君に渡す切り札'],
   readArticle: ['翻开这篇', 'Open the story', 'この一篇を開く'],
   scrollToArticles: ['直接看文章', 'Skip to the stories', '記事一覧へ'],
+  scrollToFracture: ['继续滚动，击碎镜面', 'Scroll to break the mirror', 'スクロールで鏡を砕く'],
   pauseBannerMotion: ['暂停舞台动效', 'Pause stage motion', '舞台の動きを止める'],
   resumeBannerMotion: ['继续舞台动效', 'Resume stage motion', '舞台の動きを再開'],
   latestArticles: ['桌上的文章', 'On the table', '記事をめくる'],

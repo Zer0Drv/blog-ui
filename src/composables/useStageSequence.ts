@@ -1,5 +1,10 @@
-import { nextTick, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import { prefersReducedMotion } from '../preferences'
+import { mirrorImpactAt } from '../ui/motion/mirrorTimeline'
+
+function fraction(value: number) {
+  return Math.max(0, Math.min(1, value))
+}
 
 export function useStageSequence(
   home: Readonly<Ref<HTMLElement | null>>,
@@ -7,148 +12,115 @@ export function useStageSequence(
   paused: Readonly<Ref<boolean>>
 ) {
   const progress = ref(0)
-  const revealed = ref(false)
+  const finaleProgress = ref(0)
   const readingVeil = ref(0)
+  const revealed = computed(() => hasFinale.value && finaleProgress.value >= mirrorImpactAt)
+  const release = computed(() => {
+    const t = fraction((finaleProgress.value - mirrorImpactAt) / (1 - mirrorImpactAt))
+    return t * t * (3 - 2 * t)
+  })
 
   watch([home, hasFinale, paused, prefersReducedMotion], ([element, finale, stopped, reduced], _, onCleanup) => {
     if (!element) return
     const scene = element
-    const page = document.scrollingElement ?? document.documentElement
-    const footer = scene.closest('.site-layout')?.querySelector<HTMLElement>('.site-footer')
     const header = scene.closest('.site-layout')?.querySelector<HTMLElement>('.site-bar')
-    let alive = true
-    let frame = 0
-    let revealFrame = 0
-    let lastFrame = 0
-    let travel = 0
-    let listTop = 0
-    let listBottom = 0
-    let target = 0
-    let charging = false
-    let armed = true
+    const track = finale ? scene.querySelector<HTMLElement>('.stage-finale') : null
+    const seat = track?.querySelector<HTMLElement>('.finale-frame')
+    const list = scene.querySelector<HTMLElement>('#article-index')
     const still = stopped || reduced
+    let runwayStart = 0, runwayLength = 1, listTop = 0, listBottom = 0
+    let holds: { start: number; length: number }[] = []
+    let cameraTravel = 1
+    let previous: number | undefined
+    let active = true
 
-    function remaining() {
-      return Math.max(0, travel - Math.max(0, window.scrollY))
+    function cameraDistance(scroll: number) {
+      let distance = scroll
+      for (const hold of holds) {
+        if (scroll <= hold.start) break
+        distance -= Math.min(scroll - hold.start, hold.length)
+      }
+      return distance
     }
 
-    function shadeReadingArea() {
-      const height = window.innerHeight
+    function read(force = false) {
       const y = window.scrollY
+      const height = window.innerHeight
       readingVeil.value = listBottom > listTop
-        ? Math.max(0, Math.min(1, (y + height - listTop) / (height * .48), (listBottom - y) / (height * .45)))
+        ? fraction(Math.min((y + height - listTop) / (height * .48), (listBottom - y) / (height * .45)))
         : 0
-    }
-
-    function syncGeometry() {
-      const headerHeight = header?.offsetHeight ?? 0
-      const footerHeight = footer?.offsetHeight ?? 0
-      scene.style.setProperty('--stage-header-height', headerHeight + 'px')
-      scene.style.setProperty('--stage-footer-height', footerHeight + 'px')
-      travel = Math.max(0, page.scrollHeight - page.clientHeight)
-      const list = scene.querySelector('#article-index')?.getBoundingClientRect()
-      listTop = list ? list.top + window.scrollY : 0
-      listBottom = list ? list.bottom + window.scrollY : 0
-      shadeReadingArea()
-      target = travel ? 1 - Math.min(travel, remaining()) / travel : 0
-      if (!stopped && !frame) progress.value = target
-      onScroll()
-    }
-
-    function cancelCharge() {
-      if (!charging) return
-      charging = false
-      armed = true
-      window.dispatchEvent(new Event('blog:mirror-cancel'))
-    }
-
-    function showStory() {
-      if (!charging) return
-      charging = false
-      revealed.value = alive && finale && remaining() <= 3
-      armed = !revealed.value
-    }
-
-    function finish() {
-      revealFrame = 0
-      if (!alive || !finale || !armed || !travel || remaining() > 3) return
-      armed = false
-      if (!still && !document.hidden) {
-        charging = true
-        const unhandled = window.dispatchEvent(new CustomEvent('blog:mirror-transition', {
-          cancelable: true,
-          detail: { clientX: page.clientWidth / 2, clientY: window.innerHeight * .46 }
-        }))
-        if (unhandled) showStory()
-      } else {
-        revealed.value = true
+      if (!stopped) progress.value = fraction(cameraDistance(y) / cameraTravel)
+      // CSS layout may land between two scrollable pixels at either end of the pin.
+      const distance = y - runwayStart
+      let position = 0
+      if (track && distance > 1) {
+        position = distance >= runwayLength - 1 ? 1 : distance / runwayLength
+      }
+      finaleProgress.value = position
+      if (track && !still && !document.hidden && (force || position !== previous)) {
+        previous = position
+        // Capture the art after Vue has placed the cards and seal at this scroll position.
+        void nextTick(() => {
+          if (active && previous === position) {
+            window.dispatchEvent(new CustomEvent('blog:mirror-scrub', { detail: { progress: position } }))
+          }
+        })
       }
     }
 
-    function advance(time: number) {
-      frame = 0
-      const dt = lastFrame ? Math.min(48, time - lastFrame) : 16
-      lastFrame = time
-      const eased = progress.value + (target - progress.value) * (1 - Math.exp(-dt / 40))
-      progress.value = Math.abs(target - eased) < .0007 ? target : eased
-      if (progress.value !== target) {
-        frame = requestAnimationFrame(advance)
+    function measure() {
+      const bar = header?.offsetHeight ?? 0
+      scene.style.setProperty('--stage-header-height', bar + 'px')
+      const y = window.scrollY
+      const listBounds = scene.querySelector('#article-index')?.getBoundingClientRect()
+      listTop = listBounds ? listBounds.top + y : 0
+      listBottom = listBounds ? listBounds.bottom + y : 0
+      if (track && seat) {
+        const bounds = track.getBoundingClientRect()
+        runwayStart = bounds.top + y - bar
+        runwayLength = Math.max(1, bounds.height - seat.getBoundingClientRect().height)
       } else {
-        lastFrame = 0
-        if (finale && armed && !revealFrame && remaining() <= 3) {
-          // Let the procedural layers paint the face-up ace before copying their pixels.
-          void nextTick(() => {
-            if (alive && !revealFrame) revealFrame = requestAnimationFrame(() => { revealFrame = requestAnimationFrame(finish) })
-          })
-        }
+        const page = document.scrollingElement ?? document.documentElement
+        runwayStart = Math.max(1, page.scrollHeight - page.clientHeight)
       }
+      // Pause the camera's journey for the same physical distance as the sticky story.
+      // Foil, refraction and mist continue moving independently of that journey.
+      holds = []
+      for (const row of scene.querySelectorAll<HTMLElement>('[data-reading-track] > .article-row')) {
+        const style = getComputedStyle(row)
+        if (style.position !== 'sticky' || !row.parentElement) continue
+        const bounds = row.parentElement.getBoundingClientRect()
+        const length = bounds.height - row.getBoundingClientRect().height
+        if (length > 0) holds.push({ start: bounds.top + y - parseFloat(style.top), length })
+      }
+      cameraTravel = Math.max(1, cameraDistance(runwayStart))
+      read(true)
     }
 
     function onScroll() {
-      shadeReadingArea()
-      if (!travel) return
-      const distance = remaining()
-      if (distance > 3) cancelCharge()
-      if (distance > Math.min(150, window.innerHeight * .18)) {
-        if (revealed.value) window.dispatchEvent(new Event('blog:mirror-cancel'))
-        revealed.value = false
-        armed = true
-      }
-      target = 1 - Math.min(travel, distance) / travel
-      if (still) {
-        if (!stopped) progress.value = target
-        if (distance <= 3) finish()
-        return
-      }
-      if (!frame) frame = requestAnimationFrame(advance)
+      read()
+    }
+    function resume() {
+      if (!document.hidden) measure()
     }
 
-    if (!finale) revealed.value = false
-    armed = !revealed.value
-    window.addEventListener('blog:mirror-impact', showStory)
-    window.addEventListener('blog:mirror-interrupted', showStory)
-    syncGeometry()
-    const size = typeof ResizeObserver === 'function' ? new ResizeObserver(syncGeometry) : undefined
-    size?.observe(scene)
-    if (footer) size?.observe(footer)
-    if (header) size?.observe(header)
+    measure()
+    const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
+    for (const part of [scene, header, list, track, seat]) if (part) sizes?.observe(part)
     window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', syncGeometry)
-    window.addEventListener('pageshow', syncGeometry)
+    window.addEventListener('resize', measure)
+    window.addEventListener('pageshow', measure)
+    document.addEventListener('visibilitychange', resume)
     onCleanup(() => {
-      alive = false
-      cancelCharge()
-      if (revealed.value) window.dispatchEvent(new Event('blog:mirror-cancel'))
-      cancelAnimationFrame(frame)
-      cancelAnimationFrame(revealFrame)
-      size?.disconnect()
+      active = false
+      sizes?.disconnect()
+      window.dispatchEvent(new Event('blog:mirror-cancel'))
       window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', syncGeometry)
-      window.removeEventListener('pageshow', syncGeometry)
-      window.removeEventListener('blog:mirror-impact', showStory)
-      window.removeEventListener('blog:mirror-interrupted', showStory)
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('pageshow', measure)
+      document.removeEventListener('visibilitychange', resume)
     })
   }, { flush: 'post', immediate: true })
 
-  return { progress, revealed, readingVeil }
+  return { progress, finaleProgress, release, revealed, readingVeil }
 }
