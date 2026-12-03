@@ -52,7 +52,7 @@ function rosette(ctx: Brush, x: number, y: number, radius: number, petals: numbe
   ctx.stroke()
 }
 
-function frame(ctx: Brush, inset: number, radius: number, color: string, weight: number) {
+function frame(ctx: Brush, inset: number, radius: number, color: string | CanvasGradient, weight: number) {
   ctx.beginPath()
   ctx.roundRect(inset, inset, width - inset * 2, height - inset * 2, radius)
   ctx.strokeStyle = color
@@ -170,7 +170,24 @@ function engraving(rank?: string, suit?: Suit) {
   paper.addColorStop(1, rank ? '#ceab79' : '#291d32')
   ctx.fillStyle = paper
   ctx.fillRect(0, 0, width, height)
-  frame(ctx, 1, 5.4, '#b7925c', 1.6)
+  // Fine brushing is baked into the stock. The moving highlight is lit on the projected card.
+  ctx.strokeStyle = rank ? '#82554114' : '#fae2ba13'
+  ctx.lineWidth = .24
+  ctx.beginPath()
+  for (let n = 0; n < 106; n++) {
+    const x = (n * 37) % width
+    const y = (n * 23.7) % height
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + 3 + n % 14, y - .65)
+  }
+  ctx.stroke()
+  const foil = ctx.createLinearGradient(6, 5, 89, 110)
+  foil.addColorStop(0, '#ffefbb')
+  foil.addColorStop(.28, '#95704f')
+  foil.addColorStop(.46, '#f1dfb5')
+  foil.addColorStop(.69, '#b08a5e')
+  foil.addColorStop(1, '#ebce9b')
+  frame(ctx, 1.6, 5.4, foil, 2.4)
   if (rank && suit) drawFace(ctx, rank, suit)
   else drawBack(ctx)
   return canvas

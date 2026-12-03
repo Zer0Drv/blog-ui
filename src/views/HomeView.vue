@@ -4,6 +4,7 @@
       <CrystalOptics :progress="stageProgress" :paused="motionPaused" :revealed="revealed" />
       <CardFlourish :progress="stageProgress" :paused="motionPaused" :revealed="revealed" />
       <div class="stage-reading-veil" :style="{ opacity: readingVeil }"></div>
+      <div class="finale-reading-veil" :class="{ 'finale-reading-veil--visible': revealed }"></div>
       <HeroParticles :list="indexElement" :paused="motionPaused" :revealed="revealed" />
     </div>
     <button v-if="!prefersReducedMotion" type="button" class="hero-motion-toggle" :aria-label="motionLabel" :title="motionLabel"
@@ -15,9 +16,9 @@
       <div class="hero-inner">
         <div class="hero-copy">
           <p class="hero-kicker">{{ t('public.openingKicker') }}</p>
-          <h1 id="home-title">{{ t('public.openingLine') }}</h1>
+          <h1 id="home-title" data-stage-ink>{{ t('public.openingLine') }}</h1>
           <p v-if="initialLoading" class="hero-summary" role="status">{{ t('public.loading') }}</p>
-          <p v-else class="hero-summary">{{ t(prefersReducedMotion || motionPaused ? 'public.openingStill' : 'public.openingChallenge') }}</p>
+          <p v-else class="hero-summary" data-stage-ink>{{ t(prefersReducedMotion || motionPaused ? 'public.openingStill' : 'public.openingChallenge') }}</p>
           <div v-if="featured" class="hero-footer flex flex-wrap items-center gap-4">
             <RouterLink class="hero-link" :to="articlePath(featured)">
               {{ t('public.readArticle') }} <span aria-hidden="true">↗</span>
@@ -31,12 +32,40 @@
 
     <div v-if="!initialLoading" ref="indexElement" class="home-index" id="article-index">
       <section class="index-main min-w-0" aria-labelledby="articles-heading" :aria-busy="loading">
-        <div class="index-heading">
-          <component :is="showHero ? 'h2' : 'h1'" id="articles-heading">{{ t('public.latestArticles') }}</component>
-          <form class="quick-search" role="search" :aria-label="t('public.filterArticles')" @submit.prevent="applyQuery">
-            <input v-model="keyword" type="search" :placeholder="t('public.searchTitle')" :aria-label="t('public.searchTitle')" @search="clearQueryIfEmpty">
-            <button type="submit" class="search-button">{{ t('nav.search') }}</button>
-          </form>
+        <div class="index-tools">
+          <div class="index-heading">
+            <component :is="showHero ? 'h2' : 'h1'" id="articles-heading" data-stage-ink>{{ t('public.latestArticles') }}</component>
+            <form class="quick-search" role="search" :aria-label="t('public.filterArticles')" @submit.prevent="applyQuery">
+              <input v-model="keyword" type="search" :placeholder="t('public.searchTitle')" :aria-label="t('public.searchTitle')" @search="clearQueryIfEmpty">
+              <button type="submit" class="search-button">{{ t('nav.search') }}</button>
+            </form>
+          </div>
+          <aside class="index-filters" :aria-label="t('public.filterArticles')">
+            <div class="filter-section">
+              <div class="filter-heading">
+                <label for="home-category">{{ t('public.categories') }}</label>
+                <button v-if="categoryId != null" type="button" class="text-button" @click="onCategoryFilter(null)">{{ t('public.clear') }}</button>
+              </div>
+              <select v-if="categoryOptions.length" id="home-category" v-model="categoryId" @change="loadFirstPage">
+                <option :value="null">{{ t('public.allCategories') }}</option>
+                <option v-for="category in categoryOptions" :key="category.id" :value="category.id">{{ category.label }}</option>
+              </select>
+              <p v-else class="filter-empty">{{ t('public.noCategories') }}</p>
+            </div>
+            <div class="filter-section">
+              <div class="filter-heading">
+                <h2>{{ t('public.tags') }}</h2>
+                <button v-if="tagId != null" type="button" class="text-button" @click="onTagFilter(null)">{{ t('public.clear') }}</button>
+              </div>
+              <ul v-if="tags.length" class="tag-list">
+                <li v-for="tag in tags" :key="tag.id">
+                  <button type="button" class="filter-button" :aria-pressed="tagId === tag.id"
+                    @click="onTagFilter(tagId === tag.id ? null : tag.id)">{{ tag.name }}</button>
+                </li>
+              </ul>
+              <p v-else class="filter-empty">{{ t('public.noTags') }}</p>
+            </div>
+          </aside>
         </div>
 
         <div v-if="failed" class="index-state" role="alert">
@@ -59,10 +88,10 @@
                   <span v-if="byline(article)">{{ byline(article) }}</span>
                 </div>
                 <h3 class="row-title"><RouterLink :to="articlePath(article)">
-                  <span class="row-title-text">{{ article.title }}</span>
+                  <span class="row-title-text" data-stage-ink>{{ article.title }}</span>
                   <span class="row-title-arrow" aria-hidden="true">↗</span>
                 </RouterLink></h3>
-                <p v-if="article.summary" class="row-summary">{{ article.summary }}</p>
+                <p v-if="article.summary" class="row-summary" data-stage-ink>{{ article.summary }}</p>
                 <ul v-if="article.tags?.length" class="row-tags" :aria-label="t('public.tags')">
                   <li v-for="tag in article.tags" :key="tag.id">
                     <button type="button" class="filter-button" :aria-pressed="tagId === tag.id"
@@ -80,39 +109,12 @@
           class="index-pager" :total="total" :page-sizes="[10, 20, 50]" show-total
           @current-change="load" @size-change="loadFirstPage" />
       </section>
-
-      <aside class="index-filters" :aria-label="t('public.filterArticles')">
-        <div class="filter-section">
-          <div class="filter-heading">
-            <label for="home-category">{{ t('public.categories') }}</label>
-            <button v-if="categoryId != null" type="button" class="text-button" @click="onCategoryFilter(null)">{{ t('public.clear') }}</button>
-          </div>
-          <select v-if="categoryOptions.length" id="home-category" v-model="categoryId" @change="loadFirstPage">
-            <option :value="null">{{ t('public.allCategories') }}</option>
-            <option v-for="category in categoryOptions" :key="category.id" :value="category.id">{{ category.label }}</option>
-          </select>
-          <p v-else class="filter-empty">{{ t('public.noCategories') }}</p>
-        </div>
-        <div class="filter-section">
-          <div class="filter-heading">
-            <h2>{{ t('public.tags') }}</h2>
-            <button v-if="tagId != null" type="button" class="text-button" @click="onTagFilter(null)">{{ t('public.clear') }}</button>
-          </div>
-          <ul v-if="tags.length" class="tag-list">
-            <li v-for="tag in tags" :key="tag.id">
-              <button type="button" class="filter-button" :aria-pressed="tagId === tag.id"
-                @click="onTagFilter(tagId === tag.id ? null : tag.id)">{{ tag.name }}</button>
-            </li>
-          </ul>
-          <p v-else class="filter-empty">{{ t('public.noTags') }}</p>
-        </div>
-      </aside>
     </div>
     <section v-if="featured" class="stage-finale" :class="{ 'stage-finale--open': showFinaleCopy }">
       <GlareHover class="finale-copy" :inert="!showFinaleCopy" :aria-hidden="!showFinaleCopy">
         <p class="hero-kicker">{{ t('public.featured') }}</p>
-        <h2 id="finale-title"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h2>
-        <p v-if="heroExcerpt" class="hero-summary">{{ heroExcerpt }}</p>
+        <h2 id="finale-title" data-stage-ink="finale"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h2>
+        <p v-if="heroExcerpt" class="hero-summary" data-stage-ink="finale">{{ heroExcerpt }}</p>
         <div class="hero-footer flex flex-wrap items-center justify-center gap-4">
           <RouterLink class="hero-link" :to="articlePath(featured)">{{ t('public.readArticle') }} <span aria-hidden="true">↗</span></RouterLink>
           <div v-if="byline(featured) || articleDate(featured)" class="hero-byline">
@@ -263,6 +265,7 @@ onMounted(() => {
 <style scoped lang="less">
 .home {
   --hero-muted: var(--muted);
+  --reading-ink: color-mix(in srgb, var(--text) 76%, var(--muted));
   --hero-kicker: var(--accent);
   --hero-marker: var(--metal);
   --hero-action-fill: var(--accent);
@@ -281,8 +284,13 @@ onMounted(() => {
 .home-stage-art > :deep(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
 .stage-reading-veil {
   position: absolute; inset: 0;
-  background: linear-gradient(90deg, transparent 13%, color-mix(in srgb, var(--background) 68%, transparent) 38%, color-mix(in srgb, var(--background) 88%, transparent) 68%, color-mix(in srgb, var(--background) 40%, transparent));
+  background: radial-gradient(ellipse at 48% 44%, color-mix(in srgb, var(--background) 70%, transparent), color-mix(in srgb, var(--background) 58%, transparent) 65%, color-mix(in srgb, var(--background) 32%, transparent));
 }
+.finale-reading-veil {
+  position: absolute; inset: 0; opacity: 0; transition: opacity 440ms ease-out;
+  background: radial-gradient(ellipse 42% 31% at 50% 46%, color-mix(in srgb, var(--background) 80%, transparent) 0%, color-mix(in srgb, var(--background) 56%, transparent) 52%, transparent 100%);
+}
+.finale-reading-veil--visible { opacity: 1; }
 .hero { position: relative; display: grid; align-items: center; min-height: max(520px, calc(100svh - var(--stage-header-height))); }
 .hero-inner, .home-index {
   width: min(100%, var(--site-width, 1440px));
@@ -312,11 +320,7 @@ onMounted(() => {
 }
 .finale-copy {
   position: relative; isolation: isolate; max-width: 760px; text-align: center; visibility: hidden; opacity: 0;
-  transform: translateY(10px); transition: opacity 360ms ease-out, transform 480ms var(--ease-out);
-}
-.finale-copy::before {
-  content: ''; position: absolute; inset: -18% -5%; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse, color-mix(in srgb, var(--background) 88%, transparent) 10%, transparent 75%);
+  transition: opacity 350ms ease-out;
 }
 .stage-finale--open .finale-copy { visibility: visible; opacity: 1; transform: none; }
 .finale-copy h2 { margin: 0; font-weight: 600; font-size: clamp(2.5rem, 5vw, 5rem); line-height: 1.15; text-wrap: balance; }
@@ -339,7 +343,7 @@ onMounted(() => {
 .hero h1 { max-width: 18ch; margin: 0; font-weight: 600; line-height: 1.13; font-size: clamp(3.1rem, 5.75vw, 5.8rem); letter-spacing: -.035em; text-wrap: balance; }
 .hero h1 a { color: inherit; text-decoration: none; }
 .hero h1 a:hover { text-decoration: underline; text-decoration-thickness: .045em; text-underline-offset: .13em; }
-.hero-summary { max-width: 59ch; margin: 19px 0 0; color: var(--hero-muted); font-size: clamp(.98rem, 1.35vw, 1.16rem); line-height: 1.6; }
+.hero-summary { max-width: 59ch; margin: 19px 0 0; color: var(--reading-ink); font-size: clamp(.98rem, 1.35vw, 1.16rem); line-height: 1.6; }
 .hero-footer { margin-top: 28px; }
 .hero-link {
   display: inline-flex;
@@ -364,21 +368,17 @@ onMounted(() => {
 .hero-byline { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--hero-muted); font-size: .88rem; }
 .hero-byline a { color: inherit; text-underline-offset: .22em; overflow-wrap: anywhere; }
 .home-index {
-  display: grid; grid-template-columns: minmax(0,1fr) minmax(150px,195px); align-items: start;
-  gap: clamp(22px,4vw,64px); padding-block: clamp(60px,10vh,130px);
-  padding-inline-start: clamp(65px,36vw,475px);
+  padding-block: clamp(64px,12vh,146px) clamp(48px,8vh,94px);
+}
+.index-tools {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(240px, .8fr);
+  align-items: start; gap: clamp(32px, 8vw, 128px);
+  margin: 0 4% clamp(60px, 11vh, 126px) 2%;
 }
 .article-row-copy, .index-heading, .index-filters, .index-pager {
   text-shadow: 0 1px 5px var(--background), 0 0 16px var(--background);
 }
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .article-row-copy { animation: page-float linear both; animation-timeline: view(); animation-range: entry 0% exit 100%; }
-    .home--paused .article-row-copy, .article-row:focus-within .article-row-copy { animation: none; }
-  }
-}
-@keyframes page-float { 0% { transform: translateY(12px); } 48% { transform: translateY(0); } 100% { transform: translateY(-10px); } }
-.index-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 12px; }
+.index-heading { display: grid; justify-items: start; gap: clamp(15px, 2.6vh, 28px); }
 .index-heading :is(h1, h2) { margin: 0; font-weight: 650; font-size: clamp(1.7rem, 3.55vw, 3.15rem); letter-spacing: -.045em; }
 .quick-search {
   display: flex;
@@ -404,7 +404,23 @@ onMounted(() => {
 .filter-button:disabled { cursor: default; opacity: .55; }
 .index-state { padding: 22px 0; border-top: 1px solid var(--border); color: var(--muted); }
 .article-results, .row-tags, .tag-list { list-style: none; padding: 0; margin: 0; }
-.article-row { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding-block: clamp(30px, 6vh, 70px); border-top: 1px solid color-mix(in srgb, var(--metal) 42%, transparent); gap: clamp(12px, 3vw, 30px); }
+.article-results > li {
+  --offset: 7%; --measure: 48%; --interval: 13vh;
+  width: var(--measure); margin-inline-start: var(--offset); margin-block-end: clamp(56px, var(--interval), 156px);
+}
+.article-results > li:nth-child(6n + 2) { --offset: 51%; --measure: 44%; --interval: 17vh; }
+.article-results > li:nth-child(6n + 3) { --offset: 21%; --measure: 49%; --interval: 10vh; }
+.article-results > li:nth-child(6n + 4) { --offset: 43%; --measure: 50%; --interval: 15vh; }
+.article-results > li:nth-child(6n + 5) { --offset: 1%; --measure: 45%; --interval: 11vh; }
+.article-results > li:nth-child(6n) { --offset: 34%; --measure: 47%; --interval: 16vh; }
+.article-row {
+  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; position: relative;
+  gap: clamp(12px, 2vw, 28px); padding-block-start: 19px;
+  &::before {
+    content: ''; position: absolute; inset: 0 auto auto 0; height: 1px; width: clamp(56px, 9vw, 125px);
+    background: linear-gradient(90deg, var(--metal) 0 15%, color-mix(in srgb, var(--metal) 45%, transparent) 15% 62%, transparent);
+  }
+}
 .article-row--with-cover { grid-template-columns: minmax(88px, 31%) minmax(0, 1fr); }
 .row-cover-link {
   display: block;
@@ -426,24 +442,20 @@ onMounted(() => {
   .row-title a { display: inline; }
   .row-title-arrow { display: none; }
 }
-.row-summary { margin: 9px 0 0; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.row-summary { margin: 9px 0 0; color: var(--reading-ink); line-height: 1.6; overflow-wrap: anywhere; }
 .row-tags, .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .row-tags { margin-top: 10px; }
 .row-tags .filter-button { min-height: 31px; padding-block: 4px; }
 .row-tags .filter-button span { margin-inline-end: 2px; }
 .index-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; border-top: 1px solid var(--border); padding-top: 16px; color: var(--muted); font-size: .88rem; }
-.index-filters { border-top: 1px solid var(--metal); margin-top: 11px; }
-.filter-section { padding-block: 15px 21px; border-bottom: 1px solid var(--border); }
+.index-filters { display: flex; flex-wrap: wrap; align-items: start; gap: 14px 20px; padding-top: 8px; border-top: 1px solid var(--metal); }
+.filter-section { flex: 1 1 135px; min-width: 0; }
 .filter-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; }
 .filter-heading label, .filter-heading h2 { margin: 0; font-weight: 750; font-size: .98rem; }
 .index-filters select { width: 100%; }
 .text-button { color: var(--accent); font: inherit; font-size: .83rem; background: transparent; border: 0; padding: 3px; text-decoration: underline; cursor: pointer; }
 .filter-empty { margin: 0; color: var(--muted); font-size: .88rem; }
 
-@media (max-width: 960px) {
-  .home-index { grid-template-columns: minmax(0,1fr); padding-inline-start: clamp(32px,19vw,150px); }
-  .index-filters { max-width: 520px; }
-}
 @media (max-width: 710px) {
   .stage-reading-veil { background: linear-gradient(100deg, color-mix(in srgb, var(--background) 68%, transparent), color-mix(in srgb, var(--background) 72%, transparent) 68%, color-mix(in srgb, var(--background) 35%, transparent)); }
   .hero { align-items: end; min-height: max(600px, calc(100svh - var(--stage-header-height))); }
@@ -452,12 +464,17 @@ onMounted(() => {
   .hero h1 { font-size: clamp(2.65rem, 10vw, 4.5rem); }
   .hero-summary { max-width: 43ch; }
   .home-index { padding-inline: var(--site-edge, 18px); padding-block: 70px 54px; }
-  .index-heading { padding-inline-end: 46px; }
-  .index-filters { margin-top: 0; }
-  .quick-search { width: 100%; }
+  .index-tools { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-inline: 0; margin-bottom: 50px; }
+  .index-heading { padding-inline-end: 44px; }
+  .index-filters { margin-right: 6%; }
+  .article-results > li:nth-child(n) { width: 91%; margin-inline-start: 0; margin-block-end: clamp(48px, 10vh, 80px); }
+  .article-results > li:nth-child(3n + 2) { width: 85%; margin-inline-start: 15%; }
+  .article-results > li:nth-child(3n) { width: 88%; margin-inline-start: 6%; }
+  .article-row--with-cover { grid-template-columns: minmax(65px, 26%) minmax(0, 1fr); }
   .index-pager { gap: 8px 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .finale-reading-veil { transition: none; }
   .hero-link span, .row-cover-link img { transition: none; transform: none !important; }
   .finale-copy { transition: none; transform: none; }
 }

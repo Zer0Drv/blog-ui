@@ -41,7 +41,7 @@ onMounted(() => {
       scene.reveal += ((props.revealed ? 1 : 0) - scene.reveal) * follow
       draw?.(scene)
     }
-    if (!props.revealed || scene.reveal < .999) frame = requestAnimationFrame(tick)
+    frame = requestAnimationFrame(tick)
   }
   function sync() {
     cancelAnimationFrame(frame)

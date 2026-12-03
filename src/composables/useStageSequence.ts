@@ -24,7 +24,8 @@ export function useStageSequence(
     let listTop = 0
     let listBottom = 0
     let target = 0
-    let armed = false
+    let charging = false
+    let armed = true
     const still = stopped || reduced
 
     function remaining() {
@@ -50,20 +51,38 @@ export function useStageSequence(
       listBottom = list ? list.bottom + window.scrollY : 0
       shadeReadingArea()
       target = travel ? 1 - Math.min(travel, remaining()) / travel : 0
-      if (!stopped) progress.value = target
-      revealed.value = finale && travel > 0 && remaining() <= 3
+      if (!stopped && !frame) progress.value = target
+      onScroll()
+    }
+
+    function cancelCharge() {
+      if (!charging) return
+      charging = false
+      armed = true
+      window.dispatchEvent(new Event('blog:mirror-cancel'))
+    }
+
+    function showStory() {
+      if (!charging) return
+      charging = false
+      revealed.value = alive && finale && remaining() <= 3
       armed = !revealed.value
     }
 
     function finish() {
-      if (!alive || !finale || !armed || remaining() > 3) return
+      revealFrame = 0
+      if (!alive || !finale || !armed || !travel || remaining() > 3) return
       armed = false
       if (!still && !document.hidden) {
-        window.dispatchEvent(new CustomEvent('blog:mirror-transition', {
+        charging = true
+        const unhandled = window.dispatchEvent(new CustomEvent('blog:mirror-transition', {
+          cancelable: true,
           detail: { clientX: page.clientWidth / 2, clientY: window.innerHeight * .46 }
         }))
+        if (unhandled) showStory()
+      } else {
+        revealed.value = true
       }
-      revealed.value = true
     }
 
     function advance(time: number) {
@@ -76,10 +95,10 @@ export function useStageSequence(
         frame = requestAnimationFrame(advance)
       } else {
         lastFrame = 0
-        if (finale && armed && remaining() <= 3) {
+        if (finale && armed && !revealFrame && remaining() <= 3) {
           // Let the procedural layers paint the face-up ace before copying their pixels.
           void nextTick(() => {
-            if (alive) revealFrame = requestAnimationFrame(() => { revealFrame = requestAnimationFrame(finish) })
+            if (alive && !revealFrame) revealFrame = requestAnimationFrame(() => { revealFrame = requestAnimationFrame(finish) })
           })
         }
       }
@@ -89,7 +108,9 @@ export function useStageSequence(
       shadeReadingArea()
       if (!travel) return
       const distance = remaining()
+      if (distance > 3) cancelCharge()
       if (distance > Math.min(150, window.innerHeight * .18)) {
+        if (revealed.value) window.dispatchEvent(new Event('blog:mirror-cancel'))
         revealed.value = false
         armed = true
       }
@@ -102,6 +123,10 @@ export function useStageSequence(
       if (!frame) frame = requestAnimationFrame(advance)
     }
 
+    if (!finale) revealed.value = false
+    armed = !revealed.value
+    window.addEventListener('blog:mirror-impact', showStory)
+    window.addEventListener('blog:mirror-interrupted', showStory)
     syncGeometry()
     const size = typeof ResizeObserver === 'function' ? new ResizeObserver(syncGeometry) : undefined
     size?.observe(scene)
@@ -112,12 +137,16 @@ export function useStageSequence(
     window.addEventListener('pageshow', syncGeometry)
     onCleanup(() => {
       alive = false
+      cancelCharge()
+      if (revealed.value) window.dispatchEvent(new Event('blog:mirror-cancel'))
       cancelAnimationFrame(frame)
       cancelAnimationFrame(revealFrame)
       size?.disconnect()
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', syncGeometry)
       window.removeEventListener('pageshow', syncGeometry)
+      window.removeEventListener('blog:mirror-impact', showStory)
+      window.removeEventListener('blog:mirror-interrupted', showStory)
     })
   }, { flush: 'post', immediate: true })
 

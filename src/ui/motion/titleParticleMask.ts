@@ -1,63 +1,82 @@
-type Point = { x: number; y: number }
-type Line = { text: string; left: number; centerY: number }
+type Line = { text: string; left: number; centerY: number; style: CSSStyleDeclaration }
+type Grain = { x: number; y: number; weight: number; spin: number; wind: number }
 
-// Capture the browser's actual wraps, including CJK lines and unbroken Latin titles.
-// The canvas only decorates a bounded excerpt of exceptionally long titles.
-export function sampleTitle(element: HTMLElement, mask: HTMLCanvasElement, budget: number): Point[] {
+export interface GlyphCloud {
+  atlas: HTMLCanvasElement
+  grains: Grain[]
+  cell: number
+  padding: number
+  scale: number
+}
+
+const padding = 3
+
+// Measure the rendered lines first so Chinese punctuation, Japanese wraps and
+// balanced headings land in the same place as their selectable counterparts.
+export function sampleTitle(element: HTMLElement, scale: number): GlyphCloud | null {
   const box = element.getBoundingClientRect()
-  const style = getComputedStyle(element)
-  const size = parseFloat(style.fontSize)
-  if (!size || !box.width || !box.height) return []
-  const lines: Line[] = []
+  if (!box.width || !box.height || box.width * box.height > 600000 || (element.textContent?.length ?? 0) > 1400) return null
   const range = document.createRange()
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  let remaining = 240
-  for (let node = walker.nextNode(); node && remaining > 0; node = walker.nextNode()) {
+  const lines: Line[] = []
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement) continue
+    const style = getComputedStyle(node.parentElement)
+    let line: Line | undefined
     let offset = 0
     for (const char of node.textContent ?? '') {
-      if (remaining === 0) break
-      remaining--
       range.setStart(node, offset)
       offset += char.length
       range.setEnd(node, offset)
       const rect = range.getBoundingClientRect()
       if (!rect.width) continue
-      const centerY = rect.top - box.top + rect.height / 2
-      const left = rect.left - box.left
-      const line = lines.at(-1)
-      if (line && Math.abs(line.centerY - centerY) < size * .55) {
-        line.text += char
-        line.left = Math.min(line.left, left)
-      } else {
-        lines.push({ text: char, left, centerY })
+      const centerY = rect.top - box.top + rect.height / 2 + padding
+      const left = rect.left - box.left + padding
+      if (!line || Math.abs(line.centerY - centerY) > 1) {
+        line = { text: '', left, centerY, style }
+        lines.push(line)
       }
+      line.text += char
+      line.left = Math.min(left, line.left)
     }
   }
-  if (!lines.length) return []
+  if (!lines.length) return null
 
-  mask.width = Math.min(1152, Math.ceil(box.width + 3))
-  mask.height = Math.min(512, Math.ceil(box.height + 3))
-  const ctx = mask.getContext('2d', { willReadFrequently: true })
-  if (!ctx) return []
-  ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-  ctx.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
-  const metrics = ctx.measureText('Hg国')
-  const baseline = ((metrics.fontBoundingBoxAscent ?? size * .8) - (metrics.fontBoundingBoxDescent ?? size * .2)) / 2
-  for (const line of lines) ctx.fillText(line.text, line.left, line.centerY + baseline)
-  const { width, height } = mask
+  const atlas = document.createElement('canvas')
+  atlas.width = Math.ceil((box.width + padding * 2) * scale)
+  atlas.height = Math.ceil((box.height + padding * 2) * scale)
+  const ctx = atlas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.scale(scale, scale)
+  for (const { text, left, centerY, style } of lines) {
+    ctx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+    ctx.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
+    ctx.fillStyle = style.color
+    const metrics = ctx.measureText(text)
+    const fontSize = parseFloat(style.fontSize)
+    const baseline = ((metrics.fontBoundingBoxAscent ?? fontSize * .8) - (metrics.fontBoundingBoxDescent ?? fontSize * .2)) / 2
+    ctx.fillText(text, left, centerY + baseline)
+  }
+
+  // Cut the actual ink into small complete tiles. Even the centre of a broad
+  // stroke travels with the cloud, and assembling the tiles reconstructs it.
+  const { width, height } = atlas
   const pixels = ctx.getImageData(0, 0, width, height).data
-  const points: Point[] = []
-  for (let y = 1; y < height - 1; y += 2) {
-    for (let x = 1; x < width - 1; x += 2) {
-      const i = (y * width + x) * 4 + 3
-      if (pixels[i] < 50) continue
-      const normalX = (pixels[i - 4] - pixels[i + 4]) / 255
-      const normalY = (pixels[i - width * 4] - pixels[i + width * 4]) / 255
-      if (Math.abs(normalX) + Math.abs(normalY) < .18) continue
-      // Scatter just beyond the strokes: the actual selectable ink stays on top.
-      points.push({ x: x + normalX * 2.35 + .5, y: y + normalY * 2.35 - 1.55 })
+  const cell = Math.max(3, Math.ceil(Math.sqrt(width * height / 1500)))
+  const grains: Grain[] = []
+  for (let y = 0; y < height; y += cell) {
+    for (let x = 0; x < width; x += cell) {
+      let alpha = 0
+      for (let row = y; row < Math.min(height, y + cell); row++) {
+        for (let col = x; col < Math.min(width, x + cell); col++) {
+          alpha += pixels[(row * width + col) * 4 + 3]
+        }
+      }
+      if (alpha < 24) continue
+      const seed = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
+      const noise = seed - Math.floor(seed)
+      grains.push({ x, y, weight: Math.min(1, alpha / (255 * cell * cell)), spin: noise * Math.PI * 2, wind: Math.cos(seed) })
     }
   }
-  if (points.length <= budget) return points
-  return Array.from({ length: budget }, (_, i) => points[Math.floor(i * points.length / budget)])
+  return grains.length ? { atlas, cell, grains, scale, padding } : null
 }

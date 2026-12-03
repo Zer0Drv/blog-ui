@@ -1,3 +1,5 @@
+import { drawOrbitSparks, engraveRings, makeFloor } from './summoningCircle'
+
 // The astrolabe uses millimetre-like model units. The crystal vertices are projected
 // from a separate 3D model so the stone can turn independently of the engraved rings.
 type Context = CanvasRenderingContext2D
@@ -268,43 +270,36 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
   if (background) drawAtmosphere(background, backdrop.width, backdrop.height, dark)
   const outerTicks = radialTicks(156, 97, 13), innerTicks = radialTicks(72, 72, 6)
   const star = makeStar(), seal = makeSeal()
+  const etching = engraveRings()
+  const drawFloor = makeFloor(w, h, dark)
   const brass = dark ? ['#563c3c', '#ffdc95', '#a87658', '#f3cc87', '#66423e'] :
     ['#795447', '#dbaf71', '#976b49', '#f3dca0', '#765246']
   const ink = dark ? '#d8ae7d' : '#836049'
   return ({ time, progress, pointerX, pointerY, reveal }: StageFrame) => {
     ctx.drawImage(backdrop, 0, 0, w, h)
     const narrow = w < 710
-    const crossing = smooth(.05, .57, progress), returnToCenter = smooth(.70, .97, progress)
-    const approachX = (narrow ? .58 : .745) - crossing * (narrow ? .47 : .53)
-    const approachY = (narrow ? .32 : .455) + crossing * (narrow ? .18 : .08)
-    const x = w * (approachX + (.5 - approachX) * returnToCenter) + pointerX * 7 * (1 - returnToCenter)
-    const y = h * (approachY + (.46 - approachY) * returnToCenter) + pointerY * 5 * (1 - returnToCenter)
+    const crossing = smooth(.035, .54, progress), returnToCenter = smooth(.75, .985, progress)
     const drift = crossing * (1 - returnToCenter)
-    const r = Math.min(w * (narrow ? .432 : .268), h * (narrow ? .249 : .385)) * (1 - .2 * drift)
+    const approachX = (narrow ? .57 : .75) + crossing * (narrow ? .29 : .12)
+    const approachY = (narrow ? .30 : .43) - crossing * (narrow ? .03 : .11)
+    const x = w * (approachX + (.5 - approachX) * returnToCenter + reveal * .31) + pointerX * 9
+    const y = h * (approachY + (.46 - approachY) * returnToCenter - reveal * .14) + pointerY * 6
+    const r = Math.min(w * (narrow ? .449 : .275), h * (narrow ? .256 : .408)) * (1 - .08 * drift - .14 * reveal)
     const scale = r / 100
     const yaw = time * .20 + progress * 3.4 + pointerX * .34
+    drawFloor(ctx, time, x, y, pointerX, pointerY, r * 1.28)
     ctx.save()
-    ctx.globalAlpha = (1 - .64 * drift) * (1 - reveal * .90)
+    ctx.globalAlpha = 1 - .32 * drift - .32 * reveal
     ctx.translate(x, y)
     ctx.scale(scale, scale)
     glow(ctx, 7, 1, 138, 107, dark ? '#d393a52e' : '#fff5e195')
-    glow(ctx, -4, 77, 85, 14, dark ? '#f0bc8733' : '#a67e7843')
-    // A plane of light catches and splits under the freely suspended stone.
-    ctx.save()
-    ctx.translate(0, 81)
-    const plane = 2 * sin(time * .26) + 2.5 * pointerX
-    ctx.rotate(plane * Math.PI / 180)
-    ctx.strokeStyle = dark ? '#edc18d86' : '#896c5778'
-    ctx.lineWidth = .48
-    ellipse(ctx, 0, 0, 90, 5.5)
-    ellipse(ctx, 0, 0, 70, 3.3)
-    ctx.restore()
 
     ctx.save()
-    ctx.rotate(-.1 + pointerX * .035 + .09 * returnToCenter)
-    ctx.scale(1, .88 + pointerY * .022)
+    ctx.rotate(-.1 + pointerX * .035 + .09 * returnToCenter + .08 * drift)
+    ctx.scale(1, .95 + pointerY * .022 - .12 * drift)
     const metal = ctx.createLinearGradient(-90, 65, 86, -72)
     brass.forEach((c, i) => metal.addColorStop(i / 4, c))
+    drawOrbitSparks(ctx, time, progress, dark)
     ctx.strokeStyle = dark ? '#281b24' : '#957868'
     ctx.lineWidth = 4.5
     ellipse(ctx, 0, 1.4, 99, 99)
@@ -312,52 +307,50 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     ctx.lineWidth = 3
     ellipse(ctx, 0, 0, 99, 99)
     ctx.lineWidth = .56
-    for (const radius of [101.6, 97.7, 91.7, 89.8, 79, 74, 61]) ellipse(ctx, 0, 0, radius, radius)
+    for (const radius of [101.6, 97.7, 92.5, 91.5, 80.6, 79, 74, 61]) ellipse(ctx, 0, 0, radius, radius)
     ctx.save()
     ctx.rotate(time * .063 + progress * 2.38 + pointerX * .1)
     ctx.strokeStyle = ink
     ctx.lineWidth = .42
     ctx.stroke(outerTicks)
-    for (let i = 0; i < 12; i++) {
-      ctx.save()
-      ctx.rotate(i * turn / 12)
-      // Small alchemical punches occupy the space between major degree divisions.
-      ctx.strokeStyle = ink
-      ctx.lineWidth = .43
-      ctx.beginPath()
-      ctx.moveTo(-2.8, -83)
-      ctx.lineTo(0, -87.5)
-      ctx.lineTo(2.8, -83)
-      ctx.closePath()
-      if (i % 2) { ctx.moveTo(-2.8, -84.7); ctx.lineTo(2.8, -84.7) }
-      if (i % 3 === 0) { ctx.moveTo(0, -83); ctx.lineTo(0, -80.4) }
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.arc(0, 0, 85.4, -1.50, -1.21)
-      ctx.stroke()
-      ctx.translate(0, -93)
-      ctx.fillStyle = metal
-      if (i % 3 === 0) {
-        ctx.scale(.69, .69)
-        ctx.fill(star)
-        ctx.stroke(star)
-      } else {
-        ctx.beginPath()
-        ctx.arc(0, 0, 1.2, 0, turn)
-        ctx.fill()
-      }
-      ctx.restore()
-    }
+    // Line the punch in dark metal, then catch its bevel with a displaced leaf edge.
+    ctx.save()
+    ctx.translate(.12, .34)
+    ctx.strokeStyle = dark ? '#251326' : '#7b5147'
+    ctx.lineWidth = 1.56
+    ctx.stroke(etching.runes)
+    ctx.restore()
+    ctx.strokeStyle = dark ? '#ffda9b' : '#8c542d'
+    ctx.lineWidth = .8
+    ctx.stroke(etching.runes)
+    ctx.strokeStyle = metal
+    ctx.lineWidth = .52
+    ctx.stroke(etching.satellites)
     ctx.restore()
     ctx.save()
     ctx.rotate(-time * .089 - progress * 2.84 + pointerY * .08)
     ctx.strokeStyle = metal
     ctx.lineWidth = .51
     ctx.stroke(seal)
+    ctx.strokeStyle = dark ? '#e5bfa086' : '#9b716786'
+    ctx.lineWidth = .39
+    ctx.stroke(etching.constellations)
     ctx.lineWidth = .31
     ctx.stroke(innerTicks)
     ctx.restore()
     ctx.restore()
+    ctx.restore()
+    // The quartz passes diagonally under the seal, returns for the last cut,
+    // then drifts out into a separate pool of light on the other side of the title.
+    const quartzX = (narrow ? .56 : .73) - crossing * (narrow ? .36 : .49)
+    const quartzY = (narrow ? .30 : .41) + crossing * (narrow ? .31 : .23)
+    const gx = w * (quartzX + (.5 - quartzX) * returnToCenter - reveal * .31) + pointerX * 14
+    const gy = h * (quartzY + (.45 - quartzY) * returnToCenter + reveal * .17) + pointerY * 10
+    ctx.save()
+    ctx.globalAlpha = 1 - .34 * drift - .23 * reveal
+    ctx.translate(gx, gy)
+    ctx.scale(scale, scale)
+    glow(ctx, 0, 2, 62, 76, dark ? '#ca85b336' : '#fff2dba4')
     const cast = pointerX * 28 + sin(time * .33) * 13 + progress * 22
     const bob = sin(time * .67) * 2.8
     beam(ctx, -5, -17 + bob, -79 - cast, 36 + pointerY * 13, 4.9, dark ? '#e9c5f15a' : '#a489bc56')

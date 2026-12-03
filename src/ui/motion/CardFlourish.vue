@@ -21,7 +21,7 @@ function ease(value: number, from: number, to: number) {
 
 function mix(from: number, to: number, weight: number) { return from + (to - from) * weight }
 
-function pose(index: number, progress: number, time: number, width: number, height: number) {
+function pose(index: number, progress: number, time: number, width: number, height: number, aftermath: number) {
   const compact = width < 710
   const cardWidth = compact ? Math.min(65, Math.max(43, width * .124)) : Math.min(116, Math.max(70, width * .081))
   const travel = ease(progress, .025 + index * .015, .58 + index * .015)
@@ -32,7 +32,7 @@ function pose(index: number, progress: number, time: number, width: number, heig
   const endX = mix(mix(compact ? .76 : .735, compact ? .18 : .16, travel), .50, landing)
   const endY = mix(mix(compact ? .39 : .64, compact ? .35 : .54, travel) - crossing * .135, .46, landing)
   const turn = index === 2 ? 1 : 0
-  return {
+  const card = {
     x: width * endX + fan * (indexFromMiddle * cardWidth * (.57 + crossing * .28) + Math.sin(time * .69 + index) * 2.4),
     y: height * endY + fan * (Math.abs(indexFromMiddle) * cardWidth * .085 + Math.sin(time * .91 + index * .79) * 4.1),
     width: cardWidth * mix(1 - crossing * .1, 1.12, landing),
@@ -42,12 +42,26 @@ function pose(index: number, progress: number, time: number, width: number, heig
       + fan * (indexFromMiddle * .085 + Math.sin(time * .57 + index) * .038),
     alpha: index === 2 ? 1 : 1 - ease(progress, .79, .935)
   }
+  // Once the ace breaks the mirror the three loose cards drift to different wings.
+  if (aftermath > 0) {
+    const orbit = time * (.29 + index * .07) + index * 2.1
+    const restX = [.14, .87, .79][index] + Math.sin(orbit) * .038
+    const restY = [.34, .26, .76][index] + Math.cos(orbit * 1.2) * .045
+    card.x = mix(card.x, restX * width, aftermath)
+    card.y = mix(card.y, restY * height, aftermath)
+    card.width *= 1 - .29 * aftermath
+    card.roll += aftermath * (Math.sin(orbit) * .28 + (index - 1) * .42)
+    card.yaw += aftermath * ((index - 1) * 1.15 + Math.sin(orbit) * .52)
+    card.pitch += aftermath * Math.cos(orbit) * .24
+    card.alpha = mix(card.alpha, index === 2 ? .72 : .53, aftermath)
+  }
+  return card
 }
 
 type CardPose = ReturnType<typeof pose>
 type Point = { x: number; y: number }
 
-function paintCard(ctx: CanvasRenderingContext2D, card: CardPose, face: HTMLCanvasElement, back: HTMLCanvasElement) {
+function paintCard(ctx: CanvasRenderingContext2D, card: CardPose, face: HTMLCanvasElement, back: HTMLCanvasElement, lamp: number) {
   const cy = Math.cos(card.yaw), sy = Math.sin(card.yaw)
   const cx = Math.cos(card.pitch), sx = Math.sin(card.pitch)
   const cz = Math.cos(card.roll), sz = Math.sin(card.roll)
@@ -80,8 +94,15 @@ function paintCard(ctx: CanvasRenderingContext2D, card: CardPose, face: HTMLCanv
   ctx.fillStyle = '#1c0d2280'
   ctx.fill(outline)
   ctx.restore()
-  ctx.strokeStyle = '#b78c60'
-  ctx.lineWidth = 1 + Math.abs(sy) * 1.9
+  const upper = project(.04, .04), lower = project(.91, .94)
+  const edge = ctx.createLinearGradient(upper.x, upper.y, lower.x, lower.y)
+  edge.addColorStop(0, '#fff1bc')
+  edge.addColorStop(.27, '#986944')
+  edge.addColorStop(.53, '#f5da96')
+  edge.addColorStop(.70, '#77513e')
+  edge.addColorStop(1, '#e1b89a')
+  ctx.strokeStyle = edge
+  ctx.lineWidth = 1.8 + Math.abs(sy) * 2
   ctx.stroke(outline)
   if (Math.abs(cy) > .009) {
     ctx.save()
@@ -102,10 +123,16 @@ function paintCard(ctx: CanvasRenderingContext2D, card: CardPose, face: HTMLCanv
       ctx.restore()
     }
     const tilt = Math.abs(sy)
-    const light = ctx.createLinearGradient(card.x - card.width * .7, card.y - card.width * .4, card.x + card.width * .7, card.y + card.width * .4)
-    light.addColorStop(0, `rgba(255,238,188,${.08 + tilt * .22})`)
-    light.addColorStop(.52, 'rgba(255,235,191,0)')
-    light.addColorStop(1, `rgba(37,14,41,${.05 + tilt * .32})`)
+    // A moving reflection crosses the engraved face and tightens at grazing angles.
+    const phase = .50 + .28 * Math.sin(lamp + card.yaw + card.roll + card.pitch)
+    const light = ctx.createLinearGradient(upper.x, upper.y, lower.x, lower.y)
+    light.addColorStop(0, 'rgba(70,35,60,.10)')
+    light.addColorStop(phase - .19, 'rgba(88,56,74,.12)')
+    light.addColorStop(phase - .075, 'rgba(222,195,140,.13)')
+    light.addColorStop(phase, `rgba(255,250,217,${front ? .36 : .44})`)
+    light.addColorStop(phase + .038, 'rgba(210,229,236,.22)')
+    light.addColorStop(phase + .16, 'rgba(249,210,151,.025)')
+    light.addColorStop(1, `rgba(46,24,51,${.07 + tilt * .23})`)
     ctx.fillStyle = light
     ctx.fill(outline)
     ctx.restore()
@@ -119,7 +146,8 @@ onMounted(() => {
   if (!element || !ctx) return
   const deck = engraveDeck()
   let width = 0, height = 0, clock = 0, frame = 0, lastFrame = 0
-  let progress = props.progress, visibility = props.revealed ? 0 : 1
+  let progress = props.progress, aftermath = props.revealed ? 1 : 0
+  let lamp = 0, pointerLamp = 0
   let dirty: { left: number; top: number; right: number; bottom: number } | undefined
   let visible = true
 
@@ -127,13 +155,11 @@ onMounted(() => {
     if (!ctx || !width || !height) return
     if (dirty) ctx.clearRect(dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top)
     dirty = undefined
-    if (visibility <= 0) return
     const bounds = { left: width, top: height, right: 0, bottom: 0 }
-    ctx.globalAlpha = visibility
     for (let i = 0; i < 3; i++) {
-      const card = pose(i, progress, clock, width, height)
+      const card = pose(i, progress, clock, width, height, aftermath)
       if (card.alpha <= 0) continue
-      paintCard(ctx, card, deck.faces[i], deck.back)
+      paintCard(ctx, card, deck.faces[i], deck.back, clock * .78 + lamp + i * .41)
       const pad = card.width * 1.28 + 10
       bounds.left = Math.min(bounds.left, card.x - pad)
       bounds.top = Math.min(bounds.top, card.y - pad)
@@ -155,14 +181,16 @@ onMounted(() => {
         const dt = Math.min(elapsed, .06)
         clock += dt
         progress = props.progress
-        visibility = props.revealed ? Math.max(0, visibility - dt * 2.5) : Math.min(1, visibility + dt * 3)
+        aftermath = mix(aftermath, props.revealed ? 1 : 0, 1 - Math.exp(-dt * 3.2))
+        if (aftermath < .001) aftermath = 0
+        lamp = mix(lamp, pointerLamp, 1 - Math.exp(-dt * 6))
       } else if (prefersReducedMotion.value) {
         progress = 0
-        visibility = props.revealed ? 0 : 1
+        aftermath = 0
       }
       paint()
     }
-    if (!frozen && (!props.revealed || visibility > 0)) frame = requestAnimationFrame(tick)
+    if (!frozen) frame = requestAnimationFrame(tick)
   }
 
   function requestPaint() {
@@ -186,6 +214,9 @@ onMounted(() => {
     requestPaint()
   }
   redraw = wake
+  function aimLamp(event: PointerEvent) {
+    if (event.pointerType !== 'touch') pointerLamp = (event.clientX / width - .5) * 2.4 + event.clientY / height * .65
+  }
   const sizes = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : undefined
   const observer = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
@@ -194,6 +225,7 @@ onMounted(() => {
   sizes?.observe(element)
   observer?.observe(element)
   window.addEventListener('resize', resize, { passive: true })
+  window.addEventListener('pointermove', aimLamp, { passive: true })
   document.addEventListener('visibilitychange', wake)
   resize()
   dispose = () => {
@@ -201,6 +233,7 @@ onMounted(() => {
     sizes?.disconnect()
     observer?.disconnect()
     window.removeEventListener('resize', resize)
+    window.removeEventListener('pointermove', aimLamp)
     document.removeEventListener('visibilitychange', wake)
     redraw = undefined
   }

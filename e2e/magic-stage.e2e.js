@@ -8,10 +8,18 @@ async function openStage(page) {
   await expect(page.locator('.home-stage-art > canvas')).toHaveCount(3)
   await page.evaluate(() => {
     window.stageBreaks = []
+    window.stagePhases = []
+    window.stageImpacts = []
+    const mirror = document.querySelector('.mirror-transition')
+    const phases = new MutationObserver(() => {
+      const phase = mirror.dataset.phase
+      if (phase && phase !== window.stagePhases.at(-1)) window.stagePhases.push(phase)
+    })
+    phases.observe(mirror, { attributes: true, attributeFilter: ['data-phase'] })
+    window.addEventListener('blog:mirror-impact', () => window.stageImpacts.push(performance.now()))
     window.addEventListener('blog:mirror-transition', event => {
       const doc = document.scrollingElement
-      const mirror = document.querySelector('.mirror-transition')
-      window.stageBreaks.push({ distance: doc.scrollHeight - doc.clientHeight - window.scrollY, drawn: !mirror.hidden && mirror.width > 1, ...event.detail })
+      window.stageBreaks.push({ at: performance.now(), distance: doc.scrollHeight - doc.clientHeight - window.scrollY, drawn: !mirror.hidden && mirror.width > 1, ...event.detail })
     })
   })
 }
@@ -60,6 +68,7 @@ test('the drawn hand changes sides, then breaks the mirror only at the end of th
   expect(await page.evaluate(() => window.stageBreaks)).toHaveLength(0)
   await scrollToEnd(page)
   await expect.poll(() => page.evaluate(() => window.stageBreaks.length)).toBe(1)
+  await expect(title).toBeHidden()
   await expect(title).toBeVisible()
   await expect(title).toBeInViewport()
   const [impact] = await page.evaluate(() => window.stageBreaks)
@@ -67,12 +76,52 @@ test('the drawn hand changes sides, then breaks the mirror only at the end of th
   expect(impact.drawn).toBe(true)
   expect(impact.clientX).toBeCloseTo(640)
   await expect(page.locator('.mirror-transition')).toBeHidden()
+  const sequence = await page.evaluate(() => ({ phases: window.stagePhases, elapsed: window.stageImpacts[0] - window.stageBreaks[0].at }))
+  expect(sequence.phases).toEqual(['charge', 'cracks', 'impact', 'shards'])
+  expect(sequence.elapsed).toBeGreaterThan(1900)
+  for (const layer of [cards, crystal]) {
+    const frame = await pixels(layer)
+    expect(frame.x).toBeGreaterThan(0)
+    await expect.poll(async () => (await pixels(layer)).hash).not.toBe(frame.hash)
+  }
   await page.mouse.wheel(0, -travel - 200)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
   await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.62)
   await expect(title).toBeHidden()
   await scrollToEnd(page)
   await expect.poll(() => page.evaluate(() => window.stageBreaks.length)).toBe(2)
+})
+
+test('leaving the footer during the charge cancels the reveal and returning deals again', async ({ page }) => {
+  await openStage(page)
+  await scrollToEnd(page)
+  const mirror = page.locator('.mirror-transition')
+  await expect(mirror).toHaveAttribute('data-phase', 'charge')
+  await page.evaluate(() => window.scrollBy(0, -280))
+  await expect(mirror).toBeHidden()
+  await expect(page.locator('#finale-title')).toBeHidden()
+  expect(await page.evaluate(() => window.stageImpacts)).toHaveLength(0)
+  await scrollToEnd(page)
+  await expect(page.locator('#finale-title')).toBeVisible()
+  expect(await page.evaluate(() => window.stageBreaks)).toHaveLength(2)
+  expect(await page.evaluate(() => window.stageImpacts)).toHaveLength(1)
+})
+
+test('article ink disperses as independently placed entries leave the reading area', async ({ page }) => {
+  await openStage(page)
+  const rows = page.locator('.article-row')
+  const title = rows.first().locator('.row-title-text[data-stage-ink]')
+  const positions = await rows.evaluateAll(items => items.slice(0, 3).map(el => el.getBoundingClientRect().left))
+  expect(Math.max(...positions) - Math.min(...positions)).toBeGreaterThan(200)
+  async function placeTitle(fraction) {
+    await title.evaluate((el, f) => window.scrollBy(0, el.getBoundingClientRect().top - innerHeight * f), fraction)
+  }
+  await placeTitle(.46)
+  await expect.poll(() => title.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  await placeTitle(.09)
+  await expect.poll(() => title.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(.1)
+  await page.locator('.hero-motion-toggle').click()
+  await expect.poll(() => title.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
 })
 
 test('the pause control freezes drawing and preserves access to the articles', async ({ page }) => {

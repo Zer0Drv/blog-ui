@@ -24,7 +24,9 @@ The [Frequency Image homepage](https://pingjieyingxiang.com/t/f419ae33c5d6013d/h
 
 Focus rings appear immediately. Decorative effects respond to pointer or explicit action, with equivalent status and focus feedback for keyboard and touch. Support reduced motion and preserve all initial content without animation. Test the three interface languages and both palettes with real long labels and no-cover articles.
 
-The homepage places a gold instrument, faceted quartz and engraved cards on viewport-sized drawing surfaces. The camera stays behind the article list as readers scroll. Dust gathers around the actual title glyphs while the cards cross the stage and turn. At the bottom of the document, the face-up ace and the instrument meet. A snapshot of the drawn layers supplies the mirror fragments that reveal the featured story above the footer. Both themes, the pause control and the reduced-motion composition share the same native reading order.
+The homepage draws counter-rotating engraved runes, floating quartz and a foil-edged deck on a fixed canvas stage. Golden and violet streams skim the floor. The seal, quartz and hand follow separate paths until the ace turns face-up at the foot of the page. The reading index staggers entries across the stage in document order. Titles and excerpts assemble from fragments of their own lettering as they enter the reading area and disperse as they leave. Pausing the stage, selecting text or focusing a title restores native text.
+
+At the bottom, sparks draw inward and the stage trembles. Branching cracks separate the reflected colors before a single impact releases the glass. The featured story appears at impact. Behind the falling panes the cards drift apart, the runes turn and light continues to pass through the quartz. Moving away before impact releases the charge.
 
 The Vue Bits TargetCursor adaptation follows a fine pointer across layouts and portals. Its wand frames actionable controls and yields to native text entry, touch and keyboard focus. Successful page changes share the reflective shard transition.
 
