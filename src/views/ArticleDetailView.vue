@@ -1,6 +1,6 @@
 <template>
   <div class="detail" :aria-busy="loading">
-    <p v-if="loading" class="reading-placeholder" role="status">{{ t('public.loading') }}</p>
+    <p v-if="loading" class="reading-placeholder reading-placeholder--loading" role="status">{{ t('public.loading') }}</p>
     <section v-else-if="article?.passwordRequired" class="password-gate ui-panel" aria-labelledby="password-gate-title">
       <h1 id="password-gate-title">{{ t('public.passwordRequired') }}</h1>
       <p>{{ t('public.passwordIntro') }}</p>
@@ -407,6 +407,7 @@ watch(() => [route.params.id, route.params.slug], () => {
 <style scoped lang="less">
 .detail { width: min(100%, 1260px); margin-inline: auto; }
 .reading-placeholder { min-height: 48vh; max-width: 800px; margin-inline: auto; color: var(--muted); }
+.reading-placeholder--loading { min-height: 100dvh; margin-block: 0; }
 .password-gate { max-width: 530px; margin: 32px auto; }
 .password-gate h1 { margin: 0; font-size: clamp(1.8rem, 4.8vw, 2.4rem); line-height: 1.16; }
 .password-gate p { color: var(--muted); line-height: 1.58; }

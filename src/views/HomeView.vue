@@ -1,6 +1,7 @@
 <template>
-  <div class="home">
-    <GlareHover v-if="showHero" class="hero" role="region" :aria-labelledby="featured ? 'featured-title' : 'home-title'">
+  <div class="home" :class="{ 'home--loading': initialLoading }">
+    <GlareHover v-if="showHero" :key="initialLoading ? 'pending' : 'ready'" class="hero" role="region"
+      :aria-labelledby="featured ? 'featured-title' : 'home-title'">
       <div class="hero-media" aria-hidden="true">
         <div class="hero-fallback" aria-hidden="true"></div>
         <img v-if="featured?.cover" :src="resolveUploadUrl(featured.cover)" :key="featured.cover"
@@ -11,7 +12,8 @@
           <p v-if="featured" class="hero-kicker">{{ t('public.featured') }}</p>
           <h1 v-if="featured" id="featured-title"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h1>
           <h1 v-else id="home-title">{{ siteName }}</h1>
-          <p v-if="heroExcerpt" class="hero-summary">{{ heroExcerpt }}</p>
+          <p v-if="initialLoading" class="hero-summary" role="status">{{ t('public.loading') }}</p>
+          <p v-else-if="heroExcerpt" class="hero-summary">{{ heroExcerpt }}</p>
           <div v-if="featured" class="hero-footer flex flex-wrap items-center gap-4">
             <RouterLink class="hero-link" :to="articlePath(featured)">
               {{ t('public.readArticle') }} <span aria-hidden="true">↗</span>
@@ -25,7 +27,7 @@
       </div>
     </GlareHover>
 
-    <div class="home-index" id="article-index">
+    <div v-if="!initialLoading" class="home-index" id="article-index">
       <section class="index-main min-w-0" aria-labelledby="articles-heading" :aria-busy="loading">
         <div class="index-heading">
           <component :is="showHero ? 'h2' : 'h1'" id="articles-heading">{{ t('public.latestArticles') }}</component>
@@ -130,6 +132,7 @@ const searchQuery = ref('')
 const tagId = ref<Id | null>(null)
 const categoryId = ref<Id | null>(null)
 const loading = ref(true)
+const initialLoading = ref(true)
 const failed = ref(false)
 const categories = ref<Category[]>([])
 const tags = ref<Tag[]>([])
@@ -176,7 +179,10 @@ async function load() {
   } catch {
     if (sequence === requestSequence) failed.value = true
   } finally {
-    if (sequence === requestSequence) loading.value = false
+    if (sequence === requestSequence) {
+      loading.value = false
+      initialLoading.value = false
+    }
   }
 }
 
@@ -244,6 +250,9 @@ onMounted(() => {
   --hero-action-text: #15182a;
   --motion-glare-color: #a8c9ff3b;
 }
+
+// Keep the footer below the initial frame until the featured title and index arrive together.
+.home--loading { min-height: 100svh; }
 
 .hero {
   position: relative;

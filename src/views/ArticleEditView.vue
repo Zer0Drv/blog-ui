@@ -194,7 +194,7 @@
 import UiInput from '../ui/UiInput.vue'
 import UiFilePicker from '../ui/UiFilePicker.vue'
 import UiDialog from '../ui/UiDialog.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { notify, confirmAction } from '../ui/feedback'
 import { MdEditor } from 'md-editor-v3'
@@ -216,7 +216,6 @@ import { listTags } from '../api/tag'
 import { resolveUploadUrl, uploadAndResolveUrl, uploadImage } from '../api/upload'
 import { useAuthStore } from '../stores/auth'
 import AttachmentPicker from '../components/AttachmentPicker.vue'
-import RichEditor from '../components/RichEditor.vue'
 import VersionHistoryDrawer from '../components/VersionHistoryDrawer.vue'
 import MdContentPreview from '../components/MdContentPreview.vue'
 import { sanitizeHtml } from '../utils/sanitize'
@@ -241,6 +240,12 @@ import type { Article, ArticleDraft, ArticleSave, ArticleStatus, ArticleVisibili
 import { locale, t } from '../i18n'
 import { resolvedTheme } from '../preferences'
 import { formatDateTime, formatNumber } from '../utils/format'
+
+const RichEditor = defineAsyncComponent({
+  loader: () => import('../components/RichEditor.vue').then(module => module.default),
+  loadingComponent: () => h('p', { class: 'field-note', role: 'status' }, t('public.loading')),
+  errorComponent: () => h('p', { class: 'field-note', role: 'alert' }, t('errors.load'))
+})
 
 interface WorkspaceContext { id: Id | null; generation: number }
 interface ArticleForm {
