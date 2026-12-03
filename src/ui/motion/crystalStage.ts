@@ -1,5 +1,7 @@
-import { engraveRings, makeAtmosphericField, makeSealMist, type MistWake } from './summoningCircle'
-import { drawCrystalBall, makeOpticalSample, type OpticalSample } from './stageGlass'
+import { engraveRings, makeRipples, type RippleWake } from './summoningCircle'
+import { facetOptics, makeOpticalSample, type OpticalSample } from './stageGlass'
+import { satellitePose } from './crystalScatter'
+import { mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
 
 // The astrolabe uses millimetre-like model units. The crystal vertices are projected
 // from a separate 3D model so the stone can turn independently of the engraved rings.
@@ -16,7 +18,8 @@ export interface StageFrame {
   pointerX: number
   pointerY: number
   reveal: number
-  wakes: MistWake[]
+  finaleProgress?: number
+  wakes: RippleWake[]
 }
 
 function smooth(start: number, end: number, value: number) {
@@ -142,7 +145,7 @@ for (let i = 0; i < 6; i++) {
 }
 
 function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number, yaw: number, light: number,
-  dark: boolean, glass: OpticalSample) {
+  dark: boolean, glass: OpticalSample, split: number) {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(tilt)
@@ -157,6 +160,21 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
     const corners = f.map(v => verts[v])
     const [a, b, c] = corners
     if ((b.x - a.x) * (c.y - a.y) <= (c.x - a.x) * (b.y - a.y)) continue
+    if (split > .045) {
+      // Disperse the actual facet edges along the crystal's local light axis.
+      ctx.save()
+      ctx.translate(split, -split * .72)
+      segmentPath(ctx, corners)
+      ctx.strokeStyle = '#ff6399c4'
+      ctx.lineWidth = 1.25
+      ctx.stroke()
+      ctx.translate(-split * 2, split * 1.44)
+      segmentPath(ctx, corners)
+      ctx.strokeStyle = '#69d9ecd9'
+      ctx.stroke()
+      ctx.restore()
+    }
+    const optics = facetOptics(a, b, c, 12 + Math.max(0, depth) * .56)
     const normal = yaw - (Math.floor(i / 4) + .72) * turn / 6
     const flash = Math.pow(Math.max(0, cos(normal + light)), 4)
     const level = 19 + (depth + 24) * .40 + flash * 19 + (i % 4 === 0 ? 11 : 0) + (dark ? 0 : 2)
@@ -173,10 +191,9 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
     ctx.clip()
     if (depth > -3) {
       // Refract the live scene separately through each polished cut. A deep face
-      // transmits an oblique, magnified patch of the ring, vapour or crystal ball.
-      const thickness = 12 + Math.max(0, depth) * .56
-      const bendX = size * (sin(normal) * thickness + .24 * light)
-      const bendY = size * (cos(normal + .8) * 11 + sin(yaw) * 3)
+      // transmits an oblique, magnified patch of the engraved rings and passing wavefronts.
+      const bendX = size * (optics.dx * cos(tilt) - optics.dy * sin(tilt))
+      const bendY = size * (optics.dx * sin(tilt) + optics.dy * cos(tilt))
       const xx = 1.12 + .26 * cos(normal), xy = sin(normal) * .20
       const yx = cos(normal) * .11, yy = 1.12 + .18 * sin(normal)
       const det = xx * yy - xy * yx
@@ -195,7 +212,7 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
       ctx.scale(1 / size, 1 / size)
       ctx.rotate(-tilt)
       ctx.transform(xx, xy, yx, yy, 0, 0)
-      ctx.globalAlpha *= size > .4 ? .72 : .61
+      ctx.globalAlpha *= optics.transmission * (size > .4 ? .85 : .72)
       ctx.drawImage(glass.texture, (glass.halfExtent + x + bendX + left) * uv, (glass.halfExtent + y + bendY + top) * uv,
         (right - left) * uv, (bottom - top) * uv, left, top, right - left, bottom - top)
       ctx.restore()
@@ -241,7 +258,7 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
     ctx.restore()
     segmentPath(ctx, corners)
     ctx.strokeStyle = depth > 0 ? 'rgba(255,227,195,.71)' : 'rgba(118,82,123,.55)'
-    ctx.lineWidth = .46
+    ctx.lineWidth = .46 + optics.rim * 1.8
     ctx.stroke()
   }
   ctx.restore()
@@ -271,14 +288,13 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
   const star = makeStar(), seal = makeSeal()
   const etching = engraveRings()
   const narrow = w < 710
-  const drawMist = makeSealMist(dark, narrow)
-  const drawField = makeAtmosphericField(w, h, dark)
-  const orbSample = makeOpticalSample(narrow ? 128 : 192, 49)
+  const drawRipples = makeRipples(w, h, dark)
   const quartzSample = makeOpticalSample(narrow ? 236 : 360, 130)
+  const splinterSamples = Array.from({length: 5}, () => makeOpticalSample(narrow ? 60 : 80, 23))
   const brass = dark ? ['#563c3c', '#ffdc95', '#a87658', '#f3cc87', '#66423e'] :
     ['#795447', '#dbaf71', '#976b49', '#f3dca0', '#765246']
   const ink = dark ? '#d8ae7d' : '#836049'
-  return ({ time, progress, pointerX, pointerY, reveal, wakes }: StageFrame) => {
+  return ({ time, progress, pointerX, pointerY, reveal, finaleProgress: finale = 0, wakes }: StageFrame) => {
     ctx.drawImage(backdrop, 0, 0, w, h)
     const crossing = smooth(.035, .54, progress), returnToCenter = smooth(.75, .985, progress)
     const drift = crossing * (1 - returnToCenter)
@@ -289,31 +305,26 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     const r = Math.min(w * (narrow ? .449 : .275), h * (narrow ? .256 : .408)) * (1 - .08 * drift - .14 * reveal)
     const scale = r / 100
     const yaw = time * .20 + progress * 3.4 + pointerX * .34
-    drawField(ctx, time, x, y, r, wakes)
+    // The metal responds as a heavy rotating disc; quartz responds to the same
+    // scroll impulse later, on a different axis, with much faster oscillation.
+    const charge = smooth(.20, mirrorImpactAt, finale) * (1 - smooth(mirrorImpactAt, .95, finale))
+    const elapsed = Math.max(0, finale - mirrorImpactAt)
+    const sealShock = Math.exp(-18 * elapsed) * sin(elapsed * 90)
+    const rimShift = charge * (.8 + 1.9 * Math.abs(sin(finale * 76))) + 3.8 * Math.abs(sealShock)
+    drawRipples(ctx, time, x, y, r, wakes)
     ctx.save()
     ctx.globalAlpha = 1 - .32 * drift - .32 * reveal
-    ctx.translate(x, y)
+    ctx.translate(x + charge * sin(finale * 94) * 5 + sealShock * 13,
+      y + charge * cos(finale * 71) * 2 - sealShock * 4)
     ctx.scale(scale, scale)
-    glow(ctx, 7, 1, 138, 107, dark ? '#d393a52e' : '#fff5e195')
 
     ctx.save()
-    const roll = -.1 + pointerX * .035 + .09 * returnToCenter + .08 * drift
+    const roll = -.1 + pointerX * .035 + .09 * returnToCenter + .08 * drift + charge * sin(finale * 49) * .026 + sealShock * .075
     const aspect = .95 + pointerY * .022 - .12 * drift
     ctx.rotate(roll)
     ctx.scale(1, aspect)
     const metal = ctx.createLinearGradient(-90, 65, 86, -72)
     brass.forEach((c, i) => metal.addColorStop(i / 4, c))
-    // Invert the stage projection. Only billows actually touched by the pointer
-    // acquire displacement, even as the seal crosses the page or tilts.
-    const localWakes = wakes.map(wake => {
-      const dx = (wake.x - x) / scale, dy = (wake.y - y) / scale
-      return {
-        x: dx * cos(roll) + dy * sin(roll), y: (dy * cos(roll) - dx * sin(roll)) / aspect,
-        dx: wake.dx * cos(roll) + wake.dy * sin(roll), dy: (wake.dy * cos(roll) - wake.dx * sin(roll)) / aspect,
-        strength: wake.strength
-      }
-    })
-    drawMist(ctx, time, progress, localWakes)
     ctx.strokeStyle = dark ? '#281b24' : '#957868'
     ctx.lineWidth = 4.5
     ellipse(ctx, 0, 1.4, 99, 99)
@@ -327,6 +338,19 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     ctx.strokeStyle = ink
     ctx.lineWidth = .42
     ctx.stroke(outerTicks)
+    if (rimShift > .04) {
+      ctx.save()
+      ctx.translate(rimShift * .94, rimShift * .19)
+      ctx.strokeStyle = '#ef688ab8'
+      ctx.lineWidth = .85
+      ctx.stroke(etching.runes)
+      ellipse(ctx, 0, 0, 92.5, 92.5)
+      ctx.translate(-1.88 * rimShift, -.38 * rimShift)
+      ctx.strokeStyle = '#71dce6c4'
+      ctx.stroke(etching.runes)
+      ellipse(ctx, 0, 0, 92.5, 92.5)
+      ctx.restore()
+    }
     // Line the punch in dark metal, then catch its bevel with a displaced leaf edge.
     ctx.save()
     ctx.translate(.12, .34)
@@ -353,17 +377,44 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     ctx.stroke(innerTicks)
     ctx.restore()
     ctx.restore()
-    orbSample.capture(ctx, x, y, scale, w, h, time)
-    drawCrystalBall(ctx, orbSample, time, progress, pointerX, pointerY, dark)
     ctx.restore()
     // The quartz passes diagonally under the seal, returns for the last cut,
     // then drifts out into a separate pool of light on the other side of the title.
     const quartzX = (narrow ? .56 : .73) - crossing * (narrow ? .36 : .49)
     const quartzY = (narrow ? .30 : .41) + crossing * (narrow ? .31 : .23)
-    const gx = w * (quartzX + (.5 - quartzX) * returnToCenter - reveal * .31) + pointerX * 14
-    const gy = h * (quartzY + (.45 - quartzY) * returnToCenter + reveal * .17) + pointerY * 10
+    const quartzLag = Math.max(0, finale - .755)
+    const quartzShock = Math.exp(-16 * quartzLag) * sin(quartzLag * 124)
+    const offset = smooth(.01, .32, finale) * (1 - smooth(mirrorImpactAt, 1, finale))
+    const quartzSplit = charge * (.45 + 1.08 * Math.abs(cos(finale * 103))) + 2.1 * Math.abs(quartzShock)
+    const originX = w * (quartzX + (.5 - quartzX) * returnToCenter - offset * .13) + pointerX * 14
+    const originY = h * (quartzY + (.45 - quartzY) * returnToCenter + offset * .095) + pointerY * 10
+    const impulse = Math.max(0, Math.min(1, (finale - mirrorShardsAt) / (1 - mirrorShardsAt)))
+    const flight = 1 - (1 - impulse) ** 2.2
+    const gx = originX * (1 - flight) + (w * .17 + 7 * sin(time * .58)) * flight
+      + charge * sin(finale * 143 + .8) * 2.7 - quartzShock * 6
+    const gy = originY * (1 - flight) + (h * .71 + 6 * cos(time * .47)) * flight
+      + h * .075 * sin(impulse * Math.PI) - charge * cos(finale * 121) * 7 + quartzShock * 18
+    const coreTilt = -.055 + sin(time * .28) * .043 + pointerX * .025 - 1.04 * flight
     ctx.save()
     ctx.globalAlpha = 1 - .34 * drift - .23 * reveal
+    quartzSample.capture(ctx, gx, gy, scale, w, h, time)
+    for (let i = 0; i < splinterSamples.length; i++) {
+      const orbit = i * turn / 5 - .49 + time * .075 + progress * 1.74
+      const piece = satellitePose(i, finale, time, orbit, originX, originY, scale, w, h, pointerX)
+      if (piece.x < -22 * scale || piece.x > w + 22 * scale || piece.y < -22 * scale || piece.y > h + 22 * scale) continue
+      const dx = (piece.x - gx) / scale, dy = (piece.y - gy) / scale
+      // In orbit all six minerals fit in one sample. Only a stone escaping its
+      // edge needs another, much smaller texture from its new location.
+      const shared = Math.max(Math.abs(dx), Math.abs(dy)) < quartzSample.halfExtent - 23
+      const sample = shared ? quartzSample : splinterSamples[i]
+      if (!shared) sample.capture(ctx, piece.x, piece.y, scale, w, h, time)
+      ctx.save()
+      ctx.translate(shared ? gx : piece.x, shared ? gy : piece.y)
+      ctx.scale(scale, scale)
+      drawGem(ctx, shared ? dx : 0, shared ? dy : 0, piece.size, piece.tilt, yaw + i * .93 + piece.turn,
+        pointerX * .9 + time * .23, dark, sample, piece.split)
+      ctx.restore()
+    }
     ctx.translate(gx, gy)
     ctx.scale(scale, scale)
     glow(ctx, 0, 2, 62, 76, dark ? '#ca85b336' : '#fff2dba4')
@@ -373,16 +424,9 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     beam(ctx, -4, -15 + bob, -92 - cast, 28 + pointerY * 9, 1.2, dark ? '#ffe8c790' : '#fff8e5e0')
     beam(ctx, 4, 9 + bob, 77 + cast, 23 - pointerY * 18, 3.8, dark ? '#f8d79c52' : '#b3806563')
     beam(ctx, 4, 10 + bob, 73 + cast, 18 - pointerY * 15, 1.3, dark ? '#fae0f185' : '#fff3e4cb')
-    quartzSample.capture(ctx, gx, gy, scale, w, h, time)
-    for (let i = 0; i < 5; i++) {
-      const orbit = i * turn / 5 - .49 + time * .075 + progress * 1.74
-      const sx = cos(orbit) * (70 + 6 * sin(i)) + pointerX * (i % 2 ? 4 : -3)
-      const sy = sin(orbit) * 53 + sin(time * .75 + i) * 3.6
-      const size = .11 + (.5 + .5 * sin(orbit)) * .08
-      drawGem(ctx, sx, sy, size, sin(orbit + time * .20) * .76, yaw + i * .93, pointerX * .9 + time * .23, dark, quartzSample)
-    }
-    drawGem(ctx, 0, bob, .72, -.055 + sin(time * .28) * .043 + pointerX * .025,
-      yaw, pointerX * .73 + sin(time * .37) * .56, dark, quartzSample)
+    drawGem(ctx, 0, bob, .72 - .12 * flight, coreTilt,
+      yaw + quartzShock * .32 + flight * 1.72, pointerX * .73 + sin(time * .37) * .56, dark, quartzSample, quartzSplit)
+    ctx.rotate(coreTilt)
     const starX = -4 + sin(yaw) * 12, starY = -28 + bob + sin(time * .4) * 3
     const glitter = .52 + .48 * Math.pow(.5 + .5 * cos(time * .89 + pointerX), 6)
     glow(ctx, starX, starY, 6 * glitter, 6 * glitter, dark ? '#ffedb695' : '#fff1caa0')

@@ -1,43 +1,18 @@
-<!-- Adapted from Vue Bits GlareHover at 9652eeda5e6e71b0259eb31bec5af51867ab4281. See LICENSE.md. -->
 <template>
-  <div class="glare-hover">
+  <BitsGlareHover class="blog-glare" glare-color="var(--metal)" :glare-opacity=".22"
+    :glare-size="24" :transition-duration="420" :rim-glint="false" :disabled="paused || prefersReducedMotion">
     <slot />
-    <span class="glare-hover__mask" aria-hidden="true"><span class="glare-hover__sheen" /></span>
-  </div>
+  </BitsGlareHover>
 </template>
 
-<style scoped lang="less">
-.glare-hover {
-  position: relative;
-  isolation: isolate;
+<script setup lang="ts">
+import BitsGlareHover from './bits/GlareHover.vue'
+import { prefersReducedMotion } from '../../preferences'
 
-  &__mask {
-    position: absolute;
-    inset: 0;
-    overflow: clip;
-    border-radius: inherit;
-    pointer-events: none;
-  }
+defineProps<{ paused?: boolean }>()
+</script>
 
-  &__sheen {
-    position: absolute;
-    inset: -12% -35%;
-    background: linear-gradient(110deg, transparent 40%, var(--motion-glare-color, color-mix(in srgb, var(--accent) 13%, transparent)) 50%, transparent 60%);
-    opacity: 0;
-    transform: translateX(-68%);
-  }
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .glare-hover:hover > .glare-hover__mask > .glare-hover__sheen,
-  .glare-hover:focus-within > .glare-hover__mask > .glare-hover__sheen {
-    animation: glare-sweep 380ms ease-out;
-  }
-}
-
-@keyframes glare-sweep {
-  from { opacity: 0; transform: translateX(-68%); }
-  30%, 65% { opacity: 1; }
-  to { opacity: 0; transform: translateX(68%); }
-}
+<style scoped>
+.blog-glare { display: block; border: 0; overflow: visible; }
+.blog-glare :deep(.glare-hover__glare) { overflow: clip; }
 </style>

@@ -1,9 +1,10 @@
+import { sampleParticleText, type GlyphParticle } from './bits/particleText'
+
 type Line = { text: string; left: number; centerY: number; style: CSSStyleDeclaration }
-type Grain = { x: number; y: number; weight: number; spin: number; wind: number }
 
 export interface GlyphCloud {
   atlas: HTMLCanvasElement
-  grains: Grain[]
+  grains: GlyphParticle[]
   cell: number
   padding: number
   scale: number
@@ -58,25 +59,10 @@ export function sampleTitle(element: HTMLElement, scale: number): GlyphCloud | n
     ctx.fillText(text, left, centerY + baseline)
   }
 
-  // Cut the actual ink into small complete tiles. Even the centre of a broad
-  // stroke travels with the cloud, and assembling the tiles reconstructs it.
-  const { width, height } = atlas
-  const pixels = ctx.getImageData(0, 0, width, height).data
-  const cell = Math.max(3, Math.ceil(Math.sqrt(width * height / 1500)))
-  const grains: Grain[] = []
-  for (let y = 0; y < height; y += cell) {
-    for (let x = 0; x < width; x += cell) {
-      let alpha = 0
-      for (let row = y; row < Math.min(height, y + cell); row++) {
-        for (let col = x; col < Math.min(width, x + cell); col++) {
-          alpha += pixels[(row * width + col) * 4 + 3]
-        }
-      }
-      if (alpha < 24) continue
-      const seed = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
-      const noise = seed - Math.floor(seed)
-      grains.push({ x, y, weight: Math.min(1, alpha / (255 * cell * cell)), spin: noise * Math.PI * 2, wind: Math.cos(seed) })
-    }
-  }
+  const image = ctx.getImageData(0, 0, atlas.width, atlas.height)
+  // Use Particle Text's default 4px sampling on display type and a finer grid
+  // on small CJK strokes. Both use the same bounded, alpha-weighted point cloud.
+  const density = Math.max(2, Math.min(4, parseFloat(lines[0].style.fontSize) / 9))
+  const { grains, cell } = sampleParticleText(image, density, scale)
   return grains.length ? { atlas, cell, grains, scale, padding } : null
 }

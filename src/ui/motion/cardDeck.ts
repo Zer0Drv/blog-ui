@@ -149,7 +149,18 @@ function drawBack(ctx: Brush) {
   ctx.strokeStyle = '#f1d79b'
   ctx.stroke()
   rosette(ctx, 50, 70, 19, 8)
-  pip(ctx, 'spade', 50, 70, 20, '#edca8e')
+  // This emblem belongs to the deck. It gives away neither rank nor suit.
+  ctx.beginPath()
+  for (let n = 0; n < 16; n++) {
+    const angle = n * tau / 16 - Math.PI / 2
+    const radius = n % 2 ? 3 : n % 4 ? 7 : 12
+    const x = 50 + radius * Math.cos(angle), y = 70 + radius * Math.sin(angle)
+    if (n === 0) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.closePath()
+  ctx.fillStyle = '#edca8e'
+  ctx.fill()
   for (const x of [15, 85]) {
     for (const y of [17, 123]) pip(ctx, 'diamond', x, y, 8, '#ead49d')
   }

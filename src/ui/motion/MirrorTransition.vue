@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router'
 import { prefersReducedMotion, resolvedTheme } from '../../preferences'
 import { drawCracks, drawImpact, drawPressure, drawShards, makeGlass, splitExposure, type Glass } from './fracturedGlass'
 
-import { mirrorCracksAt, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
+import { mirrorCameraScale, mirrorCracksAt, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
 
 type Point = { x: number; y: number }
 
@@ -72,7 +72,6 @@ function captureStage(width: number, height: number, scale: number): HTMLCanvasE
   if (!stage) return
   const layers = stage.querySelectorAll<HTMLCanvasElement>(':scope > canvas')
   if (!layers.length) return
-  const origin = stage.getBoundingClientRect()
   const canvas = document.createElement('canvas')
   canvas.width = Math.ceil(width * scale)
   canvas.height = Math.ceil(height * scale)
@@ -84,7 +83,7 @@ function captureStage(width: number, height: number, scale: number): HTMLCanvasE
   for (const layer of layers) {
     if (!layer.width || !layer.height) continue
     const bounds = layer.getBoundingClientRect()
-    ctx.drawImage(layer, bounds.left - origin.left, bounds.top - origin.top, bounds.width, bounds.height)
+    ctx.drawImage(layer, bounds.left, bounds.top, bounds.width, bounds.height)
   }
   return canvas
 }
@@ -92,8 +91,7 @@ function captureStage(width: number, height: number, scale: number): HTMLCanvasE
 function releaseStress() {
   if (!stage?.hasAttribute('data-mirror-stress')) return
   delete stage.dataset.mirrorStress
-  stage.style.removeProperty('--mirror-shake-x')
-  stage.style.removeProperty('--mirror-shake-y')
+  stage.style.removeProperty('--mirror-camera-scale')
 }
 
 function hideSurface() {
@@ -156,8 +154,17 @@ function renderProgress(progress: number) {
   if (!ctx) return
   const width = window.innerWidth, height = window.innerHeight
   const scale = prepareSurface(canvas, ctx, width, height)
-  if (!glass || glass.width !== width || glass.height !== height) glass = makeGlass(width, height)
+  if (!glass || glass.width !== width || glass.height !== height) {
+    glass = makeGlass(width, height)
+    reflection = undefined
+    exposures = []
+  }
   stage ??= document.querySelector<HTMLElement>('.home-stage-art')
+  const camera = mirrorCameraScale(progress)
+  if (stage && Math.abs(camera - 1) > .0001) {
+    stage.dataset.mirrorStress = ''
+    stage.style.setProperty('--mirror-camera-scale', camera.toFixed(5))
+  } else releaseStress()
   const phase = progress < mirrorCracksAt ? 'charge' : progress < mirrorImpactAt ? 'cracks'
     : progress < mirrorShardsAt ? 'impact' : 'shards'
   if (canvas.dataset.phase !== phase) canvas.dataset.phase = phase
@@ -166,34 +173,26 @@ function renderProgress(progress: number) {
   // Keep the same exposure for the whole excursion, including a rewind from 1.
   // The full-resolution reflection is captured at impact so it contains the turned card.
   const pixelScale = Math.min(scale, 1320 / Math.max(width, height))
-  if (!exposures.length && (phase === 'cracks' || phase === 'impact')) {
-    const image = captureStage(width, height, pixelScale * .6)
-    if (image) {
-      exposures = splitExposure(image)
-      image.width = image.height = 1
-    }
+  if (!reflection && progress >= mirrorImpactAt) {
+    reflection = captureStage(width, height, pixelScale)
+    if (reflection) exposures = splitExposure(reflection)
   }
-  if (!reflection && progress >= mirrorImpactAt) reflection = captureStage(width, height, pixelScale)
 
   if (phase === 'charge' || phase === 'cracks') {
     const stress = progress / mirrorImpactAt
-    if (stage) {
-      stage.dataset.mirrorStress = ''
-      const shake = stress ** 2.6 * (width < 650 ? 3.1 : 5.4)
-      const x = shake * (Math.sin(stress * 78) + .4 * Math.sin(stress * 127))
-      const y = shake * .65 * Math.sin(stress * 97)
-      stage.style.setProperty('--mirror-shake-x', x.toFixed(2) + 'px')
-      stage.style.setProperty('--mirror-shake-y', y.toFixed(2) + 'px')
-    }
     drawPressure(ctx, glass, stress)
     if (phase === 'cracks') {
-      drawCracks(ctx, glass, (progress - mirrorCracksAt) / (mirrorImpactAt - mirrorCracksAt), exposures)
+      const load = (progress - mirrorCracksAt) / (mirrorImpactAt - mirrorCracksAt)
+      ctx.save()
+      ctx.globalAlpha = .14 + load * .26
+      drawCracks(ctx, glass, .17 * load, [])
+      ctx.restore()
     }
   } else {
-    releaseStress()
     if (phase === 'impact') {
-      drawCracks(ctx, glass, 1, exposures)
-      drawImpact(ctx, glass, (progress - mirrorImpactAt) / (mirrorShardsAt - mirrorImpactAt))
+      const hit = (progress - mirrorImpactAt) / (mirrorShardsAt - mirrorImpactAt)
+      drawCracks(ctx, glass, .17 + .83 * Math.sqrt(hit), exposures)
+      drawImpact(ctx, glass, hit)
     } else {
       drawShards(ctx, glass, (progress - mirrorShardsAt) / (1 - mirrorShardsAt), reflection)
     }
@@ -305,7 +304,8 @@ onBeforeUnmount(() => {
 }
 .mirror-transition[hidden] { display: none; }
 :global(.home-stage-art[data-mirror-stress]) {
-  translate: var(--mirror-shake-x, 0px) var(--mirror-shake-y, 0px);
+  transform-origin: 50% 46%;
+  transform: scale(var(--mirror-camera-scale, 1));
 }
 @media (prefers-reduced-motion: reduce) {
   .mirror-transition { display: none; }

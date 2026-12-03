@@ -71,6 +71,29 @@ async function pixels(layer) {
   })
 }
 
+function cardPaint(cards) {
+  return cards.evaluate(canvas => {
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    let ink = 0, solid = 0, parchment = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3]) ink++
+      if (data[i + 3] < 175) continue
+      solid++
+      if (data[i] > 175 && data[i + 1] > 145 && data[i + 2] > 105) parchment++
+    }
+    return { ink, paleFraction: solid ? parchment / solid : 0 }
+  })
+}
+
+async function expectOffscreen(page, range, cards, position) {
+  await scrub(page, range, position)
+  await expect(cards).toHaveAttribute('data-ace-phase', 'offscreen')
+  await expect(cards).toHaveAttribute('data-ace-face', 'back')
+  await expect(cards).toHaveAttribute('data-ace-on-screen', 'false')
+  // Include every physical pixel at the four canvas edges, even a translucent glint.
+  await expect.poll(async () => (await cardPaint(cards)).ink).toBe(0)
+}
+
 test('reaching each article holds its position between the translucent entrance and exit', async ({ page }) => {
   await openReadingStage(page)
   const rows = page.locator('[data-reading-track] > .article-row')
@@ -140,6 +163,134 @@ test('the reading table opens real articles from the deck and keeps the full arc
   await expect(page.getByRole('heading', { level: 1, name: firstTitle, exact: true })).toBeVisible()
 })
 
+test('the spinning cursor follows the painted corners of tilted cards and upright controls', async ({ page }) => {
+  await openReadingStage(page)
+  const stage = page.locator('.arc-stage')
+  await stage.scrollIntoViewIfNeeded()
+  const corners = page.locator('.stage-cursor__corner')
+  const label = page.locator('.stage-cursor__label')
+  const cursor = page.locator('.stage-cursor')
+  const centers = () => corners.evaluateAll(elements => elements.map(el => {
+    const rect = el.getBoundingClientRect()
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  }))
+  const session = await page.context().newCDPSession(page)
+  const { root } = await session.send('DOM.getDocument')
+
+  async function expectFreeSpin() {
+    const area = await stage.boundingBox()
+    const x = area.x + 8, y = area.y + area.height - 8
+    await page.mouse.move(x, y)
+    await expect(corners.first()).toBeVisible()
+    await expect.poll(async () => Math.max(...(await centers()).map(p => Math.hypot(p.x - x, p.y - y)))).toBeLessThan(26)
+    const angle = async () => {
+      const [left, right] = await centers()
+      return Math.atan2(right.y - left.y, right.x - left.x)
+    }
+    const initial = await angle()
+    await expect.poll(async () => Math.abs(Math.sin(await angle() - initial))).toBeGreaterThan(.4)
+    await expect(label).not.toHaveAttribute('data-shown', '')
+  }
+
+  async function expectFitted(selector, tilt) {
+    const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+    // Chromium supplies the transformed border quad independently of the cursor's geometry code.
+    const { model } = await session.send('DOM.getBoxModel', { nodeId })
+    const quad = model.border
+    const topEdgeRise = quad[3] - quad[1]
+    if (tilt === 0) expect(Math.abs(topEdgeRise)).toBeLessThan(1)
+    else expect(topEdgeRise * tilt).toBeGreaterThan(12)
+    await expect.poll(async () => {
+      const points = await centers()
+      return Math.max(...points.map((p, i) => Math.hypot(p.x - quad[2 * i], p.y - quad[2 * i + 1])))
+    }).toBeLessThan(16)
+    return quad
+  }
+
+  async function expectCornerLabel(text, quad) {
+    await expect(label).toHaveText(text)
+    await expect.poll(() => label.evaluate(el => Number(getComputedStyle(el).opacity))).toBeGreaterThan(.9)
+    await expect.poll(async () => {
+      const box = await label.boundingBox()
+      const horizontalGap = Math.min(Math.abs(box.x - quad[2]), Math.abs(box.x + box.width - quad[2]))
+      return Math.max(horizontalGap, Math.abs(box.y + box.height - quad[3]))
+    }).toBeLessThan(24)
+  }
+
+  function paintedPaths(selector, paint) {
+    return cursor.locator(selector).evaluateAll((paths, paint) => paths.filter(path => {
+      const rect = path.getBoundingClientRect()
+      if (rect.width < 1 || rect.height < 1 || path.getTotalLength() < 3) return false
+      const style = getComputedStyle(path)
+      if (style[paint] === 'none' || Number(style[paint + 'Opacity']) === 0) return false
+      let opacity = 1
+      for (let el = path; el; el = el.parentElement) {
+        const css = getComputedStyle(el)
+        if (css.display === 'none' || css.visibility === 'hidden') return false
+        opacity *= Number(css.opacity)
+      }
+      return opacity > .3
+    }).length, paint)
+  }
+
+  await expectFreeSpin()
+  for (const side of [-1, 1]) {
+    const selector = '.arc-card[data-card-slot="' + side + '"]'
+    const card = page.locator(selector)
+    await card.hover()
+    const quad = await expectFitted(selector, side)
+    await expectCornerLabel(await card.locator('.arc-title').innerText(), quad)
+    await expect(cursor).toHaveAttribute('data-cursor-element', 'leaf')
+    await expect.poll(() => paintedPaths('.cursor-foliage .cursor-vine-stem', 'stroke')).toBeGreaterThan(0)
+    await expect.poll(() => cursor.locator('.cursor-vine-stem').first().evaluate(el =>
+      Math.abs(parseFloat(getComputedStyle(el).strokeDashoffset)))).toBeLessThan(.1)
+    await expect.poll(() => paintedPaths('.cursor-foliage .cursor-leaf path', 'fill')).toBeGreaterThan(1)
+    await expect.poll(() => paintedPaths('.cursor-fire .cursor-fire-tongue path', 'fill')).toBe(0)
+    if (side === -1) {
+      const cx = (quad[0] + quad[4]) / 2, cy = (quad[1] + quad[5]) / 2
+      const topWidth = Math.hypot(quad[2] - quad[0], quad[3] - quad[1])
+      for (const fraction of [.22, .78]) {
+        const x = Math.round(quad[0] + fraction * (quad[4] - quad[0]))
+        const y = Math.round(quad[1] + fraction * (quad[5] - quad[1]))
+        await page.mouse.move(x, y, { steps: 8 })
+        expect(await card.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x, y })).toBe(true)
+        // Default Target Cursor parallax shifts the four corners together by 8%
+        // of the pointer's displacement from the card center, preserving its tilt.
+        const dx = (x - cx) * .08, dy = (y - cy) * .08
+        const fitError = async () => {
+          const [tl, tr, br] = await centers()
+          const centerError = Math.hypot((tl.x + br.x) / 2 - cx - dx, (tl.y + br.y) / 2 - cy - dy)
+          const slopeError = Math.abs((tr.y - tl.y) * (quad[2] - quad[0]) - (tr.x - tl.x) * (quad[3] - quad[1])) / topWidth
+          return Math.max(centerError, slopeError)
+        }
+        await expect.poll(fitError).toBeLessThan(2)
+        await page.waitForTimeout(280)
+        expect(await fitError()).toBeLessThan(2)
+      }
+    }
+    if (side === 1) {
+      // Keep the pointer still while the card moves beneath it.
+      await card.evaluate(async el => {
+        await el.animate([{ translate: '0 0' }, { translate: '25px 15px' }],
+          { duration: 150, fill: 'forwards' }).finished
+      })
+      await expectFitted(selector, side)
+    }
+  }
+  const button = '.arc-controls button:last-child'
+  await page.locator(button).hover()
+  const buttonQuad = await expectFitted(button, 0)
+  await expectCornerLabel(await page.locator(button).getAttribute('aria-label'), buttonQuad)
+  await expect(cursor).toHaveAttribute('data-cursor-element', 'flame')
+  await expect.poll(() => paintedPaths('.cursor-fire .cursor-fire-tongue path', 'fill')).toBeGreaterThan(0)
+  await expect.poll(() => paintedPaths('.cursor-foliage .cursor-leaf path', 'fill')).toBe(0)
+  await expect.poll(() => cursor.locator('.cursor-fire').evaluateAll(icons =>
+    icons.some(svg => svg.getAnimations({ subtree: true }).some(animation => animation.playState === 'running'))
+  )).toBe(true)
+  await expectFreeSpin()
+  await session.detach()
+})
+
 test('scrubbing the finale holds and reverses the same glass cuts, impact and shards', async ({ page }) => {
   await openStage(page)
   const range = await runway(page)
@@ -147,31 +298,75 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
   const title = page.locator('#finale-title')
   const cards = page.locator('.card-flourish')
   const crystal = page.locator('.crystal-optics')
+  const stage = page.locator('.home-stage-art')
+  const scale = () => stage.evaluate(el => {
+    const transform = getComputedStyle(el).transform
+    return transform === 'none' ? 1 : new DOMMatrix(transform).a
+  })
   expect(range.length).toBeGreaterThan(650)
   await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.62)
+  for (const travel of [0, .27, .53, .79]) {
+    await scroll(page, range.start * travel)
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await expect(cards).toHaveAttribute('data-ace-face', 'back')
+  }
   await scroll(page, range.start * .53)
   await expect.poll(async () => (await pixels(cards)).x).toBeLessThan(.32)
   await expect(mirror).toBeHidden()
   await scrub(page, range, .19)
   await expect(mirror).toHaveAttribute('data-phase', 'charge')
+  await expect(cards).toHaveAttribute('data-ace-face', 'back')
+  expect(await scale()).toBe(1)
   await expect.poll(async () => (await pixels(cards)).x).toBeCloseTo(.50, 1)
   await expect(title).toBeHidden()
+  await scrub(page, range, .4)
+  await expect(cards).toHaveAttribute('data-ace-phase', 'windup')
+  await expect(cards).toHaveAttribute('data-ace-face', 'back')
+  await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.65)
+  await expect(stage).toHaveAttribute('data-mirror-stress', '')
+  const turningScale = await scale()
+  expect(turningScale).toBeLessThan(1)
+  await expectOffscreen(page, range, cards, .58)
+  await expectOffscreen(page, range, cards, .63)
+  const windupScale = await scale()
+  expect(windupScale).toBeLessThan(turningScale)
   await scrub(page, range, .65)
   await expect(mirror).toHaveAttribute('data-phase', 'cracks')
   const cracks = await pixels(mirror)
+  const loadedScale = await scale()
+  expect(loadedScale).toBeLessThan(windupScale)
   // Let more than the old timed charge elapse without any scroll input.
   await page.waitForTimeout(2400)
   expect(await pixels(mirror)).toEqual(cracks)
+  expect(await scale()).toBe(loadedScale)
   await expect(title).toBeHidden()
+  await scrub(page, range, .66)
+  await expect(cards).toHaveAttribute('data-ace-phase', 'throw')
+  await expect(cards).toHaveAttribute('data-ace-face', 'back')
+  await scrub(page, range, .70)
+  await expect(cards).toHaveAttribute('data-ace-phase', 'throw')
+  expect(await scale()).toBeLessThan(loadedScale)
+  await scrub(page, range, .71)
+  await expect(cards).toHaveAttribute('data-ace-face', 'front')
+  await expect(cards).toHaveAttribute('data-ace-on-screen', 'true')
   await scrub(page, range, .755)
   await expect(mirror).toHaveAttribute('data-phase', 'impact')
+  await expect(cards).toHaveAttribute('data-ace-phase', 'impact')
+  await expect(cards).toHaveAttribute('data-ace-face', 'front')
+  // The ink on the ace sits on pale stock; the burgundy back has no such field.
+  await expect.poll(async () => (await cardPaint(cards)).paleFraction).toBeGreaterThan(.4)
+  expect(await scale()).toBeGreaterThan(1)
   await scrub(page, range, .87)
   await expect(mirror).toHaveAttribute('data-phase', 'shards')
+  await expect(cards).toHaveAttribute('data-ace-phase', 'released')
+  expect(Math.abs(await scale() - 1)).toBeLessThan(.002)
   const shards = await pixels(mirror)
   const ink = () => title.evaluate(el => getComputedStyle(el).opacity)
   await expect.poll(ink).not.toBe('1')
   await scrub(page, range, 1)
   await expect(mirror).toBeHidden()
+  await expect(stage).not.toHaveAttribute('data-mirror-stress', '')
+  expect(await scale()).toBe(1)
   await expect(title).toBeInViewport()
   await expect.poll(ink).toBe('1')
   for (const layer of [cards, crystal]) {
@@ -182,6 +377,11 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
   expect(await pixels(mirror)).toEqual(shards)
   await scrub(page, range, .65)
   expect(await pixels(mirror)).toEqual(cracks)
+  expect(await scale()).toBe(loadedScale)
+  await expectOffscreen(page, range, cards, .63)
+  await scrub(page, range, .4)
+  await expect(cards).toHaveAttribute('data-ace-face', 'back')
+  await expect.poll(async () => (await cardPaint(cards)).ink).toBeGreaterThan(0)
   await expect(title).toBeHidden()
   await scrub(page, range, 0)
   await expect(mirror).toBeHidden()
@@ -190,7 +390,8 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
 test('pausing mid-fracture restores readable text and resuming keeps the scroll position', async ({ page }) => {
   await openStage(page)
   const range = await runway(page)
-  await scrub(page, range, .55)
+  const cards = page.locator('.card-flourish')
+  await expectOffscreen(page, range, cards, .6)
   const toggle = page.locator('.hero-motion-toggle')
   await toggle.click()
   const mirror = page.locator('.mirror-transition')
@@ -203,6 +404,8 @@ test('pausing mid-fracture restores readable text and resuming keeps the scroll 
   expect(await pixels(crystal)).toEqual(frozen)
   await toggle.click()
   await expect(mirror).toHaveAttribute('data-phase', 'cracks')
+  await expect(cards).toHaveAttribute('data-ace-face', 'back')
+  await expect.poll(async () => (await cardPaint(cards)).ink).toBe(0)
   await expect(page.locator('#finale-title')).toBeHidden()
   await scrub(page, range, 1)
   await page.locator('#finale-title a').click()
@@ -212,7 +415,7 @@ test('pausing mid-fracture restores readable text and resuming keeps the scroll 
 
 test('reduced motion removes the sticky runway and leaves the footer story readable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openStage(page)
+  await openReadingStage(page)
   const crystal = page.locator('.crystal-optics')
   const frozen = await pixels(crystal)
   await expect(page.locator('.finale-frame')).toHaveCSS('position', 'relative')
@@ -251,6 +454,13 @@ test.describe('on a touch screen', () => {
     await drag(370, 600)
     await expect.poll(progress).toBeLessThan(held - .1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    const cards = page.locator('.card-flourish')
+    await expectOffscreen(page, range, cards, .58)
+    await expectOffscreen(page, range, cards, .63)
+    await scrub(page, range, .755)
+    await expect(cards).toHaveAttribute('data-ace-face', 'front')
+    await expect.poll(async () => (await cardPaint(cards)).paleFraction).toBeGreaterThan(.4)
+    await expectOffscreen(page, range, cards, .6)
     await scrub(page, range, 1)
     await page.locator('#finale-title a').tap()
     await expect(page).toHaveURL(/\/article\//)

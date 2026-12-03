@@ -189,19 +189,22 @@ function animate(surface: HTMLCanvasElement, ctx: CanvasRenderingContext2D, home
       const grain = grains[i]
       // Stagger by both grain and column so each word coalesces over a wave.
       const column = grain.x / atlas.width
-      const delay = .11 * column + .07 * (.5 + grain.wind * .5)
-      const settle = .54 + .43 * column + .03 * (.5 + grain.wind * .5)
+      const delay = .11 * column + .07 * grain.seed
+      const settle = .54 + .43 * column + .03 * grain.seed
       const loose = 1 - smooth((progress - delay) / (settle - delay))
-      const angle = grain.spin + (inkTime * .34 + sway * .21) * loose
-      const dx = loose * (Math.cos(angle) * reachX * (.38 + .62 * Math.abs(grain.wind)) + Math.sin(angle * 2) * 15)
-      const dy = loose * (Math.sin(angle) * reachY * .76 + direction * (19 + 33 * grain.weight))
-      const w = Math.min(cell, atlas.width - grain.x)
-      const h = Math.min(cell, atlas.height - grain.y)
+      const angle = grain.seed * turn + (inkTime * .34 + sway * .21) * loose
+      const spread = .35 + grain.depth * .75
+      const dx = loose * reachX * (Math.cos(angle) * spread + (grain.seed - .5) * .45)
+      const dy = loose * (reachY * (Math.sin(angle) * spread + (grain.depth - .9) * .45) + direction * 19)
+      const sx = Math.max(0, grain.x - Math.floor(cell / 2))
+      const sy = Math.max(0, grain.y - Math.floor(cell / 2))
+      const w = Math.min(cell, atlas.width - sx)
+      const h = Math.min(cell, atlas.height - sy)
       const shrink = 1 - .86 * loose
-      const x = box.left - padding + (grain.x + w * (1 - shrink) / 2) / rasterScale + dx
-      const y = box.top - padding + (grain.y + h * (1 - shrink) / 2) / rasterScale + dy
+      const x = box.left - padding + (sx + w * (1 - shrink) / 2) / rasterScale + dx
+      const y = box.top - padding + (sy + h * (1 - shrink) / 2) / rasterScale + dy
       ctx.globalAlpha = visibility * (1 - solid) * faded
-      ctx.drawImage(atlas, grain.x, grain.y, w, h, x, y, w * shrink / rasterScale, h * shrink / rasterScale)
+      ctx.drawImage(atlas, sx, sy, w, h, x, y, w * shrink / rasterScale, h * shrink / rasterScale)
       if (loose > .10 && i % 3 === 0) {
         const size = 3 + 2.7 * grain.weight
         ctx.globalAlpha = visibility * (1 - solid) * (.43 + .55 * grain.weight) * Math.sin(loose * 2.25)

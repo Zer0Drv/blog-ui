@@ -3,3 +3,17 @@ export const mirrorCracksAt = .28
 export const mirrorImpactAt = .74
 export const mirrorShardsAt = .78
 export const mirrorInkCompleteAt = .97
+
+// The card and camera share a fixed point on the glass throughout the zoom.
+export const mirrorHit = { x: .5, y: .46 } as const
+
+export function mirrorCameraScale(progress: number) {
+  function ease(from: number, to: number) {
+    const t = Math.max(0, Math.min(1, (progress - from) / (to - from)))
+    return t * t * (3 - 2 * t)
+  }
+  const anticipation = ease(.25, .705)
+  const kick = ease(.705, mirrorImpactAt + .009)
+  const settle = ease(mirrorImpactAt + .009, .88)
+  return 1 - .105 * anticipation + .145 * kick - .04 * settle
+}

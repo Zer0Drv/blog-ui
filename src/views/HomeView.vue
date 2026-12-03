@@ -1,8 +1,8 @@
 <template>
   <div ref="home" class="home" :class="{ 'home--paused': motionPaused }">
     <div class="home-stage-art" aria-hidden="true">
-      <CrystalOptics :progress="stageProgress" :paused="motionPaused" :release="release" />
-      <CardFlourish :progress="stageProgress" :paused="motionPaused" :release="release" />
+      <CrystalOptics :progress="stageProgress" :finale-progress="finaleProgress" :paused="motionPaused" :release="release" />
+      <CardFlourish :progress="stageProgress" :finale-progress="finaleProgress" :paused="motionPaused" :release="release" />
       <div class="stage-reading-veil" :style="{ opacity: readingVeil }"></div>
       <div class="finale-reading-veil" :style="{ opacity: release }"></div>
       <HeroParticles :paused="motionPaused" :finale-progress="finaleProgress" />
@@ -47,7 +47,7 @@
         <ul v-else-if="indexArticles.length" class="article-results">
           <li v-for="article in indexArticles" :key="article.id" data-reading-track>
             <article class="article-row" data-reading-state="arriving" :class="{ 'article-row--with-cover': article.cover }">
-              <RouterLink v-if="article.cover" :to="articlePath(article)" class="row-cover-link"
+              <RouterLink v-if="article.cover" :to="articlePath(article)" class="row-cover-link" :data-cursor-label="article.title"
                 tabindex="-1" aria-hidden="true">
                 <img :src="resolveUploadUrl(article.cover)" alt="" loading="lazy" decoding="async" width="240" height="164">
               </RouterLink>
@@ -74,7 +74,7 @@
     </div>
     <section v-if="featured" class="stage-finale" :class="{ 'stage-finale--open': showFinaleCopy }">
       <div class="finale-frame">
-        <GlareHover class="finale-copy" :inert="!showFinaleCopy" :aria-hidden="!showFinaleCopy"
+        <GlareHover class="finale-copy" :paused="motionPaused" :inert="!showFinaleCopy" :aria-hidden="!showFinaleCopy"
           :style="{ '--finale-details': motionPaused || prefersReducedMotion ? 1 : release }">
           <p class="hero-kicker">{{ t('public.featured') }}</p>
           <h2 id="finale-title" data-stage-ink="finale"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h2>

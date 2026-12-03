@@ -84,7 +84,7 @@ export function useStageSequence(
         runwayStart = Math.max(1, page.scrollHeight - page.clientHeight)
       }
       // Pause the camera's journey for the same physical distance as the sticky story.
-      // Foil, refraction and mist continue moving independently of that journey.
+      // Foil, refraction and ripples continue moving independently of that journey.
       holds = []
       for (const row of scene.querySelectorAll<HTMLElement>('[data-reading-track] > .article-row')) {
         const style = getComputedStyle(row)

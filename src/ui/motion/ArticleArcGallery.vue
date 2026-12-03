@@ -1,6 +1,5 @@
-<!-- DOM adaptation of Vue Bits Circular Gallery: circular sagitta, tangent rotation and drag-to-snap.
-     https://github.com/DavidHDev/vue-bits/blob/main/src/content/Components/CircularGallery/CircularGallery.vue
-     See LICENSE.md. Article navigation is provided by native links. -->
+<!-- Vue Bits Circular Gallery drives the arc, scroll damping and fling-to-snap.
+     Native article links share the same transforms used by the cursor. See bits/circularGallery.ts. -->
 <template>
   <section v-if="articles.length" class="arc-gallery" :aria-labelledby="headingId" @keydown="onKey">
     <header class="arc-header">
@@ -16,6 +15,7 @@
       @pointerup="endDrag" @pointercancel="cancelDrag" @lostpointercapture.self="cancelDrag"
       @pointerleave="!dragging && cancelDrag()" @click.capture="afterDrag">
       <RouterLink v-for="card in cards" :key="card.slot" :to="articlePath(card.article)" class="arc-card"
+        :data-cursor-label="card.article.title"
         :class="{ 'arc-card--active': card.slot === Math.round(position) }" :data-card-slot="card.slot"
         :tabindex="card.slot === Math.round(position) ? 0 : -1" :style="card.style" draggable="false"
         @dragstart.prevent>
@@ -43,6 +43,7 @@ import { articlePath } from '../../utils/articleLink'
 import { prefersReducedMotion } from '../../preferences'
 import ArticleCardSeal from './ArticleCardSeal.vue'
 import MotionText from './MotionText.vue'
+import { galleryArc, followGallery, snapGallery, type DragSample } from './bits/circularGallery'
 
 const props = defineProps<{ articles: ArticleSummary[]; paused?: boolean }>()
 const headingId = useId()
@@ -58,7 +59,7 @@ const pitch = computed(() => cardWidth.value * (width.value < 600 ? .93 : 1.04))
 const wrap = (index: number, length: number) => (index % length + length) % length
 const activeIndex = computed(() => props.articles.length ? wrap(target.value, props.articles.length) : 0)
 let frame = 0
-let drag: { id: number; x: number; y: number; origin: number } | undefined
+let drag: { id: number; x: number; y: number; origin: number; samples: DragSample[] } | undefined
 let blockClick = false
 
 const cards = computed(() => {
@@ -66,7 +67,6 @@ const cards = computed(() => {
   if (!count) return []
   const half = Math.max(width.value / 2, pitch.value)
   const depth = half * .24
-  const radius = (half * half + depth * depth) / (2 * depth)
   const visible = Math.min(count, 2 * Math.ceil(half / pitch.value) + 1)
   const first = count <= 2 ? 0 : Math.round(position.value - (visible - 1) / 2)
   return Array.from({length: visible}, (_, i) => {
@@ -74,9 +74,7 @@ const cards = computed(() => {
     const article = props.articles[wrap(slot, count)]
     const distance = slot - position.value
     const x = distance * pitch.value
-    const reach = Math.min(Math.abs(x), half)
-    const y = radius - Math.sqrt(radius * radius - reach * reach)
-    const angle = Math.sign(x) * Math.asin(reach / radius)
+    const { y, angle } = galleryArc(x, half, depth)
     const scale = 1 - Math.min(1, Math.abs(distance)) * .105
     return {slot, article, cover: resolveUploadUrl(article.cover), style: {
       transform: `translateX(-50%) translate3d(${x}px, ${y}px, 0) rotate(${angle}rad) scale(${scale})`,
@@ -107,12 +105,14 @@ function goTo(slot: number) {
   stopFlight()
   target.value = slot
   if (still.value || Math.abs(slot - position.value) > 2.5) { position.value = slot; return }
-  const start = position.value
-  const begun = performance.now()
+  let last = performance.now()
   function settle(now: number) {
-    const progress = Math.max(0, Math.min(1, (now - begun) / 310))
-    position.value = slot + (start - slot) * (1 - progress) ** 3
-    frame = progress < 1 ? requestAnimationFrame(settle) : 0
+    const spacing = pitch.value
+    const goal = slot * spacing
+    const next = followGallery(position.value * spacing, goal, (now - last) / 1000, .25)
+    last = now
+    position.value = next === goal ? slot : next / spacing
+    frame = next === goal ? 0 : requestAnimationFrame(settle)
   }
   frame = requestAnimationFrame(settle)
 }
@@ -121,7 +121,7 @@ function startDrag(e: PointerEvent) {
   blockClick = false
   if (e.button || !e.isPrimary || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || props.articles.length < 2) return
   stopFlight()
-  drag = {id:e.pointerId, x:e.clientX, y:e.clientY, origin:position.value}
+  drag = {id:e.pointerId, x:e.clientX, y:e.clientY, origin:position.value, samples:[{ x: e.clientX, t: performance.now() }]}
 }
 
 function moveDrag(e: PointerEvent) {
@@ -135,13 +135,14 @@ function moveDrag(e: PointerEvent) {
   }
   const next = drag.origin - dx / pitch.value
   position.value = props.articles.length === 2 ? Math.max(0, Math.min(1, next)) : next
+  drag.samples.push({x: e.clientX, t: performance.now()})
+  if (drag.samples.length > 6) drag.samples.shift()
 }
 
 function endDrag(e: PointerEvent) {
   if (!drag || drag.id !== e.pointerId) return
-  const distance = position.value - drag.origin
-  const bias = Math.abs(distance) > .12 ? Math.sign(distance) * .31 : 0
-  const landing = dragging.value ? Math.round(position.value + bias) : target.value
+  const slot = dragging.value ? snapGallery(position.value * pitch.value, pitch.value, drag.samples, performance.now()) : target.value
+  const landing = props.articles.length === 2 ? Math.max(0, Math.min(1, slot)) : slot
   blockClick = dragging.value
   drag = undefined
   dragging.value = false
