@@ -34,6 +34,6 @@ describe('文章分享 metadata', () => {
     expect(document.head.innerHTML).not.toContain('迟到')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
     await loadArticleMetadata('next')
-    expect(document.querySelector('meta[property="og:title"]').content).toBe('Blog')
+    expect(document.querySelector('meta[property="og:title"]').content).toBe('嘉豪的牌桌')
   })
 })

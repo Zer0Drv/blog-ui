@@ -56,7 +56,7 @@ describe('MyArticlesView 导入文章', () => {
     pageMyArticles.mockResolvedValue({ records: [{ id: 93, title: '待审阅草稿', status: 'DRAFT', hasWorkingCopy: true }], total: 1 })
     const wrapper = mountView()
     await flushPromises()
-    expect(wrapper.text()).toContain('有修改草稿')
+    expect(wrapper.text()).toContain('有未发布的修改')
     await wrapper.findAll('button').find(b => b.text().trim() === '发布').trigger('click')
     await flushPromises()
     expect(routerPush).toHaveBeenCalledWith('/editor/93')

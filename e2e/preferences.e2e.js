@@ -33,7 +33,7 @@ test.describe('language and theme across public pages', () => {
     await expect(html).toHaveAttribute('lang', 'ja-JP')
     await expect(html).toHaveAttribute('data-theme', 'dark')
     await expect(html).toHaveCSS('color-scheme', 'dark')
-    await expect(articlesHeading).toHaveText('記事')
+    await expect(articlesHeading).toHaveText('記事をめくる')
     await expect(page.locator('#featured-title, .article-results .row-title').first()).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await capture(page, info, 'home-ja-system-dark-360')
@@ -44,10 +44,10 @@ test.describe('language and theme across public pages', () => {
     await expect(theme).toHaveValue('system')
     await language.selectOption('zh-CN')
     await expect(html).toHaveAttribute('lang', 'zh-CN')
-    await expect(articlesHeading).toHaveText('文章')
+    await expect(articlesHeading).toHaveText('桌上的文章')
     await language.selectOption('en-US')
     await expect(html).toHaveAttribute('lang', 'en-US')
-    await expect(articlesHeading).toHaveText('Articles')
+    await expect(articlesHeading).toHaveText('On the table')
     await theme.selectOption('light')
     await page.emulateMedia({ colorScheme: 'dark' })
     await expect(html).toHaveAttribute('data-theme', 'light')
@@ -57,7 +57,7 @@ test.describe('language and theme across public pages', () => {
     await expect(html).toHaveAttribute('lang', 'en-US')
     await expect(html).toHaveAttribute('data-theme', 'light')
     await expect(html).toHaveCSS('color-scheme', 'light')
-    await expect(articlesHeading).toHaveText('Articles')
+    await expect(articlesHeading).toHaveText('On the table')
     await expect(page.locator('#featured-title, .article-results .row-title').first()).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await capture(page, info, 'home-en-manual-light-1280')
@@ -100,15 +100,15 @@ test.describe('unsupported browser language', () => {
   test('falls back to Simplified Chinese before any manual selection', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
-    await expect(page.locator('#articles-heading')).toHaveText('文章')
+    await expect(page.locator('#articles-heading')).toHaveText('桌上的文章')
   })
 })
 
 test('home and sign-in render across all three locales, both themes, and both viewport sizes', async ({ browser }) => {
   const languages = [
-    { locale: 'zh-CN', articles: '文章', signIn: '登录' },
-    { locale: 'en-US', articles: 'Articles', signIn: 'Sign in' },
-    { locale: 'ja-JP', articles: '記事', signIn: 'ログイン' }
+    { locale: 'zh-CN', articles: '桌上的文章', signIn: '登录' },
+    { locale: 'en-US', articles: 'On the table', signIn: 'Sign in' },
+    { locale: 'ja-JP', articles: '記事をめくる', signIn: 'ログイン' }
   ]
   const viewports = [{ width: 360, height: 800 }, { width: 1280, height: 900 }]
   for (const { locale, articles, signIn } of languages) {

@@ -151,7 +151,7 @@ describe('ArticleEditView 导入/导出入口（Zer0Drv/blog#16）', () => {
     updateArticle.mockImplementation(async (_id, body) => ({ ...body, editRevision: body.editRevision + 1, activeStatus: 'DRAFT', passwordConfigured: body.visibility === 'PASSWORD' }))
     const wrapper = mountView()
     await flushPromises()
-    expect(wrapper.find('input[type="password"]').attributes('placeholder')).toContain('保留原口令')
+    expect(wrapper.find('input[type="password"]').attributes('placeholder')).toContain('沿用原口令就留空')
     await actionButton(wrapper, '保存草稿').trigger('click')
     await flushPromises()
     expect(updateArticle).toHaveBeenLastCalledWith('42', expect.objectContaining({ visibility: 'PASSWORD' }))

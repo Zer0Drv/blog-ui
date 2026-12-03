@@ -39,7 +39,7 @@ test('author creates and orders a series; public chapter counts and navigation t
   await page.goto('/my/series/new')
   await page.getByLabel('系列标题', { exact: true }).fill(title)
   await page.getByLabel('系列地址', { exact: true }).fill(marker)
-  await page.getByLabel('系列简介', { exact: true }).fill('按顺序阅读的公开章节；尚未发布的章节不会进入目录。')
+  await page.getByLabel('系列开场白', { exact: true }).fill('按顺序阅读的公开章节；尚未发布的章节不会进入目录。')
   await page.getByLabel('查找文章', { exact: true }).fill(marker)
   await page.getByRole('button', { name: '查找', exact: true }).click()
   for (const article of articles) await page.getByRole('button', { name: `添加《${article.title}》`, exact: true }).click()

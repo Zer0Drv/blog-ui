@@ -83,7 +83,7 @@ test('published edits survive refresh and a new login while readers keep the act
     await expect(titleInput(resumed)).toHaveValue(changedTitle)
     await resumed.setViewportSize({ width: 390, height: 844 })
     await resumed.getByRole('button', { name: '预览修改', exact: true }).click()
-    const preview = resumed.getByRole('dialog', { name: '修改草稿预览', exact: true })
+    const preview = resumed.getByRole('dialog', { name: '改稿预览', exact: true })
     await expect(preview).toContainText(`尚未发布的修改 ${marker}`)
     const layout = await resumed.evaluate(() => ({
       width: document.documentElement.scrollWidth, viewport: innerWidth,
@@ -126,7 +126,7 @@ test('stale editor preserves local content, compares the server draft and reload
     await titleInput(other).fill('本地冲突标题')
     await markdown(other).fill('# 本地冲突正文仍需保留')
     expect((await (await rejected).json()).code).toBe('40901')
-    await expect(other.getByRole('alert').filter({ hasText: '本地修改已保留' })).toBeVisible()
+    await expect(other.getByRole('alert').filter({ hasText: '服务器上已有新版，你的修改还在' })).toBeVisible()
     await expect(titleInput(other)).toHaveValue('本地冲突标题')
     await expect(markdown(other)).toHaveText('# 本地冲突正文仍需保留', { useInnerText: true })
     await other.getByRole('button', { name: '对比服务器版本', exact: true }).click()
@@ -139,7 +139,7 @@ test('stale editor preserves local content, compares the server draft and reload
     await other.getByRole('button', { name: '放弃本地修改', exact: true }).click()
     await expect(titleInput(other)).toHaveValue('服务器较新修改稿')
     await expect(markdown(other)).toHaveText('# 服务器保存的正文', { useInnerText: true })
-    await expect(other.getByRole('alert').filter({ hasText: '本地修改已保留' })).toHaveCount(0)
+    await expect(other.getByRole('alert').filter({ hasText: '服务器上已有新版，你的修改还在' })).toHaveCount(0)
   } finally { await other.close() }
 })
 
@@ -197,7 +197,7 @@ test('discard and version restoration keep the active article unchanged until an
   await expect(comparison.locator('ins').filter({ hasText: '中间发布稿' })).toBeVisible()
   await targetVersion.selectOption({ label: baseVersion })
   await history.getByRole('button', { name: '对比版本' }).click()
-  await expect(comparison).toContainText('可比较的内容一致')
+  await expect(comparison).toContainText('对比范围内，两份稿子没有差别')
   await version.getByRole('button', { name: '查看', exact: true }).click()
   const versionPreview = page.getByRole('dialog', { name: /版本 v\d+ 预览/ })
   await expect(versionPreview.locator('.md-editor-code-head')).toBeVisible()

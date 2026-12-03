@@ -36,7 +36,7 @@ const articles = {
   visibilityPUBLIC: ['公开', 'Public', '公開'],
   visibilityPASSWORD: ['密码保护', 'Password-protected', 'パスワード保護'],
   visibilityPRIVATE: ['私密', 'Private', '非公開'],
-  empty: ['暂无文章', 'No articles', '記事がありません']
+  empty: ['这份列表里还没有文章。', 'No articles in this list.', 'この一覧に記事はありません。']
 } satisfies Record<string, readonly [string, string, string]>
 
 function values(messages: Record<string, readonly [string, string, string]>, index: 0 | 1 | 2) {
@@ -44,7 +44,7 @@ function values(messages: Record<string, readonly [string, string, string]>, ind
 }
 
 const auth = {
-  account: ['账号', 'Account', 'アカウント'],
+  account: ['入场账号', 'Your account', 'アカウント'],
   signIn: ['登录', 'Sign in', 'ログイン'],
   register: ['注册', 'Register', '登録'],
   reset: ['重置密码', 'Reset password', 'パスワードを再設定'],
@@ -52,7 +52,7 @@ const auth = {
   password: ['密码', 'Password', 'パスワード'],
   imageCode: ['图形验证码', 'Image verification', '画像認証'],
   forgot: ['忘记密码？', 'Forgot your password?', 'パスワードをお忘れですか？'],
-  github: ['使用 GitHub 登录', 'Sign in with GitHub', 'GitHub でログイン'],
+  github: ['用 GitHub 入场', 'Sign in with GitHub', 'GitHubでログイン'],
   usernameLength: ['3～32 位字母、数字或下划线', '3–32 letters, digits or underscores', '英数字またはアンダースコア 3～32 文字'],
   registerLength: ['6～64 个字符', '6–64 characters', '6～64 文字'],
   optionalName: ['昵称（可选）', 'Display name (optional)', '表示名（任意）'],
@@ -76,12 +76,12 @@ const auth = {
   passwordMismatch: ['两次输入的密码不一致', 'The passwords do not match', 'パスワードが一致しません'],
   resetComplete: ['密码已重置，请使用新密码登录', 'Password reset. Sign in with your new password.', 'パスワードを再設定しました。新しいパスワードでログインしてください。'],
   mfa: ['两步验证', 'Two-step verification', '二段階認証'],
-  mfaInstructions: ['输入验证器中的 6 位动态码，或使用一枚未使用的恢复码。动态码仅可使用一次。', 'Enter a six-digit code from your authenticator or an unused recovery code. Authenticator codes work only once.', '認証アプリの 6 桁のコード、または未使用のリカバリーコードを入力してください。認証コードは一度だけ使用できます。'],
+  mfaInstructions: ['打开验证器，填入 6 位动态码。手边没有验证器，也可以用一枚尚未使用的恢复码。动态码只能用一次。', 'Enter the six-digit code from your authenticator, or use an unused recovery code. Each authenticator code works only once.', '認証アプリの6桁のコードを入力してください。アプリが手元にない場合は未使用のリカバリーコードも使えます。認証コードは一度だけ有効です。'],
   mfaCode: ['动态码或恢复码', 'Authenticator or recovery code', '認証コードまたはリカバリーコード'],
   verifyAndSignIn: ['验证并登录', 'Verify and sign in', '認証してログイン'],
   restart: ['重新登录', 'Restart sign-in', 'ログインをやり直す'],
-  mfaTimeout: ['验证请求五分钟内有效。刷新本页后请重新登录。', 'This request expires in five minutes. If you refresh the page, sign in again.', 'この認証リクエストの有効期限は 5 分です。ページを更新した場合は再度ログインしてください。'],
-  oauthPending: ['GitHub 登录中，请稍候…', 'Signing in with GitHub…', 'GitHub でログインしています…'],
+  mfaTimeout: ['这次验证保留五分钟。刷新页面后，需要重新登录。', 'You have five minutes to finish this check. Refreshing the page means signing in again.', '認証できるのは5分間です。ページを更新した場合はログインし直してください。'],
+  oauthPending: ['正在用 GitHub 账号登录…', 'Signing in with GitHub…', 'GitHubアカウントでログイン中…'],
   oauthReturning: ['登录失败，正在返回登录页…', 'Sign-in failed. Returning to the sign-in page…', 'ログインに失敗しました。ログイン画面に戻ります…'],
   oauthMissing: ['GitHub 登录失败：未获取到授权码', 'GitHub sign-in failed: no authorization code was received.', 'GitHub ログインに失敗しました。認可コードを受信できませんでした。'],
   oauthComplete: ['GitHub 登录成功', 'Signed in with GitHub', 'GitHub でログインしました'],
@@ -90,20 +90,20 @@ const auth = {
 
 const settings = {
   title: ['个人设置', 'Personal settings', '個人設定'],
-  profile: ['个人资料', 'Profile', 'プロフィール'],
+  profile: ['我在这里的署名', 'How I appear on the site', 'サイトに載せるプロフィール'],
   avatar: ['头像', 'Profile picture', 'プロフィール画像'],
   changeAvatar: ['更换头像', 'Change profile picture', 'プロフィール画像を変更'],
   remove: ['移除', 'Remove', '削除'],
   nickname: ['昵称', 'Display name', '表示名'],
-  bio: ['简介', 'Bio', '自己紹介'],
+  bio: ['自我介绍', 'About me', '自己紹介'],
   saveProfile: ['保存资料', 'Save profile', 'プロフィールを保存'],
   security: ['账号安全', 'Account security', 'アカウントのセキュリティ'],
   oldPassword: ['旧密码', 'Current password', '現在のパスワード'],
   oldPasswordMissing: ['请输入旧密码', 'Enter your current password', '現在のパスワードを入力してください'],
   changePassword: ['修改密码', 'Change password', 'パスワードを変更'],
-  preferences: ['通知偏好', 'Notification preferences', '通知設定'],
+  preferences: ['提醒我的方式', 'How I get notified', '通知の受け取り方'],
   emailNotification: ['评论邮件', 'Email notifications', 'メール通知'],
-  emailNotificationHelp: ['开启后，新的通知将同步发送到你的邮箱', 'Send new notifications to your email.', '新しい通知をメールで受け取ります。'],
+  emailNotificationHelp: ['开启后，新通知也会送到你的邮箱。', 'Turn this on to receive new notifications by email as well.', 'オンにすると、新しい通知がメールにも届きます。'],
   nicknameMissing: ['昵称不能为空', 'Enter a display name', '表示名を入力してください'],
   profileSaved: ['资料已保存', 'Profile saved', 'プロフィールを保存しました'],
   passwordSaved: ['密码已修改，请重新登录', 'Password changed. Please sign in again.', 'パスワードを変更しました。再度ログインしてください。'],
@@ -112,8 +112,8 @@ const settings = {
 } satisfies Record<string, readonly [string, string, string]>
 
 const cleanup = {
-  observeHelp: ['先从附件库移除文件，再扫描孤儿对象。上传满 1 天且无引用的对象会进入 7 天观察期，期间链接保持可用。', 'Remove files from the attachment library before scanning. Unreferenced files at least one day old enter a seven-day observation period and remain accessible during that time.', '添付ファイルライブラリから削除した後、未参照オブジェクトをスキャンします。アップロードから 1 日以上経過した未参照ファイルは 7 日間の監視期間に入り、その間もリンクは有効です。'],
-  referencesHelp: ['文章、版本历史、自动保存草稿和回收站引用的图片会保留。物理删除无法撤销。', 'Images referenced by articles, revisions, autosaved drafts or the recycle bin are retained. Permanent deletion cannot be undone.', '記事、変更履歴、自動保存された下書き、ごみ箱から参照されている画像は保持されます。完全な削除は元に戻せません。'],
+  observeHelp: ['先从附件库移除文件，再扫描未被引用的对象。上传已满 1 天且没有引用的文件会进入 7 天观察期。这 7 天里，原链接仍然可用。', 'Remove the file from the attachment library, then scan for unreferenced objects. Files at least one day old with no references enter a seven-day observation period. Their links still work during that time.', 'まず添付一覧からファイルを外し、参照されていないオブジェクトをスキャンします。アップロードから1日以上経った未参照ファイルは7日間の観察対象になります。その間も元のリンクは有効です。'],
+  referencesHelp: ['文章、历史版本、自动保存的草稿或回收站里仍在用的图片都会保留。物理删除后无法恢复。', 'Images still used in articles, version history, autosaved drafts or Trash are kept. Permanent deletion cannot be undone.', '記事、過去の版、自動保存した下書き、ごみ箱で使っている画像は残します。物理削除したファイルは復元できません。'],
   managedHelp: ['仅可预览或下载系统管理的 JPG、PNG、GIF 和 WebP 图片。', 'Preview and download are available for managed JPG, PNG, GIF and WebP images.', 'プレビューとダウンロードは、システム管理下の JPG、PNG、GIF、WebP 画像で利用できます。'],
   scan: ['扫描孤儿对象', 'Scan for unreferenced files', '未参照ファイルをスキャン'],
   reclaimed: ['已确认回收对象大小：{size}', 'Confirmed size reclaimed: {size}', '確認済みの回収サイズ：{size}'],
@@ -139,11 +139,11 @@ const cleanup = {
   notReclaimed: ['对象已不存在，未计入回收空间', 'The object was already missing. No space was counted as reclaimed.', 'オブジェクトはすでに存在しません。回収サイズには加算されませんでした。'],
   referencesFound: ['发现引用，已保留对象', 'Object retained because references were found', '参照が見つかったため、オブジェクトを保持しました'],
   observationRestarted: ['对象发生变化，已重新开始观察期', 'The object changed. Its observation period restarted.', 'オブジェクトが変更されたため、監視期間を再開しました。'],
-  empty: ['暂无清理记录', 'No cleanup records', 'クリーンアップの記録がありません'],
+  empty: ['清理记录还是空的。扫描后在这里查看结果。', 'No cleanup records yet. Scan to check for unused files.', '整理の記録はまだありません。スキャンすると結果をここで確認できます。'],
   paging: ['第 {page} 页 · 共 {count} 个对象', 'Page {page}, {count} total objects', '{page} ページ目、全 {count} 件'],
   loadFailed: ['加载失败，当前列表可能不是最新状态。{message}', 'Could not load the latest list. {message}', '最新の一覧を読み込めませんでした。{message}'],
-  refreshFailed: ['操作已完成，但列表刷新失败；请刷新后查看最新状态。', 'The operation completed, but the list could not refresh. Refresh the list to see the latest status.', '操作は完了しましたが、一覧を更新できませんでした。再読み込みして最新の状態を確認してください。'],
-  operationPending: ['操作未确认完成：{message}', 'The operation could not be confirmed. {message}', '操作の完了を確認できませんでした。{message}'],
+  refreshFailed: ['操作已完成。列表没能刷新，请重新加载查看结果。', 'The action finished. Reload the list to see the result.', '操作は完了しました。一覧を更新できなかったため、読み込み直して結果を確認してください。'],
+  operationPending: ['还无法确认操作是否完成。{message}', 'The outcome is still unconfirmed. {message}', '操作が完了したか確認できません。{message}'],
   stateOBSERVING: ['观察中', 'Under observation', '監視中'],
   stateRETAINED: ['引用保护', 'Protected by a reference', '参照により保持'],
   stateRESTORED: ['已恢复保留', 'Restored and retained', '復元・保持済み'],
@@ -155,19 +155,19 @@ const cleanup = {
 const pages = {
   create: ['新建页面', 'New page', '新規ページ'],
   delete: ['删除页面', 'Delete page', 'ページを削除'],
-  confirmDelete: ['确认删除「{title}」？删除后导航入口将隐藏，固定链接仍保留占位。', 'Delete “{title}”? Its navigation entry will disappear and its slug will remain reserved.', '「{title}」を削除しますか？ナビゲーションから非表示になり、スラッグは予約されたままになります。'],
+  confirmDelete: ['删除「{title}」？导航入口会隐藏，原来的固定链接仍保留占位。', 'Delete “{title}”? Its navigation link will disappear. The permalink will stay reserved.', '「{title}」を削除しますか？ナビのリンクは非表示になりますが、元のパーマリンクは確保されたままです。'],
   deleted: ['页面已删除', 'Page deleted', 'ページを削除しました']
 } satisfies Record<string, readonly [string, string, string]>
 
 const subscriptionStats = {
-  title: ['订阅推送统计', 'Subscription delivery', '購読通知の配信状況'],
+  title: ['新作送到了哪里', 'New article deliveries', '新着記事のお届け状況'],
   subscribers: ['订阅用户', 'Subscribers', '購読者'],
   pendingArticles: ['待处理文章', 'Pending articles', '処理待ちの記事'],
   notifications: ['站内通知投递', 'In-app deliveries', 'サイト内通知の配信'],
   emailsSent: ['邮件发送', 'Emails sent', 'メール送信数'],
   emailsDev: ['开发邮件', 'Development emails', '開発用メール'],
   failed: ['失败记录', 'Failed deliveries', '配信失敗'],
-  help: ['公开文章发布后会自动排队，定时文章到点后推送。失败最多重试 3 次。未配置 SMTP 时，开发邮件只记日志。', 'Public articles are queued when published. Scheduled articles are delivered at their publish time. Failed deliveries are retried up to three times. Development emails are logged when SMTP is absent.', '公開記事は公開後に配信待ちになります。予約記事は公開時刻に配信されます。失敗時は最大 3 回再試行します。SMTP 未設定時の開発用メールはログに記録されます。']
+  help: ['公开文章一发布就进入推送队列，定时文章到点才推送。发送失败最多重试 3 次。没有配置 SMTP 时，开发邮件只记入日志。', 'Public articles enter the delivery queue on publication. Scheduled articles go out at the appointed time. Failed deliveries get up to three retries. Without SMTP, development emails are logged only.', '公開記事は公開と同時に配信待ちに入り、予約記事は指定時刻に配信します。配信失敗時の再試行は最大3回です。SMTP未設定の場合、開発用メールはログへの記録のみです。']
 } satisfies Record<string, readonly [string, string, string]>
 
 const siteSettings = {
@@ -177,22 +177,22 @@ const siteSettings = {
   icp: ['ICP 备案号', 'ICP registration number', 'ICP 届出番号'],
   footer: ['页脚文本', 'Footer text', 'フッターのテキスト'],
   address: ['站点地址', 'Public site URL', '公開サイトの URL'],
-  addressHelp: ['前端站点对外地址，用于 RSS 和邮件链接', 'This public URL is used in RSS and email links.', 'RSS やメールのリンクで使用する公開 URL です。'],
+  addressHelp: ['填写读者实际访问的网址。RSS 和邮件里的链接会用它。', 'Enter the public address readers use. RSS and email links point there.', '読者がアクセスする公開URLを入力します。RSSやメール内のリンクに使います。'],
   review: ['评论审核', 'Moderate comments', 'コメントを承認制にする'],
-  reviewHelp: ['开启后，新评论需审核通过才公开展示。', 'New comments need approval before they are visible.', '新しいコメントは承認後に公開されます。'],
+  reviewHelp: ['开启后，评论先送审。通过的评论才会出现在文章下方。', 'Turn this on to review new comments before they appear under an article.', 'オンにすると、新しいコメントは承認されてから記事に表示されます。'],
   friendLinks: ['友情链接', 'Friend links', '相互リンク'],
-  friendLinksHelp: ['点击保存后生效。开启后，页脚和友链页展示已启用的友情链接。', 'Save to apply. Active friend links appear in the footer and on the links page.', '保存後に反映されます。有効な相互リンクをフッターとリンクページに表示します。'],
+  friendLinksHelp: ['保存后生效。开启时，已启用的友链会出现在页脚和友链页。', 'Save to apply. When this is on, enabled links appear in the footer and on the links page.', '保存すると反映されます。オンの間、有効なリンクがフッターとリンク集に表示されます。'],
   navigation: ['页面导航', 'Page navigation', 'ページナビゲーション'],
   unpublished: ['未发布', 'Unpublished', '未公開'],
   moveUp: ['上移', 'Move up', '上へ移動'],
   moveDown: ['下移', 'Move down', '下へ移動'],
-  navigationHelp: ['最多 20 个入口。未发布、下架或删除的页面会自动隐藏。修改固定链接后请重新选择。', 'Choose up to 20 entries. Unpublished, offline and deleted pages are hidden automatically. Select a page again if its slug changes.', '最大 20 件まで選択できます。未公開、公開停止、削除済みのページは自動で非表示になります。スラッグを変更したら、ページを選び直してください。'],
+  navigationHelp: ['导航最多放 20 个入口。未发布、已下架或已删除的页面会自动隐藏。改过固定链接的页面，要在这里重新选择。', 'Add up to 20 navigation links. Unpublished, offline and deleted pages are hidden automatically. If a permalink changes, select that page again here.', 'ナビに載せられるのは20件までです。未公開・掲載停止・削除済みのページは自動で隠れます。パーマリンクを変えたページはここで選び直してください。'],
   saved: ['站点设置已保存', 'Site settings saved', 'サイト設定を保存しました']
 } satisfies Record<string, readonly [string, string, string]>
 
 const systemSettings = {
   save: ['保存更改', 'Save changes', '変更を保存'],
-  resetHelp: ['重置将恢复部署配置或内置默认值。标记为重启生效的参数，保存后需重启服务。', 'Reset restores the deployment setting or built-in default. Settings marked for restart take effect after the service restarts.', 'リセットするとデプロイ設定または既定値に戻ります。再起動が必要な設定は、サービスの再起動後に反映されます。'],
+  resetHelp: ['重置会恢复部署配置或内置默认值。若参数标有「重启生效」，保存后还要重启服务。', 'Reset restores the deployment setting or built-in default. If a setting requires a restart, save it first and then restart the service.', 'リセットするとデプロイ時の設定か既定値に戻ります。再起動が必要な項目は、保存してからサービスを再起動してください。'],
   hot: ['热生效', 'Applies immediately', '即時反映'],
   restart: ['重启生效', 'Requires restart', '再起動が必要'],
   awaitingRestart: ['待重启', 'Awaiting restart', '再起動待ち'],

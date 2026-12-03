@@ -77,7 +77,7 @@ describe('useArticleAutosave 状态机', () => {
     expect(saveLocal).not.toHaveBeenCalled()
     expect(localStorage.getItem(DRAFT_NEW_KEY)).toBeNull()
     expect(api.status.value).toBe('clean')
-    expect(api.tip.value).toBe(`已自动保存 ${formatClock(1720000000000)}`)
+    expect(api.tip.value).toBe(`${formatClock(1720000000000)} 已自动保存`)
   })
 
   it('无 id：走 saveLocal 本地轨，不调 saveRemote', async () => {

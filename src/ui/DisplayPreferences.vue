@@ -1,7 +1,7 @@
 <template>
   <div class="display-preferences">
     <details class="preference-menu" @keydown.esc.prevent.stop="close">
-      <summary ref="trigger" :aria-label="t('common.language') + ' / ' + t('common.appearance')">
+      <summary ref="trigger" :aria-label="currentLanguage + ' · ' + t('common.language') + ' / ' + t('common.appearance')">
         <Languages :size="16" aria-hidden="true" />
         <span>{{ currentLanguage }}</span>
       </summary>

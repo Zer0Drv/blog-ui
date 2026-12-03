@@ -6,7 +6,7 @@ it('rejects executable URLs and provides missing-image placeholder', () => {
   for (const src of ['', 'javascript:alert(1)', 'data:text/html,<script>alert(1)</script>']) {
     const wrapper = mount(ObjectPreview, { props: { src } })
     expect(wrapper.find('a').exists()).toBe(false)
-    expect(wrapper.text()).toContain('暂无预览')
+    expect(wrapper.text()).toContain('这张图还没有预览')
     wrapper.unmount()
   }
 })

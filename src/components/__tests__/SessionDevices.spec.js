@@ -51,7 +51,7 @@ describe('登录设备', () => {
     expect(wrapper.text()).toContain('无法读取登录设备')
     await button(wrapper, '重试').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('暂无可管理的登录设备')
+    expect(wrapper.text()).toContain('这里没有可管理的登录设备')
   })
 
   it('批量退出失败时保留列表、显示原因并清理密码', async () => {

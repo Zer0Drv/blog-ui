@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { getSiteConfig } from '../api/site'
 import type { SiteConfig } from '../api/types'
 
-export const DEFAULT_SITE_NAME = 'Blog'
+export const DEFAULT_SITE_NAME = '嘉豪的牌桌'
 const siteName = ref(DEFAULT_SITE_NAME)
 const siteDescription = ref('')
 const siteIcp = ref('')

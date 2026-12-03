@@ -40,7 +40,7 @@ describe('独立页面阅读和编辑', () => {
     params.slug = 'missing'
     await flushPromises()
     expect(getPage).toHaveBeenLastCalledWith('missing')
-    expect(wrapper.text()).toContain('页面不存在或未发布')
+    expect(wrapper.text()).toContain('找不到这个页面，也可能还没发布。')
     expect(wrapper.text()).not.toContain('# 关于内容')
     wrapper.unmount()
   })

@@ -1,5 +1,5 @@
 <template>
-  <div class="site-layout min-h-dvh flex flex-col">
+  <div class="site-layout stage-backdrop min-h-dvh flex flex-col">
     <a class="skip-link" href="#site-content">{{ t('nav.skip') }}</a>
     <header class="site-bar">
       <div class="site-bar-inner">
@@ -192,7 +192,7 @@ onUnmounted(() => {
   --site-edge: clamp(16px, 4.2vw, 68px);
   --site-width: 1440px;
   color: var(--text);
-  background: var(--background);
+  background-color: var(--background);
 }
 
 .skip-link {
@@ -236,30 +236,17 @@ onUnmounted(() => {
   text-decoration: none;
   font-size: clamp(1.05rem, 2vw, 1.35rem);
   font-weight: 800;
-  letter-spacing: -.045em;
+  font-family: var(--font-display);
+  letter-spacing: -.025em;
   overflow-wrap: anywhere;
 }
 
 .brand-mark {
-  position: relative;
   display: block;
-  flex: 0 0 22px;
-  width: 22px;
-  height: 22px;
-  overflow: hidden;
-  background: var(--accent);
-  clip-path: polygon(0 0, 100% 0, 100% 67%, 67% 100%, 0 100%);
-
-  &::after {
-    position: absolute;
-    width: 20px;
-    height: 3px;
-    left: 1px;
-    top: 9px;
-    content: '';
-    transform: rotate(-46deg);
-    background: var(--accent-contrast);
-  }
+  flex: 0 0 28px;
+  width: 28px;
+  height: 32px;
+  background: url('/favicon.svg') center / contain no-repeat;
 }
 
 .site-navigation {
@@ -442,8 +429,7 @@ onUnmounted(() => {
   .compose-link { display: none; }
   .mobile-compose { display: block; }
   .site-brand { gap: 6px; }
-  .brand-mark { width: 18px; height: 18px; flex-basis: 18px; }
-  .brand-mark::after { top: 8px; left: -1px; }
+  .brand-mark { width: 21px; height: 26px; flex-basis: 21px; }
   .footer-inner { padding-block: 26px; }
 }
 </style>

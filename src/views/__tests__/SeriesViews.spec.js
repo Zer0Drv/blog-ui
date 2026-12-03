@@ -58,7 +58,7 @@ it('公开目录严格使用服务端返回章节与计数，标题简介只作�
   expect(wrapper.find('script').exists()).toBe(false)
   api.getSeries.mockResolvedValueOnce(detail({ articles: [], articleCount: 0 }))
   await router.push('/series/empty'); await flushPromises()
-  expect(wrapper.text()).toContain('暂无可公开阅读的章节')
+  expect(wrapper.text()).toContain('这个系列还没有公开章节')
 })
 
 it('公开详情切换后忽略旧响应，失败不残留旧标题和目录并允许重试', async () => {
@@ -70,7 +70,7 @@ it('公开详情切换后忽略旧响应，失败不残留旧标题和目录并�
   expect(wrapper.find('.chapter-list').exists()).toBe(false)
   expect(wrapper.text()).not.toContain('学习系列')
   expect(wrapper.get('[role="alert"]').text()).toContain('未公开')
-  await button('重试加载').trigger('click'); await flushPromises()
+  await button('再加载一次').trigger('click'); await flushPromises()
   expect(wrapper.get('h1').text()).toBe('学习系列')
 })
 
@@ -205,7 +205,7 @@ it('所属系列显示多条独立上下篇；切换文章清空旧导航，末�
   wrapper = mount(ArticleSeriesNavigation, { props: { articleId: 2 }, global: { plugins: [router] } })
   await flushPromises()
   expect(wrapper.text()).toContain('上一篇：章节1')
-  expect(wrapper.text()).toContain('已是最后一篇')
+  expect(wrapper.text()).toContain('本系列写到这里')
   expect(wrapper.findAll('a').map(link => link.attributes('href'))).toEqual(['/series/learning', '/article/chapter-1'])
   const pending = deferred()
   api.getArticleSeries.mockReturnValueOnce(pending.promise)

@@ -89,11 +89,11 @@ describe('NotificationsView 已读后未读徽标同步', () => {
     wrapper.unmount()
   })
 
-  it('「全部已读」成功后广播 unread-changed', async () => {
+  it('「全部标为已读」成功后广播 unread-changed', async () => {
     const { wrapper } = mountView()
     await flushPromises()
 
-    const btn = wrapper.findAll('button').find(b => b.text().includes('全部已读'))
+    const btn = wrapper.findAll('button').find(b => b.text().includes('全部标为已读'))
     expect(btn).toBeTruthy()
     await btn.trigger('click')
     await flushPromises()

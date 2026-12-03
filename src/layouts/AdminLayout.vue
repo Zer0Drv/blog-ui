@@ -5,7 +5,7 @@
       <RouterLink to="/admin" class="admin-brand"><span aria-hidden="true"></span>{{ t('nav.admin') }}</RouterLink>
       <AdminNavigation />
     </aside>
-    <div class="admin-main min-w-0">
+    <div class="admin-main stage-backdrop min-w-0">
       <header class="admin-bar flex items-center">
         <DialogRoot v-model:open="mobileOpen">
           <DialogTrigger as-child>
@@ -61,9 +61,9 @@ watch(() => route.path, () => { mobileOpen.value = false })
 .skip-link { position: fixed; inset: 8px auto auto 8px; z-index: var(--layer-skip-link); padding: 10px 16px; transform: translateY(-130%); color: var(--text); background: var(--surface); }
 .skip-link:focus { transform: none; }
 .sidebar { position: sticky; top: 0; align-self: start; height: 100dvh; overflow-y: auto; box-sizing: border-box; padding: 16px; border-right: 1px solid var(--border); background: var(--surface); }
-.admin-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 21px; padding: 0; min-height: 32px; color: var(--text); font-size: 1rem; font-weight: 800; text-decoration: none; }
-.admin-brand span { display: inline-block; width: 15px; height: 15px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 64%, 64% 100%, 0 100%); }
-.admin-main { background: var(--background); }
+.admin-brand { font-family: var(--font-display); display: flex; align-items: center; gap: 10px; margin: 0 0 21px; padding: 0; min-height: 32px; color: var(--text); font-size: 1rem; font-weight: 800; text-decoration: none; }
+.admin-brand span { flex: 0 0 23px; width: 23px; height: 28px; background: url('/favicon.svg') center / contain no-repeat; }
+.admin-main { background-color: var(--background); }
 .admin-bar { position: sticky; z-index: 45; top: 0; gap: 12px; padding: 0 clamp(12px, 3vw, 34px); min-height: 61px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--background) 84%, transparent); backdrop-filter: blur(16px); }
 .admin-title { font-size: .88rem; font-weight: 750; }
 .admin-actions { margin-inline-start: auto; gap: 9px; }

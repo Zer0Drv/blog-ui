@@ -36,7 +36,7 @@ test('article meets automated WCAG 2.1 AA checks', async ({ page }, info) => {
 
 test('search meets automated WCAG 2.1 AA checks', async ({ page }, info) => {
   await page.goto('/search')
-  await expect(page.getByRole('main').getByRole('status')).toContainText('共找到')
+  await expect(page.getByRole('main').getByRole('status')).toContainText(/找到 \d+ 篇文章/)
   await checkAccessibility(page, info)
 })
 

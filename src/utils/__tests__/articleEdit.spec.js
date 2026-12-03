@@ -97,8 +97,8 @@ describe('validateArticle', () => {
   })
 
   it('正文为空（含纯标签） → not ok + 提示语', () => {
-    expect(validateArticle({ title: 't' }, '')).toEqual({ ok: false, message: '正文不能为空' })
-    expect(validateArticle({ title: 't' }, '<p><br></p>')).toEqual({ ok: false, message: '正文不能为空' })
+    expect(validateArticle({ title: 't' }, '')).toEqual({ ok: false, message: '请填写正文' })
+    expect(validateArticle({ title: 't' }, '<p><br></p>')).toEqual({ ok: false, message: '请填写正文' })
   })
 
   it('标题正文齐全 → ok', () => {

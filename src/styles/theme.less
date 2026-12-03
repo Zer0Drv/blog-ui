@@ -1,24 +1,30 @@
 /* Hallmark: editorial, high contrast, and purpose-driven motion. */
 /* Review colors, focus, motion, and contrast from the rendered product. */
-:root {
+.parchment-palette() {
   color-scheme: light;
-  --background: #f7f8fb;
-  --surface: #fdfdff;
-  --surface-raised: #f0f3f9;
-  --text: #121723;
-  --muted: #566277;
-  --subtle: #69788d;
-  --border: #d9e0eb;
-  --control-border: #74839d;
-  --accent: #294cca;
-  --accent-contrast: #f8faff;
-  --accent-soft: #e9eeff;
-  --focus: #2954df;
-  --danger: #a82940;
-  --success: #12734c;
-  --warning: #825014;
-  --shadow: 0 15px 38px rgb(20 33 68 / 10%);
+  --background: #f8f2e8;
+  --surface: #fffbf3;
+  --surface-raised: #f1e7da;
+  --text: #291923;
+  --muted: #635360;
+  --subtle: #6b5963;
+  --border: #d6c7b7;
+  --control-border: #91776c;
+  --accent: #772b4b;
+  --accent-contrast: #fff8ef;
+  --accent-soft: #f3e1e6;
+  --focus: #8b365c;
+  --danger: #9c293e;
+  --success: #246346;
+  --warning: #775018;
+  --metal: #956f38;
+  --shadow: 0 15px 38px rgb(55 29 40 / 12%);
+}
+
+:root {
+  .parchment-palette();
   --radius: 12px;
+  --font-display: Georgia, Baskerville, "Noto Serif SC", "Noto Serif JP", "Songti SC", "Yu Mincho", SimSun, serif;
   --font-body: "Inter", "Noto Sans SC", "Noto Sans JP", "PingFang SC", "Yu Gothic", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   --ease-out: cubic-bezier(.2, .75, .3, 1);
@@ -31,42 +37,27 @@
 :root[data-theme='dark'],
 [data-reading-theme='dark'] {
   color-scheme: dark;
-  --background: #0c1018;
-  --surface: #141a26;
-  --surface-raised: #1b2434;
-  --text: #eef3fd;
-  --muted: #a8b5c9;
-  --subtle: #91a2bb;
-  --border: #323f54;
-  --control-border: #778aa7;
-  --accent: #a7b8ff;
-  --accent-contrast: #101a37;
-  --accent-soft: #233563;
-  --focus: #a2baff;
-  --danger: #ff95a4;
-  --success: #78dcaf;
-  --warning: #ffd085;
+  --background: #171119;
+  --surface: #211a23;
+  --surface-raised: #2d222c;
+  --text: #faf0dc;
+  --muted: #c9b7bf;
+  --subtle: #bca8b0;
+  --border: #4b3945;
+  --control-border: #98818a;
+  --accent: #f1c986;
+  --accent-contrast: #2c1821;
+  --accent-soft: #412d37;
+  --focus: #ffda94;
+  --danger: #ff9caa;
+  --success: #8cdeba;
+  --warning: #ffcf86;
+  --metal: #bd975c;
   --shadow: 0 15px 38px rgb(0 0 0 / 28%);
 }
 
 [data-reading-theme='light'] {
-  color-scheme: light;
-  --background: #f7f8fb;
-  --surface: #fdfdff;
-  --surface-raised: #f0f3f9;
-  --text: #121723;
-  --muted: #566277;
-  --subtle: #69788d;
-  --border: #d9e0eb;
-  --control-border: #74839d;
-  --accent: #294cca;
-  --accent-contrast: #f8faff;
-  --accent-soft: #e9eeff;
-  --focus: #2954df;
-  --danger: #a82940;
-  --success: #12734c;
-  --warning: #825014;
-  --shadow: 0 15px 38px rgb(20 33 68 / 10%);
+  .parchment-palette();
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -81,6 +72,14 @@ body {
   font: 400 1rem/1.55 var(--font-body);
 }
 
+h1, h2, h3 { font-family: var(--font-display); }
+// Engraved into the page margin; content panels retain their own reading surface.
+.stage-backdrop {
+  background-image: url('../assets/arcane-seal.svg');
+  background-size: clamp(230px, 30vw, 445px);
+  background-position: right -130px top 100px;
+  background-repeat: no-repeat;
+}
 button, input, select, textarea { font: inherit; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 button:not(:disabled) { cursor: pointer; }

@@ -63,7 +63,7 @@ describe('FriendLinksView 公开友链页（issue #17）', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(getFriendLinks).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('本站暂未开放友情链接')
+    expect(wrapper.text()).toContain('朋友的站暂时不在这里展示。')
     getSiteConfig.mockResolvedValue({ 'site.friend_links_enabled': 'true' })
     publishSiteConfig({ 'site.friend_links_enabled': 'true' })
     await flushPromises()
@@ -80,7 +80,7 @@ describe('FriendLinksView 公开友链页（issue #17）', () => {
     await flushPromises()
 
     expect(wrapper.findAll('.link-card').length).toBe(0)
-    expect(wrapper.text()).toContain('暂无友情链接')
+    expect(wrapper.text()).toContain('这里还没有友链。')
     wrapper.unmount()
   })
 

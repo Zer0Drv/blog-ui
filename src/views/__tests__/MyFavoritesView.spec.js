@@ -90,7 +90,7 @@ describe('MyFavoritesView 已下架文章置灰', () => {
     await wrapper.get('.offline-title').trigger('click')
 
     expect(mocks.push).not.toHaveBeenCalled()
-    expect(warning).toHaveBeenCalledWith('文章已下架')
+    expect(warning).toHaveBeenCalledWith('这篇文章已下架，暂时无法阅读。')
     warning.mockRestore()
     wrapper.unmount()
   })

@@ -10,7 +10,7 @@ import { prefersReducedMotion } from '../../preferences'
 const props = defineProps<{ paused?: boolean }>()
 const particleCount = 88
 const mobileParticleCount = 38
-const palette = ['220,236,255', '124,201,255', '167,145,255']
+const palette = ['255,232,179', '241,178,119', '223,173,222']
 const cameraDistance = 22
 const fullTurn = Math.PI * 2
 const frameInterval = 1000 / 30 - 1

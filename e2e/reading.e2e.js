@@ -35,7 +35,7 @@ test('reading preferences persist and position restoration is explicit and limit
   const url = slug => `/article/${slug}`
   await page.setViewportSize({ width: 390, height: 780 })
   await page.goto(url(`reading-rich-${marker}`))
-  await expect(page.getByText(/预计阅读/)).toBeVisible()
+  await expect(page.getByText(/读完约/)).toBeVisible()
   await page.getByText('阅读设置', { exact: true }).press('Enter')
   await page.getByRole('combobox', { name: '主题', exact: true }).selectOption('dark')
   await page.getByRole('combobox', { name: '字号', exact: true }).selectOption('large')
@@ -57,7 +57,7 @@ test('reading preferences persist and position restoration is explicit and limit
   await page.screenshot({ path: info.outputPath('reading-dark-markdown-mobile.png'), fullPage: true })
 
   await page.goto(url(`reading-rich-${marker}`))
-  const resume = page.getByRole('button', { name: '继续上次阅读' })
+  const resume = page.getByRole('button', { name: '接着上次的位置读' })
   await expect(resume).toBeVisible()
   expect(await page.evaluate(() => window.scrollY)).toBeLessThan(30)
   await resume.press('Enter')

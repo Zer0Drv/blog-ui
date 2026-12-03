@@ -77,7 +77,7 @@ it('操作成功但刷新失败时显示准确结果并保留已有列表', asyn
   await open()
   api.pageAttachmentCleanup.mockRejectedValueOnce(new Error('加载失败'))
   await button('scan').trigger('click'); await flushPromises()
-  expect(wrapper.get('[role="alert"]').text()).toContain('操作已完成，但列表刷新失败')
+  expect(wrapper.get('[role="alert"]').text()).toContain('操作已完成。列表没能刷新')
   expect(wrapper.text()).toContain('202601/old.png')
 })
 

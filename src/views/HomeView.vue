@@ -1,41 +1,51 @@
 <template>
   <div class="home" :class="{ 'home--loading': initialLoading }">
-    <GlareHover v-if="showHero" :key="initialLoading ? 'pending' : 'ready'" class="hero" role="region"
-      :aria-labelledby="featured ? 'featured-title' : 'home-title'" :class="{ 'hero--motion-paused': motionPaused }">
-      <div class="hero-media" aria-hidden="true">
-        <img v-if="featured?.cover" :src="resolveUploadUrl(featured.cover)" :key="featured.cover"
-          class="hero-cover hero-cover--article" alt="" fetchpriority="high" decoding="async">
-        <video v-else-if="canAnimateHero" ref="banner" :src="orbitVideo" :poster="orbitPoster"
-          class="hero-cover hero-orbit" loop muted playsinline preload="none" />
-        <img v-else :src="orbitPoster" class="hero-cover hero-orbit" alt="" fetchpriority="high" decoding="async">
-        <div v-if="canAnimateHero" class="hero-light"></div>
-        <HeroParticles v-if="canAnimateHero" :paused="motionPaused" />
-      </div>
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <p v-if="featured" class="hero-kicker">{{ t('public.featured') }}</p>
-          <h1 v-if="featured" id="featured-title"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h1>
-          <h1 v-else id="home-title">{{ siteName }}</h1>
-          <p v-if="initialLoading" class="hero-summary" role="status">{{ t('public.loading') }}</p>
-          <p v-else-if="heroExcerpt" class="hero-summary">{{ heroExcerpt }}</p>
-          <div v-if="featured" class="hero-footer flex flex-wrap items-center gap-4">
-            <RouterLink class="hero-link" :to="articlePath(featured)">
-              {{ t('public.readArticle') }} <span aria-hidden="true">↗</span>
-            </RouterLink>
-            <div v-if="byline(featured) || articleDate(featured)" class="hero-byline">
-              <span v-if="byline(featured)">{{ byline(featured) }}</span>
-              <time v-if="articleDate(featured)" :datetime="articleDate(featured)">{{ formatDate(articleDate(featured)) }}</time>
+    <div v-if="showHero" ref="track" class="hero-scroll-stage" :style="stageStyle"
+      :class="{ 'hero-scroll-stage--active': canAnimateHero, 'hero-scroll-stage--revealed': stageProgress >= .82 }">
+      <GlareHover class="hero" role="region"
+        :aria-labelledby="opening ? 'home-title' : 'featured-title'">
+        <div class="hero-media" aria-hidden="true">
+          <div class="stage-camera">
+            <div class="hero-projection">
+              <video v-if="canAnimateHero" ref="banner" :src="stageVideo" :poster="stagePoster"
+                class="hero-stage" loop muted playsinline preload="none" />
+              <img v-else :src="stagePoster" class="hero-stage" alt="" fetchpriority="high" decoding="async">
+              <CrystalOptics v-if="canAnimateHero" :progress="stageProgress" :paused="motionPaused" />
+            </div>
+          </div>
+          <HeroParticles v-if="canAnimateHero" :paused="motionPaused" />
+        </div>
+        <CardFlourish v-if="!initialLoading" :progress="stageProgress" :paused="motionPaused" />
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <p class="hero-kicker">{{ t(opening ? 'public.openingKicker' : 'public.featured') }}</p>
+            <h1 v-if="opening" id="home-title">{{ t('public.openingLine') }}</h1>
+            <h1 v-else-if="featured" id="featured-title"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h1>
+            <p v-if="initialLoading" class="hero-summary" role="status">{{ t('public.loading') }}</p>
+            <p v-else-if="opening" class="hero-summary">{{ t(canAnimateHero ? 'public.openingChallenge' : 'public.openingStill') }}</p>
+            <p v-else-if="heroExcerpt" class="hero-summary">{{ heroExcerpt }}</p>
+            <div v-if="featured" class="hero-footer flex flex-wrap items-center gap-4">
+              <RouterLink class="hero-link" :to="articlePath(featured)">
+                {{ t('public.readArticle') }} <span aria-hidden="true">↗</span>
+              </RouterLink>
+              <div v-if="opening" class="hero-byline"><RouterLink id="featured-title" :to="articlePath(featured)">{{ featured.title }}</RouterLink></div>
+              <div v-else-if="byline(featured) || articleDate(featured)" class="hero-byline">
+                <span v-if="byline(featured)">{{ byline(featured) }}</span>
+                <time v-if="articleDate(featured)" :datetime="articleDate(featured)">{{ formatDate(articleDate(featured)) }}</time>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      <button v-if="canAnimateHero" type="button" class="hero-motion-toggle" :aria-label="motionLabel" :title="motionLabel"
-        @click="motionPaused = !motionPaused">
-        <Play v-if="motionPaused" :size="17" aria-hidden="true" />
-        <Pause v-else :size="17" aria-hidden="true" />
-      </button>
-      <HeroCursor v-if="canAnimateHero" />
-    </GlareHover>
+        <a v-if="canAnimateHero" href="#article-index" class="stage-scroll-link">
+          <span aria-hidden="true">↓</span> {{ t('public.scrollToArticles') }}
+        </a>
+        <button v-if="canAnimateHero" type="button" class="hero-motion-toggle" :aria-label="motionLabel" :title="motionLabel"
+          @click="motionPaused = !motionPaused">
+          <Play v-if="motionPaused" :size="17" aria-hidden="true" />
+          <Pause v-else :size="17" aria-hidden="true" />
+        </button>
+      </GlareHover>
+    </div>
 
     <div v-if="!initialLoading" class="home-index" id="article-index">
       <section class="index-main min-w-0" aria-labelledby="articles-heading" :aria-busy="loading">
@@ -128,17 +138,19 @@ import { listCategories } from '../api/category'
 import { listTags } from '../api/tag'
 import type { ArticleSummary, Category, Id, Tag } from '../api/types'
 import { resolveUploadUrl } from '../api/upload'
-import orbitPoster from '../assets/hero-orbit.webp'
-import orbitVideo from '../assets/hero-orbit.mp4'
+import stagePoster from '../assets/crystal-sanctum.webp'
+import stageVideo from '../assets/crystal-sanctum.mp4'
+import { useStageSequence } from '../composables/useStageSequence'
 import { useSiteConfig } from '../composables/useSiteConfig'
 import { prefersReducedMotion } from '../preferences'
 import GlareHover from '../ui/motion/GlareHover.vue'
-import HeroCursor from '../ui/motion/HeroCursor.vue'
+import CardFlourish from '../ui/motion/CardFlourish.vue'
+import CrystalOptics from '../ui/motion/CrystalOptics.vue'
 import HeroParticles from '../ui/motion/HeroParticles.vue'
 import UiPagination from '../ui/UiPagination.vue'
 import { locale, t } from '../i18n'
 
-const { siteName, siteDescription } = useSiteConfig()
+const { siteDescription } = useSiteConfig()
 const articles = ref<ArticleSummary[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -153,6 +165,21 @@ const motionPaused = ref(false)
 const canAnimateHero = computed(() => !initialLoading.value && !prefersReducedMotion.value)
 const motionLabel = computed(() => t(motionPaused.value ? 'public.resumeBannerMotion' : 'public.pauseBannerMotion'))
 const banner = useTemplateRef<HTMLVideoElement>('banner')
+const track = useTemplateRef<HTMLElement>('track')
+const stageProgress = useStageSequence(track, canAnimateHero, motionPaused)
+function ramp(value: number, start: number, end: number) {
+  const n = Math.min(1, Math.max(0, (value - start) / (end - start)))
+  return n * n * (3 - 2 * n)
+}
+const stageStyle = computed(() => {
+  const p = stageProgress.value
+  return {
+    '--gather': ramp(p, 0, .54),
+    '--copy-opacity': 1 - ramp(p, .04, .36) + ramp(p, .87, .99),
+    '--copy-lift': -24 * ramp(p, .04, .36) * (1 - ramp(p, .82, .99)) + 'px',
+    '--plate-opacity': 1 - .93 * ramp(p, .84, .96)
+  }
+})
 const failed = ref(false)
 const categories = ref<Category[]>([])
 const tags = ref<Tag[]>([])
@@ -166,6 +193,7 @@ const featured = computed(() => {
     ?? items.find(article => Number(article.isRecommended) === 1)
     ?? items[0]
 })
+const opening = computed(() => !featured.value || stageProgress.value < .82)
 const heroExcerpt = computed(() => {
   const characters = Array.from(featured.value?.summary || siteDescription.value)
   return characters.length > 180 ? characters.slice(0, 180).join('').trimEnd() + '…' : characters.join('')
@@ -277,25 +305,38 @@ onMounted(() => {
 
 <style scoped lang="less">
 .home {
-  --hero-text: #f5f5fa;
-  --hero-muted: #cfd0df;
-  --hero-canvas: #10111e;
-  --hero-kicker: #d2daff;
-  --hero-marker: #b7ceff;
-  --hero-action-fill: #c9d8ff;
-  --hero-action-text: #15182a;
-  --motion-glare-color: #a8c9ff3b;
+  --hero-text: #fff3df;
+  --hero-muted: #e8d6d5;
+  --hero-canvas: #160b17;
+  --hero-kicker: #f4d4a0;
+  --hero-marker: #e3b874;
+  --hero-action-fill: #f0d09a;
+  --hero-action-text: #321a26;
+  --motion-glare-color: #edc5992b;
 }
 
 // Keep the footer below the initial frame until the featured title and index arrive together.
 .home--loading { min-height: 100svh; }
 
+.hero-scroll-stage { --pin-offset: 73px; }
+.hero-scroll-stage--active::after { content: ''; display: block; height: clamp(440px, 81svh, 850px); }
+.hero-scroll-stage--active .hero { position: sticky; top: var(--pin-offset); min-height: calc(100svh - var(--pin-offset)); }
+.stage-camera { position: absolute; inset: 0; opacity: var(--plate-opacity, 1); }
+.stage-scroll-link {
+  position: absolute; bottom: 14px; left: var(--site-edge, 24px);
+  display: inline-flex; gap: 8px; align-items: center; min-height: 38px;
+  color: var(--hero-muted); text-decoration: none; font-size: .8rem; letter-spacing: .04em;
+}
+.stage-scroll-link span { color: var(--hero-marker); font-size: 1.1rem; }
+.stage-scroll-link:hover { color: white; text-decoration: underline; }
+#article-index { scroll-margin-top: calc(var(--header-height, 64px) + 28px); }
+
 .hero {
   position: relative;
   isolation: isolate;
   display: grid;
-  min-height: clamp(420px, 60svh, 640px);
-  align-items: end;
+  min-height: clamp(470px, 65svh, 710px);
+  align-items: center;
   overflow: hidden;
   background: var(--hero-canvas);
   color: var(--hero-text);
@@ -304,42 +345,32 @@ onMounted(() => {
 .hero-media {
   position: absolute;
   inset: 0;
-  z-index: -2;
+  z-index: -3;
+  container-type: size;
   overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(ellipse at 78% 44%, #1b3a6c, var(--hero-canvas) 70%);
+  background: radial-gradient(ellipse at 78% 44%, #4a2336, var(--hero-canvas) 70%);
 }
 
-.hero-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.hero-orbit { object-position: 74% 50%; }
-.hero-cover--article { animation: hero-cover-drift 12s ease-in-out infinite alternate; }
-.hero-light {
+.hero-projection {
   position: absolute;
-  inset: -20% -16% -15% 46%;
-  background: radial-gradient(ellipse at 45% 42%, #6cb6f454 0%, #3f78c528 26%, transparent 62%);
-  mix-blend-mode: screen;
-  animation: hero-light-drift 7.2s ease-in-out infinite;
+  width: max(100cqw, calc(100cqh * 1408 / 600));
+  aspect-ratio: 1408 / 600;
+  left: calc(74% - 24% * var(--gather, 0));
+  top: 50%;
+  transform: translate(calc(-74% + 1.55% * var(--gather, 0)), calc(-50% + 7% * var(--gather, 0))) translate3d(var(--stage-pan-x, 0px), var(--stage-pan-y, 0px), 0) scale(1.045);
+  transform-origin: 72.45% 43%;
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 91%, transparent);
 }
-
-@keyframes hero-cover-drift {
-  from { transform: scale(1.02); }
-  to { transform: scale(1.10) translate(-1.2%, .6%); }
-}
-
-@keyframes hero-light-drift {
-  0%, 100% { opacity: .28; transform: translate(-10%, 9%); }
-  46% { opacity: .85; transform: translate(16%, -13%); }
-}
-
-.hero--motion-paused :is(.hero-cover--article, .hero-light) { animation-play-state: paused; }
+.hero-stage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
 
 .hero::after {
   position: absolute;
-  z-index: -1;
+  z-index: -2;
   inset: 0;
   content: '';
-  background: linear-gradient(90deg, var(--hero-canvas) 0%, color-mix(in srgb, var(--hero-canvas) 90%, transparent) 33%, color-mix(in srgb, var(--hero-canvas) 13%, transparent) 78%),
-    linear-gradient(0deg, color-mix(in srgb, var(--hero-canvas) 97%, transparent), transparent 68%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--hero-canvas) 78%, transparent), color-mix(in srgb, var(--hero-canvas) 46%, transparent) 34%, transparent 67%),
+    linear-gradient(0deg, color-mix(in srgb, var(--hero-canvas) 56%, transparent), transparent 38%);
   pointer-events: none;
 }
 
@@ -352,14 +383,14 @@ onMounted(() => {
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid #b5ceff80;
+  border: 1px solid #e2c79480;
   border-radius: 50%;
-  color: #eff5ff;
-  background: #080e21cc;
+  color: #ffefd5;
+  background: #21111bd9;
   cursor: pointer;
 }
-.hero-motion-toggle:hover { background: #202d50; border-color: #dbebff; }
-.hero-motion-toggle:focus-visible { outline: 2px solid #d9e8ff; outline-offset: 4px; }
+.hero-motion-toggle:hover { background: #49313a; border-color: #fbe5bb; }
+.hero-motion-toggle:focus-visible { outline: 2px solid #f5d8a5; outline-offset: 4px; }
 
 .hero-inner, .home-index {
   width: min(100%, var(--site-width, 1440px));
@@ -368,7 +399,12 @@ onMounted(() => {
   box-sizing: border-box;
 }
 .hero-inner { position: relative; padding-block: clamp(60px, 8vw, 112px) clamp(40px, 6.2vw, 82px); }
-.hero-copy { max-width: 810px; overflow-wrap: anywhere; }
+.hero-copy { max-width: min(57%, 760px); overflow-wrap: anywhere; opacity: var(--copy-opacity, 1); transform: translateY(var(--copy-lift, 0px)); }
+.hero-copy:has(:focus-visible) { opacity: 1; }
+.hero-scroll-stage--revealed .hero-inner { text-align: center; }
+.hero-scroll-stage--revealed .hero-copy { max-width: min(100%, 770px); margin-inline: auto; }
+.hero-scroll-stage--revealed :is(.hero h1, .hero-summary) { margin-inline: auto; }
+.hero-scroll-stage--revealed .hero-footer { justify-content: center; }
 .hero-kicker {
   display: inline-flex;
   align-items: center;
@@ -379,9 +415,9 @@ onMounted(() => {
   color: var(--hero-kicker);
   letter-spacing: .1em;
 
-  &::before { content: ''; width: 13px; height: 13px; background: var(--hero-marker); clip-path: polygon(0 0, 100% 0, 100% 60%, 60% 100%, 0 100%); }
+  &::before { content: ''; width: 10px; height: 10px; border: 1px solid var(--hero-marker); background: linear-gradient(135deg, var(--hero-marker) 50%, transparent 50%); transform: rotate(45deg); }
 }
-.hero h1 { max-width: 17ch; margin: 0; font-weight: 850; line-height: 1; font-size: clamp(3rem, 6.3vw, 6rem); letter-spacing: -.06em; }
+.hero h1 { max-width: 18ch; margin: 0; font-weight: 600; line-height: 1.13; font-size: clamp(3.1rem, 5.75vw, 5.8rem); letter-spacing: -.035em; text-wrap: balance; }
 .hero h1 a { color: inherit; text-decoration: none; }
 .hero h1 a:hover { text-decoration: underline; text-decoration-thickness: .045em; text-underline-offset: .13em; }
 .hero-summary { max-width: 59ch; margin: 19px 0 0; color: var(--hero-muted); font-size: clamp(.98rem, 1.35vw, 1.16rem); line-height: 1.6; }
@@ -391,9 +427,11 @@ onMounted(() => {
   min-height: 44px;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding-inline: 16px;
-  border-radius: 4px;
+  gap: 27px;
+  padding-inline: 18px;
+  border: 1px solid #fbe3b8;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #6e44341a;
   background: var(--hero-action-fill);
   color: var(--hero-action-text);
   font-weight: 800;
@@ -404,10 +442,11 @@ onMounted(() => {
   &:hover span, &:focus-visible span { transform: translate(3px, -3px); }
 }
 
-.hero-byline { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--hero-muted); font-size: .83rem; }
+.hero-byline { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--hero-muted); font-size: .88rem; }
+.hero-byline a { color: inherit; text-underline-offset: .22em; overflow-wrap: anywhere; }
 .home-index { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 250px); align-items: start; gap: clamp(20px, 6vw, 90px); margin-top: clamp(34px, 6vw, 88px); }
 .index-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 12px; }
-.index-heading :is(h1, h2) { margin: 0; font-weight: 800; font-size: clamp(1.7rem, 3.55vw, 3.15rem); letter-spacing: -.045em; }
+.index-heading :is(h1, h2) { margin: 0; font-weight: 650; font-size: clamp(1.7rem, 3.55vw, 3.15rem); letter-spacing: -.045em; }
 .quick-search {
   display: flex;
   width: min(100%, 292px);
@@ -460,7 +499,7 @@ onMounted(() => {
 .row-tags .filter-button { min-height: 31px; padding-block: 4px; }
 .row-tags .filter-button span { margin-inline-end: 2px; }
 .index-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; border-top: 1px solid var(--border); padding-top: 16px; color: var(--muted); font-size: .88rem; }
-.index-filters { border-top: 1px solid var(--border); margin-top: 11px; }
+.index-filters { border-top: 1px solid var(--metal); margin-top: 11px; }
 .filter-section { padding-block: 15px 21px; border-bottom: 1px solid var(--border); }
 .filter-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 10px; }
 .filter-heading label, .filter-heading h2 { margin: 0; font-weight: 750; font-size: .98rem; }
@@ -469,10 +508,21 @@ onMounted(() => {
 .filter-empty { margin: 0; color: var(--muted); font-size: .88rem; }
 
 @media (max-width: 710px) {
-  .hero { min-height: clamp(365px, 56vh, 520px); }
-  .hero::after { background: linear-gradient(0deg, var(--hero-canvas) 7%, color-mix(in srgb, var(--hero-canvas) 67%, transparent) 58%, color-mix(in srgb, var(--hero-canvas) 14%, transparent) 100%); }
+  .hero { min-height: clamp(480px, 66svh, 620px); }
+  .hero { align-items: end; }
+  .hero-inner { padding-block: 116px 70px; }
+  .hero-scroll-stage--revealed .hero { align-items: center; }
+  .hero-copy { max-width: 100%; }
+  .hero::after { background: linear-gradient(0deg, var(--hero-canvas) 3%, color-mix(in srgb, var(--hero-canvas) 86%, transparent) 35%, color-mix(in srgb, var(--hero-canvas) 12%, transparent) 69%, transparent); }
   .hero h1 { font-size: clamp(2.6rem, 10vw, 4.5rem); line-height: 1.03; }
-  .hero-orbit { object-position: 69% 50%; }
+  .hero-projection {
+    top: calc(36.5% + 13.5% * var(--gather, 0));
+    width: max(100cqw, calc(75cqh * 1408 / 600));
+    mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 86%, transparent),
+      linear-gradient(to right, transparent, #000 5%, #000 91%, transparent);
+    mask-composite: intersect;
+  }
+  .hero-summary { max-width: 45ch; }
   .home-index { grid-template-columns: minmax(0, 1fr); }
   .index-filters { margin-top: 0; }
   .quick-search { width: 100%; }
@@ -480,7 +530,7 @@ onMounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-cover--article, .hero-light { animation: none; }
+  .hero-scroll-stage--active::after { display: none; }
   .hero-link span, .row-cover-link img { transition: none; transform: none !important; }
 }
 </style>

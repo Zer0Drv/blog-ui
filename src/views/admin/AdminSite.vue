@@ -62,7 +62,7 @@ import UiInput from '../../ui/UiInput.vue'
 import UiSwitch from '../../ui/UiSwitch.vue'
 
 const fields = [
-  { key: 'site.name', name: 'name', type: 'text', limit: 64, example: 'Blog' },
+  { key: 'site.name', name: 'name', type: 'text', limit: 64, example: '嘉豪的牌桌' },
   { key: 'site.description', name: 'description', type: 'textarea', limit: 255 },
   { key: 'site.logo', name: 'logo', type: 'text', limit: 512 },
   { key: 'site.icp', name: 'icp', type: 'text', limit: 64 },

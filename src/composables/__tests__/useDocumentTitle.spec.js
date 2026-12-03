@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { defineComponent, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 
-// mock 站点配置接口，验证「站点名来自 GET /site/config，失败兜底 Blog」
+// mock 站点配置接口，验证「站点名来自 GET /site/config，失败兜底 嘉豪的牌桌」
 vi.mock('../../api/site', () => ({
   getSiteConfig: vi.fn()
 }))
@@ -23,13 +23,13 @@ describe('useDocumentTitle / syncRouteTitle', () => {
     sessionStorage.clear()
   })
 
-  it('meta.titleKey 存在：组合为 `<页面标题> - Blog`（兜底站点名）', async () => {
+  it('meta.titleKey 存在：组合为 `<页面标题> - 嘉豪的牌桌`（兜底站点名）', async () => {
     const { syncRouteTitle } = await load()
 
     syncRouteTitle({ meta: { titleKey: 'routes.home' } })
     await nextTick()
 
-    expect(document.title).toBe('首页 - Blog')
+    expect(document.title).toBe('首页 - 嘉豪的牌桌')
   })
 
   it('meta.titleKey 缺失：只显示站点名', async () => {
@@ -37,11 +37,11 @@ describe('useDocumentTitle / syncRouteTitle', () => {
 
     syncRouteTitle({ meta: {} })
     await nextTick()
-    expect(document.title).toBe('Blog')
+    expect(document.title).toBe('嘉豪的牌桌')
 
     syncRouteTitle({})
     await nextTick()
-    expect(document.title).toBe('Blog')
+    expect(document.title).toBe('嘉豪的牌桌')
   })
 
   it('站点配置到达后标题自动换成真实站点名（无需再次导航）', async () => {
@@ -50,14 +50,14 @@ describe('useDocumentTitle / syncRouteTitle', () => {
 
     syncRouteTitle({ meta: { titleKey: 'routes.home' } })
     await nextTick()
-    expect(document.title).toBe('首页 - Blog')
+    expect(document.title).toBe('首页 - 嘉豪的牌桌')
 
     await ensureSiteConfig()
     await nextTick()
     expect(document.title).toBe('首页 - 我的小站')
   })
 
-  it('站点配置拉取失败：保持兜底站点名 Blog', async () => {
+  it('站点配置拉取失败：保持兜底站点名 嘉豪的牌桌', async () => {
     const { syncRouteTitle, ensureSiteConfig, getSiteConfig } = await load()
     getSiteConfig.mockRejectedValue(new Error('网络错误'))
 
@@ -65,7 +65,7 @@ describe('useDocumentTitle / syncRouteTitle', () => {
     await ensureSiteConfig()
     await nextTick()
 
-    expect(document.title).toBe('归档 - Blog')
+    expect(document.title).toBe('归档 - 嘉豪的牌桌')
   })
 
   it('sessionStorage 有缓存时仍重新校验服务器', async () => {
@@ -77,7 +77,7 @@ describe('useDocumentTitle / syncRouteTitle', () => {
     await nextTick()
 
     expect(getSiteConfig).toHaveBeenCalled()
-    expect(document.title).toBe('首页 - Blog')
+    expect(document.title).toBe('首页 - 嘉豪的牌桌')
   })
 })
 
@@ -103,11 +103,11 @@ describe('useDocumentTitle 动态覆盖', () => {
 
     wrapper.vm.setTitle('深入理解 Vue 响应式')
     await nextTick()
-    expect(document.title).toBe('深入理解 Vue 响应式 - Blog')
+    expect(document.title).toBe('深入理解 Vue 响应式 - 嘉豪的牌桌')
 
     wrapper.vm.resetTitle()
     await nextTick()
-    expect(document.title).toBe('文章详情 - Blog')
+    expect(document.title).toBe('文章详情 - 嘉豪的牌桌')
 
     wrapper.unmount()
   })
@@ -119,11 +119,11 @@ describe('useDocumentTitle 动态覆盖', () => {
 
     wrapper.vm.setTitle('neo')
     await nextTick()
-    expect(document.title).toBe('neo - Blog')
+    expect(document.title).toBe('neo - 嘉豪的牌桌')
 
     wrapper.unmount()
     await nextTick()
-    expect(document.title).toBe('用户主页 - Blog')
+    expect(document.title).toBe('用户主页 - 嘉豪的牌桌')
   })
 
   it('syncRouteTitle 会清掉动态覆盖（离开详情页回到路由标题）', async () => {
@@ -133,11 +133,11 @@ describe('useDocumentTitle 动态覆盖', () => {
 
     wrapper.vm.setTitle('某篇文章')
     await nextTick()
-    expect(document.title).toBe('某篇文章 - Blog')
+    expect(document.title).toBe('某篇文章 - 嘉豪的牌桌')
 
     mod.syncRouteTitle({ meta: { titleKey: 'routes.home' } })
     await nextTick()
-    expect(document.title).toBe('首页 - Blog')
+    expect(document.title).toBe('首页 - 嘉豪的牌桌')
 
     wrapper.unmount()
   })
@@ -148,17 +148,17 @@ describe('useDocumentTitle 动态覆盖', () => {
     const wrapper = mountConsumer(mod)
     mod.setLocale('en-US')
     await nextTick()
-    expect(document.title).toBe('Article - Blog')
+    expect(document.title).toBe('Article - 嘉豪的牌桌')
     wrapper.vm.setTitleKey('routes.article-password')
     await nextTick()
-    expect(document.title).toBe('Article access password required - Blog')
+    expect(document.title).toBe('Article access password required - 嘉豪的牌桌')
     wrapper.vm.setTitle('原文章标题')
     mod.setLocale('ja-JP')
     await nextTick()
-    expect(document.title).toBe('原文章标题 - Blog')
+    expect(document.title).toBe('原文章标题 - 嘉豪的牌桌')
     wrapper.vm.resetTitle()
     await nextTick()
-    expect(document.title).toBe('記事 - Blog')
+    expect(document.title).toBe('記事 - 嘉豪的牌桌')
     wrapper.unmount()
   })
 
@@ -169,7 +169,7 @@ describe('useDocumentTitle 动态覆盖', () => {
 
     wrapper.vm.setTitle('')
     await nextTick()
-    expect(document.title).toBe('文章详情 - Blog')
+    expect(document.title).toBe('文章详情 - 嘉豪的牌桌')
 
     wrapper.unmount()
   })
