@@ -94,6 +94,10 @@ export function getStatsRecent() {
   return http.get('/admin/stats/recent')
 }
 
+export function getContentAnalytics(params) {
+  return http.get('/admin/stats/content', { params, silent: true })
+}
+
 // ---- 站点设置（P0）----
 export function getAdminSiteConfig() {
   return http.get('/admin/site/config')
