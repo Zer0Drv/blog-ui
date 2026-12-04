@@ -14,19 +14,20 @@
       :style="{ '--card-width': cardWidth + 'px' }" @pointerdown="startDrag" @pointermove="moveDrag"
       @pointerup="endDrag" @pointercancel="cancelDrag" @lostpointercapture.self="cancelDrag"
       @pointerleave="!dragging && cancelDrag()" @click.capture="afterDrag">
-      <RouterLink v-for="card in cards" :key="card.slot" :to="articlePath(card.article)" class="arc-card"
-        :aria-hidden="card.echo || undefined"
-        :class="{ 'arc-card--active': card.slot === Math.round(position) }" :data-card-slot="card.slot"
-        :tabindex="card.slot === Math.round(position) ? 0 : -1" :style="card.style" draggable="false"
-        @dragstart.prevent>
-        <span class="arc-art">
-          <ArticleCardSeal :identity="String(card.article.id)" />
-          <img v-if="card.cover && !failedCovers.has(card.cover)" :src="card.cover" alt="" draggable="false" decoding="async" @error="failedCovers.add(card.cover)" />
-        </span>
-        <span class="arc-caption">
-          <span class="arc-title">{{ card.article.title }}</span>
-          <span class="arc-foot"><span>{{ card.article.author?.nickname || card.article.author?.username }}</span><ArrowUpRight :size="17" aria-hidden="true" /></span>
-        </span>
+      <RouterLink v-for="card in cards" :key="card.slot" :to="articlePath(card.article)" custom v-slot="{ href, navigate, isExactActive }">
+        <SpotlightCard :href="href" class="arc-card" :still="still" :aria-current="isExactActive ? 'page' : undefined"
+          :aria-hidden="card.echo || undefined" :class="{ 'arc-card--active': card.slot === Math.round(position) }"
+          :data-card-slot="card.slot" :tabindex="card.slot === Math.round(position) ? 0 : -1"
+          :style="card.style" draggable="false" @click="navigate" @dragstart.prevent>
+          <span class="arc-art">
+            <ArticleCardSeal :identity="String(card.article.id)" />
+            <img v-if="card.cover && !failedCovers.has(card.cover)" :src="card.cover" alt="" draggable="false" decoding="async" @error="failedCovers.add(card.cover)" />
+          </span>
+          <span class="arc-caption">
+            <span class="arc-title">{{ card.article.title }}</span>
+            <span class="arc-foot"><span>{{ card.article.author?.nickname || card.article.author?.username }}</span><ArrowUpRight :size="17" aria-hidden="true" /></span>
+          </span>
+        </SpotlightCard>
       </RouterLink>
     </div>
     <span v-if="articles.length > 1" class="sr-only" aria-live="polite" aria-atomic="true">{{ articles[activeIndex]?.title }}</span>
@@ -43,6 +44,7 @@ import { articlePath } from '../../utils/articleLink'
 import { prefersReducedMotion } from '../../preferences'
 import ArticleCardSeal from './ArticleCardSeal.vue'
 import MotionText from './MotionText.vue'
+import SpotlightCard from './bits/SpotlightCard.vue'
 import { galleryArc, galleryClipping, followGallery, snapGallery, type DragSample } from './bits/circularGallery'
 
 const props = defineProps<{ articles: ArticleSummary[]; paused?: boolean }>()
@@ -242,19 +244,20 @@ onBeforeUnmount(stopFlight)
   transform-origin: 50% 52%; color: var(--text); background: var(--surface);
   box-shadow: 0 9px 18px rgb(19 10 24 / 23%), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--border);
   &::after {
-    content: ''; display: var(--rim-display); position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    content: ''; display: var(--rim-display); position: absolute; inset: 0; z-index: 4; border-radius: inherit; pointer-events: none;
     backdrop-filter: blur(var(--rim-blur));
     mask-image: linear-gradient(var(--rim-angle), #000 var(--rim-solid), transparent var(--rim-clear));
   }
   &--active { box-shadow: 0 12px 24px rgb(19 10 24 / 27%), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--metal); }
   &:hover .arc-title, &:focus-visible .arc-title { text-decoration: underline; text-underline-offset: .15em; }
 }
+.arc-art, .arc-caption { pointer-events: none; }
 .arc-art {
   position: relative; display: block; flex: 1 1 auto; min-height: 0; overflow: hidden;
   border-radius: 4px 4px 0 0; border: 1px solid var(--metal); background: var(--surface-raised);
   canvas, img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 }
-.arc-caption { display: flex; flex-direction: column; min-height: 39%; padding: clamp(10px, 1.4vw, 17px); gap: 7px; }
+.arc-caption { position: relative; z-index: 2; display: flex; flex-direction: column; min-height: 39%; padding: clamp(10px, 1.4vw, 17px); gap: 7px; }
 .arc-title {
   display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow-wrap: anywhere; color: var(--text); font: 600 clamp(1.15rem, 2.4vw, 1.65rem)/1.2 var(--font-display);

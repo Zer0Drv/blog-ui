@@ -8,11 +8,11 @@
           <span>{{ siteName }}</span>
         </RouterLink>
         <nav class="site-navigation" :aria-label="t('nav.site')">
-          <RouterLink to="/">{{ t('nav.home') }}</RouterLink>
-          <RouterLink to="/archives">{{ t('nav.archives') }}</RouterLink>
-          <RouterLink to="/series">{{ t('nav.series') }}</RouterLink>
-          <RouterLink v-for="entry in pageNavigation" :key="entry.slug" :to="'/pages/' + entry.slug">{{ entry.title }}</RouterLink>
-          <RouterLink v-if="auth.isLoggedIn" to="/feed">{{ t('nav.feed') }}</RouterLink>
+          <PillNavLink to="/" :label="t('nav.home')" />
+          <PillNavLink to="/archives" :label="t('nav.archives')" />
+          <PillNavLink to="/series" :label="t('nav.series')" />
+          <PillNavLink v-for="entry in pageNavigation" :key="entry.slug" :to="'/pages/' + entry.slug" :label="entry.title" />
+          <PillNavLink v-if="auth.isLoggedIn" to="/feed" :label="t('nav.feed')" />
         </nav>
         <div class="site-actions flex items-center">
           <form class="site-search" role="search" :aria-label="t('nav.search')" @submit.prevent="onSearch">
@@ -41,14 +41,14 @@
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </summary>
               <nav class="account-links" :aria-label="t('nav.account')">
-                <RouterLink v-if="auth.isAdmin" to="/admin" @click="closeAccountMenu()">{{ t('nav.admin') }}</RouterLink>
-                <RouterLink v-if="auth.canWrite" class="mobile-compose" to="/editor/new" @click="closeAccountMenu()">{{ t('nav.write') }}</RouterLink>
-                <RouterLink v-if="auth.canWrite" to="/my/articles" @click="closeAccountMenu()">{{ t('nav.myArticles') }}</RouterLink>
-                <RouterLink v-if="auth.canWrite" to="/my/series" @click="closeAccountMenu()">{{ t('nav.mySeries') }}</RouterLink>
-                <RouterLink to="/my/favorites" @click="closeAccountMenu()">{{ t('nav.favorites') }}</RouterLink>
-                <RouterLink to="/messages" @click="closeAccountMenu()">{{ t('nav.messages') }}</RouterLink>
-                <RouterLink to="/settings" @click="closeAccountMenu()">{{ t('nav.settings') }}</RouterLink>
-                <RouterLink to="/feed" @click="closeAccountMenu()">{{ t('nav.feed') }}</RouterLink>
+                <PillNavLink v-if="auth.isAdmin" row to="/admin" :label="t('nav.admin')" @click="closeAccountMenu()" />
+                <PillNavLink v-if="auth.canWrite" row class="mobile-compose" to="/editor/new" :label="t('nav.write')" @click="closeAccountMenu()" />
+                <PillNavLink v-if="auth.canWrite" row to="/my/articles" :label="t('nav.myArticles')" @click="closeAccountMenu()" />
+                <PillNavLink v-if="auth.canWrite" row to="/my/series" :label="t('nav.mySeries')" @click="closeAccountMenu()" />
+                <PillNavLink row to="/my/favorites" :label="t('nav.favorites')" @click="closeAccountMenu()" />
+                <PillNavLink row to="/messages" :label="t('nav.messages')" @click="closeAccountMenu()" />
+                <PillNavLink row to="/settings" :label="t('nav.settings')" @click="closeAccountMenu()" />
+                <PillNavLink row to="/feed" :label="t('nav.feed')" @click="closeAccountMenu()" />
                 <button type="button" @click="logout">{{ t('nav.logout') }}</button>
               </nav>
             </details>
@@ -95,6 +95,7 @@ import { ensureSiteConfig, useSiteConfig } from '../composables/useSiteConfig'
 import { getPageNavigation } from '../api/page'
 import type { SiteNavigationItem } from '../api/types'
 import DisplayPreferences from '../ui/DisplayPreferences.vue'
+import PillNavLink from '../ui/motion/bits/PillNavLink.vue'
 import { t } from '../i18n'
 
 const auth = useAuthStore()
@@ -252,34 +253,17 @@ onUnmounted(() => {
 .site-navigation {
   display: flex;
   align-items: center;
-  gap: clamp(14px, 1.9vw, 28px);
+  justify-self: start;
+  max-width: 100%;
   min-width: 0;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--metal) 36%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
   overflow-x: auto;
   scrollbar-width: thin;
-
-  a {
-    position: relative;
-    display: inline-flex;
-    flex: 0 0 auto;
-    min-height: 44px;
-    align-items: center;
-    color: var(--muted);
-    font-size: .88rem;
-    font-weight: 600;
-    white-space: nowrap;
-    text-decoration: none;
-
-    &:hover, &.router-link-exact-active { color: var(--text); }
-    &.router-link-exact-active::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 2px;
-      height: 2px;
-      background: var(--accent);
-    }
-  }
+  scrollbar-color: var(--metal) transparent;
 }
 
 .site-actions { gap: 7px; }
@@ -328,7 +312,7 @@ onUnmounted(() => {
 
   &:hover { background: var(--surface); }
 }
-.mobile-search, .mobile-compose { display: none; }
+.mobile-search, .account-links .mobile-compose { display: none; }
 .login-link, .compose-link {
   display: inline-flex;
   place-items: center;
@@ -385,7 +369,7 @@ onUnmounted(() => {
   background: var(--surface);
   box-shadow: var(--shadow);
 
-  a, button {
+  button {
     padding: 9px 11px;
     min-height: 38px;
     text-align: start;
@@ -424,12 +408,11 @@ onUnmounted(() => {
 }
 @media (max-width: 680px) {
   .site-bar-inner { min-height: 60px; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
-  .site-navigation { grid-column: 1 / -1; grid-row: 2; border-top: 1px solid var(--border); }
-  .site-navigation a { min-height: 40px; }
+  .site-navigation { grid-column: 1 / -1; grid-row: 2; margin: 3px 0 6px; }
   .site-actions { gap: 2px; }
   .site-actions .icon-link { min-width: 34px; }
   .compose-link { display: none; }
-  .mobile-compose { display: block; }
+  .account-links .mobile-compose { display: flex; }
   .site-brand { gap: 6px; }
   .brand-mark { width: 21px; height: 26px; flex-basis: 21px; }
   .footer-inner { padding-block: 26px; }

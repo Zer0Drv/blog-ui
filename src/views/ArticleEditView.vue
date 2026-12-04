@@ -147,7 +147,8 @@
       </fieldset>
       <div v-if="publishMode === 'schedule'" class="editor-field schedule-box">
         <label for="article-publish-time">{{ t('editor.scheduleTime') }}</label>
-        <input v-model="publishTime" id="article-publish-time" class="ui-field" type="datetime-local" :min="earliestPublishTime" step="1" aria-describedby="article-schedule-hint" />
+        <UiDateField ref="publishField" v-model="publishTime" id="article-publish-time" with-time
+          :label="t('editor.scheduleTime')" :min="earliestPublishTime" aria-describedby="article-schedule-hint" />
         <p class="field-note" id="article-schedule-hint">{{ t('articleDraft.invalidSchedule') }}</p>
       </div>
       <template #footer>
@@ -186,6 +187,7 @@
 
 <script setup lang="ts">
 import UiSelect from '../ui/UiSelect.vue'
+import UiDateField from '../ui/UiDateField.vue'
 import UiInput from '../ui/UiInput.vue'
 import UiFilePicker from '../ui/UiFilePicker.vue'
 import UiDialog from '../ui/UiDialog.vue'
@@ -525,6 +527,7 @@ async function onSave(status: 'DRAFT' | 'PUBLISHED', publishTime?: string) {
 const publishDialogVisible = ref(false)
 const publishMode = ref<'now' | 'schedule'>('now')
 const publishTime = ref('')
+const publishField = ref<InstanceType<typeof UiDateField>>()
 const earliestPublishTime = ref('')
 
 async function openPublishDialog() {
@@ -545,12 +548,14 @@ async function openPublishDialog() {
 
 function confirmPublish() {
   if (publishMode.value === 'schedule') {
-    const v = validatePublishTime(publishTime.value)
+    const localTime = publishTime.value.replace(' ', 'T')
+    const v = validatePublishTime(localTime)
     if (!v.ok) {
       notify.warning(v.message)
       return
     }
-    onSave('PUBLISHED', formatLocalDateTime(new Date(publishTime.value)))
+    if (publishField.value?.reportValidity() === false) return
+    onSave('PUBLISHED', formatLocalDateTime(new Date(localTime)))
   } else {
     onSave('PUBLISHED')
   }

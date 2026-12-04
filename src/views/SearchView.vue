@@ -13,12 +13,12 @@
         <label for="search-tag">{{ t('public.tag') }}
           <UiSelect id="search-tag" v-model="draft.tagId" :options="tagChoices" />
         </label>
-        <label for="search-from">{{ t('public.searchFrom') }}
-          <input id="search-from" v-model="draft.publishedFrom" type="date" min="1000-01-01" :max="draft.publishedTo || '9999-12-30'">
-        </label>
-        <label for="search-to">{{ t('public.searchTo') }}
-          <input id="search-to" v-model="draft.publishedTo" type="date" :min="draft.publishedFrom || '1000-01-01'" max="9999-12-30">
-        </label>
+        <div class="filter-date"><label for="search-from">{{ t('public.searchFrom') }}</label>
+          <UiDateField id="search-from" v-model="draft.publishedFrom" :label="t('public.searchFrom')" min="1000-01-01" :max="draft.publishedTo || '9999-12-30'" />
+        </div>
+        <div class="filter-date"><label for="search-to">{{ t('public.searchTo') }}</label>
+          <UiDateField id="search-to" v-model="draft.publishedTo" :label="t('public.searchTo')" :min="draft.publishedFrom || '1000-01-01'" max="9999-12-30" />
+        </div>
         <label for="search-sort">{{ t('public.sort') }}
           <UiSelect id="search-sort" v-model="draft.sort" :options="sortChoices" />
         </label>
@@ -65,6 +65,7 @@
 
 <script setup lang="ts">
 import UiSelect from '../ui/UiSelect.vue'
+import UiDateField from '../ui/UiDateField.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { searchArticles } from '../api/browse'
@@ -225,6 +226,7 @@ h1 { font-size: clamp(2.4rem, 5.5vw, 4.8rem); font-weight: 820; letter-spacing: 
 .intro { margin: 14px 0 24px; }
 .search-form { padding: clamp(14px, 3vw, 26px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 label { display: flex; flex-direction: column; gap: 8px; font-size: .88rem; font-weight: 650; color: var(--text); min-width: 0; }
+.filter-date { display: grid; align-content: start; gap: 8px; min-width: 0; }
 input, select, button { font: inherit; }
 input, .ui-select { min-width: 0; width: 100%; box-sizing: border-box; padding: 9px 10px; min-height: 40px; color: var(--text); border: 1px solid var(--border); border-radius: 4px; background: var(--background); }
 .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }

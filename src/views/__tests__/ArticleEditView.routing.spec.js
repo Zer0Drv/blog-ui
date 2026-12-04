@@ -257,14 +257,14 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     radio.checked = true
     radio.dispatchEvent(new Event('change', { bubbles: true }))
     await nextTick()
-    const datetime = document.querySelector('input[type="datetime-local"]')
+    const datetime = document.querySelector('#article-publish-time')
     const confirm = [...document.querySelectorAll('[role="dialog"] button')].find(node => node.textContent.trim() === '确认发布')
     datetime.value = '2026-12-03T10:05'
     datetime.dispatchEvent(new Event('input', { bubbles: true }))
     confirm.click()
     await flushPromises()
     expect(createArticle).not.toHaveBeenCalled()
-    datetime.value = '2026-12-03T10:05:52'
+    datetime.value = '2026-12-03 10:05:52'
     datetime.dispatchEvent(new Event('input', { bubbles: true }))
     confirm.click()
     await flushPromises()

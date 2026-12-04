@@ -10,11 +10,11 @@
       <form class="date-form" @submit.prevent="loadReport">
         <div class="date-field">
           <label for="analytics-from">{{ t('backoffice.dateFrom') }}</label>
-          <input id="analytics-from" v-model="from" type="date" required :min="earliest" :max="to || today" />
+          <UiDateField id="analytics-from" v-model="from" :label="t('backoffice.dateFrom')" required :min="earliest" :max="to || today" />
         </div>
         <div class="date-field">
           <label for="analytics-to">{{ t('backoffice.dateTo') }}</label>
-          <input id="analytics-to" v-model="to" type="date" required :min="from || earliest" :max="today" />
+          <UiDateField id="analytics-to" v-model="to" :label="t('backoffice.dateTo')" required :min="from || earliest" :max="today" />
         </div>
         <button class="ui-button ui-button--primary" type="submit" :aria-busy="loading" :disabled="loading">{{ t('backoffice.query') }}</button>
       </form>
@@ -121,6 +121,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import UiDateField from '../../ui/UiDateField.vue'
 import { getContentAnalytics } from '../../api/admin'
 import type { ContentAnalyticsReport } from '../../api/types'
 import { formatNumber as number, t } from '../../i18n'
@@ -181,16 +182,7 @@ h3 { font-size: 1rem; }
 .date-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 16px; }
 .date-field { display: flex; align-items: center; gap: 8px; }
 .date-form label { font-size: 0.875rem; }
-.date-form input {
-  min-height: 32px;
-  max-width: 100%;
-  padding-inline: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--background);
-  color: var(--text);
-  font: inherit;
-}
+.date-field .ui-date-field { width: 11rem; }
 .load-status, .load-error { margin-top: 10px; }
 .load-error { color: var(--danger); }
 .report { margin-top: 18px; }

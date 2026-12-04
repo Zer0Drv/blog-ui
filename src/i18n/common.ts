@@ -1,5 +1,9 @@
 export const commonMessages = {
   'zh-CN': {
+    datePicker: {
+      open: '选择{field}', previous: '上个月', next: '下个月', time: '本地时间',
+      invalid: '请输入有效的日期。', invalidTime: '请输入有效的日期和本地时间。', range: '请选择允许范围内的日期或时间。'
+    },
     common: {
       language: '界面语言', appearance: '外观', system: '跟随系统', light: '浅色', dark: '深色',
       switchLight: '切换到浅色模式', switchDark: '切换到深色模式',
@@ -11,6 +15,10 @@ export const commonMessages = {
     }
   },
   'en-US': {
+    datePicker: {
+      open: 'Choose {field}', previous: 'Previous month', next: 'Next month', time: 'Local time',
+      invalid: 'Enter a valid date.', invalidTime: 'Enter a valid local date and time.', range: 'Choose a date or time within the allowed range.'
+    },
     common: {
       language: 'Language', appearance: 'Appearance', system: 'Use system setting', light: 'Light', dark: 'Dark',
       switchLight: 'Switch to light mode', switchDark: 'Switch to dark mode',
@@ -22,6 +30,10 @@ export const commonMessages = {
     }
   },
   'ja-JP': {
+    datePicker: {
+      open: '{field}を選択', previous: '前の月', next: '次の月', time: '現地時刻',
+      invalid: '有効な日付を入力してください。', invalidTime: '有効な日付と現地時刻を入力してください。', range: '指定範囲内の日時を選んでください。'
+    },
     common: {
       language: '表示言語', appearance: '外観', system: 'システム設定に従う', light: 'ライト', dark: 'ダーク',
       switchLight: 'ライトモードに切り替え', switchDark: 'ダークモードに切り替え',
