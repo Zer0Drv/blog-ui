@@ -113,7 +113,7 @@ describe('系统参数管理', () => {
     await field('blog.upload.storage').find('button.reset-button').trigger('click')
     await flushPromises()
     expect(resetSysConfig).toHaveBeenCalledWith('blog.upload.storage')
-    expect(field('blog.upload.storage').get('select').element.value).toBe('LOCAL')
+    expect(field('blog.upload.storage').get('[role="combobox"]').text()).toBe('LOCAL')
     expect(numberInput().element.value).toBe('7')
     expect(button('保存更改').element.disabled).toBe(false)
   })

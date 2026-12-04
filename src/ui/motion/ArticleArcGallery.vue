@@ -10,12 +10,12 @@
         <button type="button" :aria-label="t('public.nextCard')" :title="t('public.nextCard')" @click="goTo(target + 1)"><ChevronRight :size="18" aria-hidden="true" /></button>
       </div>
     </header>
-    <div ref="stage" class="arc-stage" :class="{ 'arc-stage--dragging': dragging }"
+    <div ref="stage" class="arc-stage" :class="{ 'arc-stage--deck': articles.length > 1 }"
       :style="{ '--card-width': cardWidth + 'px' }" @pointerdown="startDrag" @pointermove="moveDrag"
       @pointerup="endDrag" @pointercancel="cancelDrag" @lostpointercapture.self="cancelDrag"
       @pointerleave="!dragging && cancelDrag()" @click.capture="afterDrag">
       <RouterLink v-for="card in cards" :key="card.slot" :to="articlePath(card.article)" class="arc-card"
-        :data-cursor-label="card.article.title"
+        :aria-hidden="card.echo || undefined"
         :class="{ 'arc-card--active': card.slot === Math.round(position) }" :data-card-slot="card.slot"
         :tabindex="card.slot === Math.round(position) ? 0 : -1" :style="card.style" draggable="false"
         @dragstart.prevent>
@@ -43,7 +43,7 @@ import { articlePath } from '../../utils/articleLink'
 import { prefersReducedMotion } from '../../preferences'
 import ArticleCardSeal from './ArticleCardSeal.vue'
 import MotionText from './MotionText.vue'
-import { galleryArc, followGallery, snapGallery, type DragSample } from './bits/circularGallery'
+import { galleryArc, galleryClipping, followGallery, snapGallery, type DragSample } from './bits/circularGallery'
 
 const props = defineProps<{ articles: ArticleSummary[]; paused?: boolean }>()
 const headingId = useId()
@@ -67,17 +67,33 @@ const cards = computed(() => {
   if (!count) return []
   const half = Math.max(width.value / 2, pitch.value)
   const depth = half * .24
-  const visible = Math.min(count, 2 * Math.ceil(half / pitch.value) + 1)
-  const first = count <= 2 ? 0 : Math.round(position.value - (visible - 1) / 2)
-  return Array.from({length: visible}, (_, i) => {
+  // Keep the outgoing card mounted until its last corner clears the crop.
+  // A short deck briefly shows the same story at opposite ends of the arc.
+  const reach = Math.min(count / 2 + .5, (width.value / 2 + cardWidth.value * .83) / pitch.value)
+  const first = count <= 2 ? 0 : Math.ceil(position.value - reach)
+  const last = count <= 2 ? count - 1 : Math.floor(position.value + reach)
+  return Array.from({length: last - first + 1}, (_, i) => {
     const slot = first + i
     const article = props.articles[wrap(slot, count)]
     const distance = slot - position.value
     const x = distance * pitch.value
     const { y, angle } = galleryArc(x, half, depth)
     const scale = 1 - Math.min(1, Math.abs(distance)) * .105
-    return {slot, article, cover: resolveUploadUrl(article.cover), style: {
+    const { fraction, span } = galleryClipping(x, angle, scale, cardWidth.value, width.value)
+    const seam = count <= 2 ? 1 : Math.max(0, Math.min(1, count / 2 + .5 - Math.abs(distance)))
+    const cardOpacity = 1 - Math.min(1, Math.abs(distance)) * .07 - fraction * .48
+    // Aim the gradient at the screen edge even as the face tilts. The inner
+    // side stays sharp and the outer strip softens as more of it leaves view.
+    const feather = Math.min(span * .30, width.value * .09)
+    return {slot, article, echo: count > 2 && (distance >= count / 2 || distance < -count / 2), cover: resolveUploadUrl(article.cover), style: {
       transform: `translateX(-50%) translate3d(${x}px, ${y}px, 0) rotate(${angle}rad) scale(${scale})`,
+      opacity: cardOpacity * seam,
+      visibility: (seam === 0 || fraction >= 1 ? 'hidden' : 'visible') as 'hidden' | 'visible',
+      '--rim-angle': (x < 0 ? 90 : 270) - angle * 180 / Math.PI + 'deg',
+      '--rim-blur': Math.min(3.8, fraction * 9).toFixed(2) + 'px',
+      '--rim-clear': (100 * (fraction + feather / span)).toFixed(2) + '%',
+      '--rim-solid': (fraction * 100).toFixed(2) + '%',
+      '--rim-display': fraction > 0 && fraction < 1 ? 'block' : 'none',
       zIndex: Math.round(100 - Math.abs(distance) * 10)
     }}
   })
@@ -200,7 +216,7 @@ onBeforeUnmount(stopFlight)
 </script>
 
 <style scoped lang="less">
-.arc-gallery { max-width: 1100px; min-width: 0; margin-inline: auto; }
+.arc-gallery { max-width: 1100px; min-width: 0; margin-inline: auto; scroll-margin-block-start: calc(var(--stage-header-height) + 20px); }
 .arc-header { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; }
 .arc-header h2 { margin: 0; color: var(--text); font: 600 clamp(1.65rem, 3.25vw, 3rem)/1.17 var(--font-display); letter-spacing: -.035em; }
 .arc-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -212,8 +228,12 @@ onBeforeUnmount(stopFlight)
 }
 .arc-stage {
   position: relative; isolation: isolate; margin-block-start: clamp(14px, 3vw, 36px);
-  height: calc(var(--card-width) * 1.3 + 95px); overflow: clip; touch-action: pan-y pinch-zoom;
+  height: calc(var(--card-width) * 1.3 + clamp(72px, 13vw, 160px)); overflow: clip; touch-action: pan-y pinch-zoom;
   user-select: none;
+}
+.arc-stage--deck {
+  --edge-fade: clamp(24px, 6%, 70px);
+  mask-image: linear-gradient(90deg, transparent, #000 var(--edge-fade), #000 calc(100% - var(--edge-fade)), transparent);
 }
 .arc-card {
   position: absolute; left: 50%; top: 12px; display: flex; flex-direction: column;
@@ -221,6 +241,11 @@ onBeforeUnmount(stopFlight)
   padding: 6px; border: 1px solid var(--metal); border-radius: 9px; text-decoration: none;
   transform-origin: 50% 52%; color: var(--text); background: var(--surface);
   box-shadow: 0 9px 18px rgb(19 10 24 / 23%), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--border);
+  &::after {
+    content: ''; display: var(--rim-display); position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    backdrop-filter: blur(var(--rim-blur));
+    mask-image: linear-gradient(var(--rim-angle), #000 var(--rim-solid), transparent var(--rim-clear));
+  }
   &--active { box-shadow: 0 12px 24px rgb(19 10 24 / 27%), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--metal); }
   &:hover .arc-title, &:focus-visible .arc-title { text-decoration: underline; text-underline-offset: .15em; }
 }
@@ -234,7 +259,7 @@ onBeforeUnmount(stopFlight)
   display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow-wrap: anywhere; color: var(--text); font: 600 clamp(1.15rem, 2.4vw, 1.65rem)/1.2 var(--font-display);
 }
-.arc-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: .7rem; font-size: .78rem; color: var(--muted); }
+.arc-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: .7rem; font-size: .78rem; color: var(--text); }
 .arc-foot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .arc-foot svg { color: var(--accent); flex-shrink: 0; }
 @media (max-width: 620px) {

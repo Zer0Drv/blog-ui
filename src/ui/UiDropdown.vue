@@ -5,6 +5,7 @@
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent class="ui-dropdown" :side-offset="6" :align="align">
+        <GlideMenu>
         <DropdownMenuItem
           v-for="(option, index) in options"
           :key="index"
@@ -13,6 +14,7 @@
           @select="choose(option.value)"
         >{{ option.label }}</DropdownMenuItem>
         <slot name="content" />
+        </GlideMenu>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
@@ -21,6 +23,7 @@
 <script setup lang="ts" generic="T extends string | number | boolean | null">
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import type { UiOption } from './options'
+import GlideMenu from './motion/bits/GlideMenu.vue'
 
 withDefaults(defineProps<{ options?: readonly UiOption<T>[]; align?: 'start' | 'center' | 'end' }>(), {
   options: () => [],
@@ -34,9 +37,9 @@ function choose(value: T) {
 }
 </script>
 
-<style scoped lang="less">
+<style lang="less">
 .ui-dropdown {
-  z-index: 65;
+  z-index: 96;
   min-inline-size: 11rem;
   max-inline-size: calc(100vw - 2rem);
   max-block-size: var(--reka-dropdown-menu-content-available-height);
@@ -56,7 +59,7 @@ function choose(value: T) {
     border-radius: var(--radius);
     cursor: pointer;
   }
-  &__item[data-highlighted] { background: var(--background); text-decoration: underline; }
+  &__item[data-highlighted] { color: var(--text); }
   &__item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   &__item[data-disabled] { color: var(--muted); cursor: default; }
 }

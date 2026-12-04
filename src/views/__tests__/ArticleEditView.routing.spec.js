@@ -93,7 +93,7 @@ function expectArticle(id) {
   expect(wrapper.find(`[data-editor="${id === 1 ? 'md' : 'html'}"]`).element.value).toBe(a.content)
   expect(wrapper.find(`[data-editor="${id === 1 ? 'html' : 'md'}"]`).exists()).toBe(false)
   expect(wrapper.find(`input[type="radio"][value="${a.visibility}"]`).element.checked).toBe(true)
-  expect(wrapper.get('#article-category').element.value).toBe(String(a.categoryId))
+  expect(wrapper.get('#article-category').text()).toBe(id === 1 ? '分类 A' : '分类 B')
 }
 
 describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）', { timeout: 15000 }, () => {

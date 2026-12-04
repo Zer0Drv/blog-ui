@@ -10,6 +10,16 @@ export function galleryArc(x: number, half: number, depth: number) {
   return depth > 0 ? { y, angle } : { y: -y, angle: -angle }
 }
 
+/** Fraction of the rotated card that lies beyond the left or right clip edge. */
+export function galleryClipping(x: number, angle: number, scale: number, cardWidth: number, stageWidth: number) {
+  const height = cardWidth * 1.3
+  const span = scale * (Math.abs(Math.cos(angle)) * cardWidth + Math.abs(Math.sin(angle)) * height)
+  // The CSS transform origin sits 2% below the card's middle.
+  const center = x + Math.sin(angle) * height * .02 * scale
+  const clipped = (Math.abs(center) + span / 2 - stageWidth / 2) / span
+  return { fraction: Math.min(1, Math.max(0, clipped)), span }
+}
+
 export function followGallery(scroll: number, target: number, seconds: number, scrollEase: number) {
   const dt = Math.min(.05, Math.max(.0005, seconds))
   const follow = 1 - Math.pow(1 - scrollEase, dt * 60)

@@ -4,9 +4,7 @@
     <p class="owner-operations-description">{{ tr('target', { name: user.username }) }}</p>
     <form class="owner-operations-form" @submit.prevent="submit">
       <label>{{ tr('operation') }}
-        <select v-model="action" class="ui-field">
-          <option v-for="value in actions" :key="value" :value="value">{{ tr(value) }}</option>
-        </select>
+        <UiSelect v-model="action" class="ui-field" :options="actionOptions" />
       </label>
       <label v-if="action === 'EMAIL'">{{ tr('email') }}<input v-model="email" class="ui-field" type="email" /></label>
       <p v-if="action === 'RESET_PASSWORD'">{{ tr('resetNote') }}</p>
@@ -19,7 +17,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import UiSelect from '../ui/UiSelect.vue'
+import { computed, ref } from 'vue'
 import { notify } from '../ui/feedback'
 import UiDialog from '../ui/UiDialog.vue'
 import type { User } from '../api/types'
@@ -44,6 +43,8 @@ async function submit() {
     if (action.value === 'TRANSFER') await auth.fetchMe()
   } catch { /* API feedback */ } finally { busy.value = false; password.value = ''; code.value = '' }
 }
+
+const actionOptions = computed(() => actions.map(value => ({ value, label: tr(value) })))
 </script>
 
 <style scoped lang="less">

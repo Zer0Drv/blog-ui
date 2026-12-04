@@ -4,6 +4,7 @@ import AdminUsers from '../admin/AdminUsers.vue'
 import AdminFriendLinks from '../admin/AdminFriendLinks.vue'
 import { createFriendLink, pageAdminUsers, pageFriendLinks, updateUserRole } from '../../api/admin'
 import { confirmAction } from '../../ui/feedback'
+import UiSelect from '../../ui/UiSelect.vue'
 
 vi.mock('../../api/admin', () => ({
   banUser: vi.fn(),
@@ -29,17 +30,25 @@ afterEach(() => { wrapper?.unmount() })
 async function mountUsers() {
   wrapper = mount(AdminUsers, { global: { stubs: { ObjectPreview: true, OwnerUserOperations: true } } })
   await flushPromises()
-  return wrapper.get('tbody select')
+  return wrapper.get('tbody').getComponent(UiSelect)
 }
 
 it('role changes send the selected role string after confirmation', async () => {
-  confirmAction.mockResolvedValueOnce(undefined)
+  let approve
+  confirmAction.mockReturnValueOnce(new Promise(resolve => { approve = resolve }))
   const select = await mountUsers()
   await select.setValue('AUTHOR')
   await flushPromises()
+  expect(select.props('modelValue')).toBe('USER')
+  expect(select.props('disabled')).toBe(true)
+  expect(updateUserRole).not.toHaveBeenCalled()
+  approve()
+  await flushPromises()
 
   expect(updateUserRole).toHaveBeenCalledExactlyOnceWith(2, 'AUTHOR')
-  expect(select.element.value).toBe('AUTHOR')
+  expect(select.props('modelValue')).toBe('AUTHOR')
+  expect(select.props('disabled')).toBe(false)
+  expect(wrapper.get('tbody [role="combobox"]').text()).toBe('作者')
 })
 
 it('cancelling a role change restores the last confirmed selection', async () => {
@@ -49,7 +58,9 @@ it('cancelling a role change restores the last confirmed selection', async () =>
   await flushPromises()
 
   expect(updateUserRole).not.toHaveBeenCalled()
-  expect(select.element.value).toBe('USER')
+  expect(select.props('modelValue')).toBe('USER')
+  expect(select.props('disabled')).toBe(false)
+  expect(wrapper.get('tbody [role="combobox"]').text()).toBe('用户')
 })
 
 it('submitting the friend-link form uses its labelled fields and rejects a non-web protocol', async () => {

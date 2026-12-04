@@ -5,12 +5,7 @@
       <div class="library-actions">
         <label class="status-filter">
           <span class="sr-only">{{ t('articles.statusFilter') }}</span>
-          <select class="ui-field" v-model="status" @change="onFilter">
-            <option value="">{{ t('articles.allStatuses') }}</option>
-            <option value="DRAFT">{{ t('articles.draft') }}</option>
-            <option value="PUBLISHED">{{ t('articles.published') }}</option>
-            <option value="OFFLINE">{{ t('articles.offline') }}</option>
-          </select>
+          <UiSelect class="ui-field" v-model="status" @change="onFilter" :options="statusOptions" />
         </label>
         <button class="ui-button" type="button" :aria-busy="importing" :disabled="importing" @click="triggerImport">{{ t('articles.import') }}</button>
         <button class="ui-button ui-button--primary" type="button" @click="router.push('/editor/new')">{{ t('routes.editor-new') }}</button>
@@ -80,7 +75,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import UiSelect from '../ui/UiSelect.vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { t } from '../i18n'
 import { notify, confirmAction } from '../ui/feedback'
@@ -236,6 +232,13 @@ function statusText(value: ArticleSummary['status']) {
 
 onMounted(load)
 onBeforeUnmount(() => { sequence++ })
+
+const statusOptions = computed(() => [
+  { value: '', label: t('articles.allStatuses') },
+  { value: 'DRAFT', label: t('articles.draft') },
+  { value: 'PUBLISHED', label: t('articles.published') },
+  { value: 'OFFLINE', label: t('articles.offline') }
+])
 </script>
 
 <style scoped lang="less">
@@ -251,7 +254,7 @@ onBeforeUnmount(() => { sequence++ })
 @media (max-width: 38rem) {
   .library-actions { width: 100%; }
   .library-actions > * { flex: 1 1 auto; }
-  .status-filter select { width: 100%; }
+  .status-filter .ui-select { width: 100%; }
   .pager { justify-content: flex-start; }
 }
 </style>

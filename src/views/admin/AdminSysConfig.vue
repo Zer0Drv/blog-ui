@@ -25,9 +25,9 @@
                     @change="listInput(row.key, option, $event)" /> {{ option }}
                 </label>
               </fieldset>
-              <select v-else :id="row.key" class="ui-field" :value="stringValue(row.key)" @change="selectInput(row.key, $event)">
-                <option v-for="option in row.validation.options" :key="option" :value="option">{{ option }}</option>
-              </select>
+              <UiSelect v-else :id="row.key" class="ui-field" :model-value="stringValue(row.key)"
+                :options="row.validation.options?.map(value => ({ value, label: value }))"
+                @update:model-value="selectInput(row.key, $event)" />
               <span class="ui-tag">{{ t(row.hotReload ? 'sysConfig.hot' : 'sysConfig.restart') }}</span>
               <span v-if="row.restartRequired" class="ui-tag">{{ t('sysConfig.awaitingRestart') }}</span>
               <button class="ui-button reset-button" type="button" :disabled="row.source !== 'DATABASE'" @click="reset(row)">{{ t('sysConfig.reset') }}</button>
@@ -67,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../../ui/UiSelect.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { getSysConfig, getSysConfigAudit, resetSysConfig, updateSysConfig } from '../../api/sysConfig'
@@ -115,9 +116,10 @@ function numberInput(key: string, event: Event) {
   }
 }
 
-function selectInput(key: string, event: Event) {
-  if (event.target instanceof HTMLSelectElement) values[key] = event.target.value
+function selectInput(key: string, value: unknown) {
+  if (typeof value === 'string') values[key] = value
 }
+
 
 function listInput(key: string, option: string, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return

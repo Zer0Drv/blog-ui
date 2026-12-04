@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { chooseOption } from './choose-option.js'
 const password = 'Browser-e2e-passw0rd!'
 const headers = { 'X-Requested-With': 'XMLHttpRequest' }
 test.use({ locale: 'zh-CN' })
@@ -45,7 +46,7 @@ test('owner reauthentication → freeze admin → old session denied → unfreez
         return hit && (element.contains(hit) || hit.closest('.ui-dialog-overlay'))
       })
     })).toBe(true)
-    await operation.selectOption({ label: '修正邮箱' })
+    await chooseOption(operation, '修正邮箱')
     await expect(dialog.getByRole('textbox', { name: '新邮箱', exact: true })).toBeVisible()
     await page.keyboard.press('Tab')
     await expect.poll(() => dialog.evaluate(element => element.contains(document.activeElement))).toBe(true)
@@ -56,7 +57,7 @@ test('owner reauthentication → freeze admin → old session denied → unfreez
   await expect(trigger).toBeFocused()
   await page.setViewportSize({ width: 1280, height: 900 })
   await trigger.click()
-  await operation.selectOption({ label: '冻结账号' })
+  await chooseOption(operation, '冻结账号')
   await dialog.getByLabel('你的密码', { exact: true }).fill('incorrect-password')
   await dialog.getByLabel('确认用户名', { exact: true }).fill(fixture.accounts.admin)
   let response = page.waitForResponse(r => r.url().endsWith(`/admin/owner/users/${fixture.accountIds.ADMIN}`) && r.request().method() === 'POST')
@@ -72,7 +73,7 @@ test('owner reauthentication → freeze admin → old session denied → unfreez
   expect((await admin.request.get('/api/auth/me')).status()).toBe(401)
   expect((await admin.request.post('/api/auth/refresh', { headers })).status()).toBe(401)
   await trigger.click()
-  await operation.selectOption({ label: '解冻账号' })
+  await chooseOption(operation, '解冻账号')
   await dialog.getByLabel('你的密码', { exact: true }).fill(password)
   await dialog.getByLabel('确认用户名', { exact: true }).fill(fixture.accounts.admin)
   await dialog.getByRole('button', { name: '确认执行' }).click()

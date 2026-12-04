@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { chooseOption } from './choose-option.js'
 
 const headers = { 'X-Requested-With': 'XMLHttpRequest' }
 const origin = 'http://127.0.0.1:25173'
@@ -46,7 +47,7 @@ test('author creates and orders a series; public chapter counts and navigation t
   const created = await save(page, 'POST')
   await expect(page).toHaveURL(`${origin}/my/series/${created.id}`)
   const seriesStatus = page.getByRole('combobox', { name: '系列状态', exact: true })
-  await seriesStatus.selectOption('PUBLISHED')
+  await chooseOption(seriesStatus, '公开')
   await save(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -90,7 +91,7 @@ test('author creates and orders a series; public chapter counts and navigation t
     await save(page)
     await reader.reload()
     await expect(reader.locator('.chapter-list li')).toHaveCount(1)
-    await seriesStatus.selectOption('DRAFT')
+    await chooseOption(seriesStatus, '草稿（隐藏）')
     await save(page)
     await reader.reload()
     await expect(reader.locator('.chapter-list')).toHaveCount(0)

@@ -9,10 +9,7 @@
           :disabled="exporting || selected.size === 0" @click="exportSelected">
           {{ selected.size ? t('adminArticles.exportCount', { count: formatNumber(selected.size) }) : t('adminArticles.export') }}
         </button>
-        <select v-model="status" class="ui-field" :aria-label="t('adminArticles.filterStatus')" @change="filter">
-          <option value="">{{ t('adminArticles.all') }}</option>
-          <option v-for="value in statuses" :key="value" :value="value">{{ labelStatus(value) }}</option>
-        </select>
+        <UiSelect v-model="status" class="ui-field" :aria-label="t('adminArticles.filterStatus')" @change="filter" :options="statusOptions" />
         <form class="ui-actions" role="search" @submit.prevent="filter">
           <UiInput v-model="keyword" type="search" clearable :aria-label="t('adminArticles.keyword')"
             :placeholder="t('adminArticles.keyword')" @clear="filter" />
@@ -70,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../../ui/UiSelect.vue'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { offlineArticle, pageAdminArticles, setArticleRecommended, setArticleTop } from '../../api/admin'
@@ -199,6 +197,11 @@ async function permanentlyDelete(row: ManageableArticle) {
 }
 
 onMounted(load)
+
+const statusOptions = computed(() => [
+  { value: '', label: t('adminArticles.all') },
+  ...statuses.map(value => ({ value, label: labelStatus(value) }))
+])
 </script>
 
 <style scoped lang="less">

@@ -3,9 +3,7 @@
     <span v-if="showTotal || pageSizes.length || layout?.includes('total')" class="ui-pagination__total">{{ t('ui.total', { total }) }}</span>
     <label v-if="pageSizes.length" class="ui-pagination__size">
       <span>{{ t('ui.pageSize') }}</span>
-      <select :value="pageSize" @change="changeSize">
-        <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
-      </select>
+      <UiSelect :model-value="pageSize" @update:model-value="changeSize" :options="sizeOptions" />
     </label>
     <div class="ui-pagination__pages">
       <button type="button" :disabled="page <= 1" :aria-label="t('ui.previousPage')" @click="go(page - 1)">
@@ -29,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from './UiSelect.vue'
 import { computed } from 'vue'
 import { t } from '../i18n'
 
@@ -58,14 +57,14 @@ function go(next: number) {
   emit('change', next)
 }
 
-function changeSize(event: Event) {
-  const target = event.currentTarget
-  if (!(target instanceof HTMLSelectElement)) return
-  const size = Number(target.value)
+function changeSize(value: unknown) {
+  const size = Number(value)
   if (!props.pageSizes.includes(size) || pageSize.value === size) return
   pageSize.value = size
   emit('size-change', size)
 }
+
+const sizeOptions = computed(() => props.pageSizes.map(value => ({ value, label: String(value) })))
 </script>
 
 <style scoped lang="less">
@@ -77,7 +76,7 @@ function changeSize(event: Event) {
 
   &__total, &__size { color: var(--muted); }
   &__size { display: inline-flex; align-items: center; gap: .4rem; margin-inline: .5rem; }
-  &__size select { min-block-size: 2.75rem; padding: .35rem; border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
+  &__size .ui-select { min-block-size: 2.75rem; padding: .35rem; border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; }
   &__size select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   &__pages { display: inline-flex; align-items: center; gap: .18rem; max-inline-size: 100%; overflow-x: auto; }
   &__pages button { flex: none; }

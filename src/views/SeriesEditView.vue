@@ -20,7 +20,7 @@
           <label>{{ t('seriesEditor.coverUrl') }}<input class="ui-field" v-model="form.cover" maxlength="512" :placeholder="t('seriesEditor.coverHint')" /></label>
           <label>{{ t('seriesEditor.uploadCover') }}<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" @change="uploadCover" /></label>
           <img v-if="form.cover" :src="resolveUploadUrl(form.cover)" :alt="t('editor.cover')" class="series-cover" />
-          <label>{{ t('seriesEditor.status') }}<select class="ui-field" v-model="form.status"><option value="DRAFT">{{ t('seriesEditor.hidden') }}</option><option value="PUBLISHED">{{ t('editor.public') }}</option></select></label>
+          <label>{{ t('seriesEditor.status') }}<UiSelect class="ui-field" v-model="form.status" :options="statusOptions" /></label>
           <p class="note">{{ t('seriesEditor.visibilityTip') }}</p>
         </section>
         <section class="ui-panel series-panel">
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../ui/UiSelect.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { confirmAction } from '../ui/feedback'
@@ -301,6 +302,11 @@ onBeforeUnmount(() => {
   sequence++
   window.removeEventListener('beforeunload', beforeUnload)
 })
+
+const statusOptions = computed(() => [
+  { value: 'DRAFT', label: t('seriesEditor.hidden') },
+  { value: 'PUBLISHED', label: t('editor.public') }
+])
 </script>
 
 <style scoped lang="less">

@@ -66,26 +66,15 @@
                 <div class="reading-options">
                   <div class="ui-form-field">
                     <label for="reading-theme">{{ t('public.theme') }}</label>
-                    <select id="reading-theme" v-model="preferences.theme">
-                      <option value="system">{{ t('public.followSite') }}</option>
-                      <option value="light">{{ t('common.light') }}</option>
-                      <option value="dark">{{ t('common.dark') }}</option>
-                    </select>
+                    <UiSelect id="reading-theme" v-model="preferences.theme" :options="readingThemes" />
                   </div>
                   <div class="ui-form-field">
                     <label for="reading-size">{{ t('public.fontSize') }}</label>
-                    <select id="reading-size" v-model="preferences.size">
-                      <option value="small">{{ t('public.small') }}</option>
-                      <option value="normal">{{ t('public.normal') }}</option>
-                      <option value="large">{{ t('public.large') }}</option>
-                    </select>
+                    <UiSelect id="reading-size" v-model="preferences.size" :options="readingSizes" />
                   </div>
                   <div class="ui-form-field">
                     <label for="reading-spacing">{{ t('public.spacing') }}</label>
-                    <select id="reading-spacing" v-model="preferences.spacing">
-                      <option value="normal">{{ t('public.normal') }}</option>
-                      <option value="relaxed">{{ t('public.relaxed') }}</option>
-                    </select>
+                    <UiSelect id="reading-spacing" v-model="preferences.spacing" :options="readingSpacings" />
                   </div>
                 </div>
               </details>
@@ -123,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../ui/UiSelect.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { MdCatalog } from 'md-editor-v3'
@@ -402,6 +392,21 @@ watch(() => [route.params.id, route.params.slug], () => {
   captcha.value = { captchaId: '', captchaCode: '' }
   void loadArticle()
 })
+
+const readingThemes = computed(() => [
+  { value: 'system', label: t('public.followSite') },
+  { value: 'light', label: t('common.light') },
+  { value: 'dark', label: t('common.dark') }
+])
+const readingSizes = computed(() => [
+  { value: 'small', label: t('public.small') },
+  { value: 'normal', label: t('public.normal') },
+  { value: 'large', label: t('public.large') }
+])
+const readingSpacings = computed(() => [
+  { value: 'normal', label: t('public.normal') },
+  { value: 'relaxed', label: t('public.relaxed') }
+])
 </script>
 
 <style scoped lang="less">
@@ -432,7 +437,7 @@ watch(() => [route.params.id, route.params.slug], () => {
 .reading-preferences { max-width: 100%; }
 .reading-options { display: flex; flex-wrap: wrap; gap: 7px; padding-block: 8px; }
 .reading-options label { display: grid; gap: 4px; }
-.reading-options select { min-height: 38px; padding: 4px 5px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control-border); border-radius: 4px; }
+.reading-options .ui-select { min-height: 38px; padding: 4px 5px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--control-border); border-radius: 4px; }
 .reading-body { --reading-size: 1rem; --reading-spacing: 1.7; min-width: 0; line-height: var(--reading-spacing); overflow-wrap: anywhere; }
 .reading-body:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .reading-size-small { --reading-size: .9rem; }

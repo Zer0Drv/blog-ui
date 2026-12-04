@@ -4,11 +4,7 @@
       <h1>{{ t('nav.linksAdmin') }}</h1>
       <div class="flex flex-wrap gap-2">
         <UiInput v-model="keyword" :placeholder="t('backoffice.linkSearch')" :aria-label="t('backoffice.linkSearch')" clearable @keyup.enter="onFilter" @clear="onFilter" />
-        <select v-model="statusFilter" class="ui-field" :aria-label="t('backoffice.allStatuses')" @change="onFilter">
-          <option :value="null">{{ t('backoffice.allStatuses') }}</option>
-          <option :value="1">{{ t('backoffice.enabled') }}</option>
-          <option :value="0">{{ t('backoffice.disabled') }}</option>
-        </select>
+        <UiSelect v-model="statusFilter" class="ui-field" :aria-label="t('backoffice.allStatuses')" @change="onFilter" :options="statusOptions" />
         <button class="ui-button ui-button--primary" type="button" @click="onCreate">{{ t('backoffice.newLink') }}</button>
       </div>
     </header>
@@ -76,7 +72,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, useTemplateRef } from 'vue'
+import UiSelect from '../../ui/UiSelect.vue'
+import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import UiInput from '../../ui/UiInput.vue'
 import UiAvatar from '../../ui/UiAvatar.vue'
 import UiPagination from '../../ui/UiPagination.vue'
@@ -180,6 +177,12 @@ async function onDelete(row: FriendLink) {
 }
 
 onMounted(load)
+
+const statusOptions = computed(() => [
+  { value: null, label: t('backoffice.allStatuses') },
+  { value: 1, label: t('backoffice.enabled') },
+  { value: 0, label: t('backoffice.disabled') }
+])
 </script>
 
 <style scoped lang="less">

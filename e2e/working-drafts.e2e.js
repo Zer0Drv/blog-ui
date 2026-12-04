@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { chooseOption } from './choose-option.js'
 
 const origin = 'http://127.0.0.1:25173'
 const headers = { 'X-Requested-With': 'XMLHttpRequest' }
@@ -171,7 +172,7 @@ test('discard and version restoration keep the active article unchanged until an
   const version = history.getByRole('row').filter({ hasText: firstTitle })
   const versionLabel = row => row.getByRole('rowheader').innerText()
   const baseVersion = await versionLabel(version)
-  await history.getByRole('combobox', { name: '基准版本', exact: true }).selectOption({ label: baseVersion })
+  await chooseOption(history.getByRole('combobox', { name: '基准版本', exact: true }), baseVersion)
   const revisionBeforeCompare = (await editing(page, id)).editRevision
   await history.getByRole('button', { name: '对比版本' }).click()
   const comparison = history.getByRole('region', { name: '版本差异' })
@@ -192,10 +193,10 @@ test('discard and version restoration keep the active article unchanged until an
   expect((await editing(page, id)).editRevision).toBe(revisionBeforeCompare)
   const middleVersion = await versionLabel(history.getByRole('row').filter({ hasText: '中间发布稿' }))
   const targetVersion = history.getByRole('combobox', { name: '对比目标', exact: true })
-  await targetVersion.selectOption({ label: middleVersion })
+  await chooseOption(targetVersion, middleVersion)
   await history.getByRole('button', { name: '对比版本' }).click()
   await expect(comparison.locator('ins').filter({ hasText: '中间发布稿' })).toBeVisible()
-  await targetVersion.selectOption({ label: baseVersion })
+  await chooseOption(targetVersion, baseVersion)
   await history.getByRole('button', { name: '对比版本' }).click()
   await expect(comparison).toContainText('对比范围内，两份稿子没有差别')
   await version.getByRole('button', { name: '查看', exact: true }).click()

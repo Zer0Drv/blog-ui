@@ -8,7 +8,7 @@ async function openStage(page) {
   await expect(page.locator('.home-stage-art > canvas')).toHaveCount(3)
 }
 
-async function openReadingStage(page) {
+async function openReadingStage(page, minimumArticles = 4) {
   // The isolated backend seeds one public article. Four summaries give the
   // homepage two reading stops and a second card to turn to in the gallery.
   await page.route(url => url.pathname === '/api/articles' && url.searchParams.get('page') === '1', async route => {
@@ -16,11 +16,11 @@ async function openReadingStage(page) {
     if (!response.ok()) return route.fulfill({ response })
     const body = await response.json()
     const records = body.data?.records
-    if (!Array.isArray(records) || records.length === 0 || records.length >= 4) {
+    if (!Array.isArray(records) || records.length === 0 || records.length >= minimumArticles) {
       return route.fulfill({ response })
     }
     const padded = [...records]
-    while (padded.length < 4) {
+    while (padded.length < minimumArticles) {
       const number = padded.length + 1
       padded.push({
         ...records[0], id: -number, slug: 'e2e-stage-card-' + number,
@@ -163,12 +163,44 @@ test('the reading table opens real articles from the deck and keeps the full arc
   await expect(page.getByRole('heading', { level: 1, name: firstTitle, exact: true })).toBeVisible()
 })
 
+test('a clipped card sharpens and fades in continuously as it slides into the hand', async ({ page }) => {
+  await openReadingStage(page, 12)
+  const stage = page.locator('.arc-stage')
+  await stage.scrollIntoViewIfNeeded()
+  const bounds = await stage.boundingBox()
+  const active = stage.locator('[data-card-slot="0"]')
+  const edge = stage.locator('[data-card-slot="2"]')
+  const appearance = card => card.evaluate(el => {
+    const overlay = getComputedStyle(el, '::after')
+    return {
+      opacity: Number(getComputedStyle(el).opacity), overlay: overlay.display,
+      filter: overlay.backdropFilter, mask: overlay.maskImage
+    }
+  })
+  expect((await appearance(active)).overlay).toBe('none')
+  const before = await appearance(edge)
+  expect(before.opacity).toBeLessThan(.89)
+  expect(before.filter).toMatch(/blur\([1-9]/)
+  expect(before.mask).toContain('linear-gradient')
+  const startX = bounds.x + bounds.width / 2, y = bounds.y + 80
+  await page.mouse.move(startX, y)
+  await page.mouse.down()
+  await page.mouse.move(startX - 90, y, { steps: 5 })
+  const middle = await appearance(edge)
+  expect(middle.opacity).toBeGreaterThan(before.opacity)
+  expect(middle.filter).not.toBe(before.filter)
+  await page.mouse.move(startX - 280, y, { steps: 8 })
+  const inside = await appearance(edge)
+  expect(inside.opacity).toBeGreaterThan(middle.opacity)
+  expect(inside.overlay).toBe('none')
+  await page.mouse.up()
+})
+
 test('the spinning cursor follows the painted corners of tilted cards and upright controls', async ({ page }) => {
   await openReadingStage(page)
   const stage = page.locator('.arc-stage')
   await stage.scrollIntoViewIfNeeded()
   const corners = page.locator('.stage-cursor__corner')
-  const label = page.locator('.stage-cursor__label')
   const centers = () => corners.evaluateAll(elements => elements.map(el => {
     const rect = el.getBoundingClientRect()
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
@@ -188,7 +220,6 @@ test('the spinning cursor follows the painted corners of tilted cards and uprigh
     }
     const initial = await angle()
     await expect.poll(async () => Math.abs(Math.sin(await angle() - initial))).toBeGreaterThan(.4)
-    await expect(label).not.toHaveAttribute('data-shown', '')
   }
 
   async function expectFitted(selector, tilt) {
@@ -204,16 +235,6 @@ test('the spinning cursor follows the painted corners of tilted cards and uprigh
       return Math.max(...points.map((p, i) => Math.hypot(p.x - quad[2 * i], p.y - quad[2 * i + 1])))
     }).toBeLessThan(16)
     return quad
-  }
-
-  async function expectCornerLabel(text, quad) {
-    await expect(label).toHaveText(text)
-    await expect.poll(() => label.evaluate(el => Number(getComputedStyle(el).opacity))).toBeGreaterThan(.9)
-    await expect.poll(async () => {
-      const box = await label.boundingBox()
-      const horizontalGap = Math.min(Math.abs(box.x - quad[2]), Math.abs(box.x + box.width - quad[2]))
-      return Math.max(horizontalGap, Math.abs(box.y + box.height - quad[3]))
-    }).toBeLessThan(24)
   }
 
   async function expectCardCorners(size) {
@@ -234,7 +255,7 @@ test('the spinning cursor follows the painted corners of tilted cards and uprigh
     const card = page.locator(selector)
     await card.hover()
     const quad = await expectFitted(selector, side)
-    await expectCornerLabel(await card.locator('.arc-title').innerText(), quad)
+    await expect(page.locator('.stage-cursor')).toHaveText('')
     await expectCardCorners('14px')
     if (side === -1) {
       const cx = (quad[0] + quad[4]) / 2, cy = (quad[1] + quad[5]) / 2
@@ -269,11 +290,55 @@ test('the spinning cursor follows the painted corners of tilted cards and uprigh
   }
   const button = '.arc-controls button:last-child'
   await page.locator(button).hover()
-  const buttonQuad = await expectFitted(button, 0)
-  await expectCornerLabel(await page.locator(button).getAttribute('aria-label'), buttonQuad)
+  await expectFitted(button, 0)
+  await expect(page.locator('.stage-cursor')).toHaveText('')
   await expectCardCorners('14px')
   await expectFreeSpin()
   await session.detach()
+})
+
+test('the wand stays visible while editing, selecting text and choosing an option', async ({ page }) => {
+  await page.goto('/')
+  const cursor = page.locator('.stage-cursor')
+  const search = page.locator('header input[type="search"]')
+  async function expectWand(target) {
+    await target.hover()
+    await expect(cursor).toBeVisible()
+    await expect(cursor).toHaveClass(/stage-cursor--locked/)
+    await expect(target).toHaveCSS('cursor', 'none')
+    await expect(cursor).toHaveText('')
+  }
+  await expectWand(search)
+  const rect = await search.boundingBox()
+  const x = Math.round(rect.x + rect.width / 2), y = Math.round(rect.y + rect.height / 2)
+  await page.mouse.click(x, y)
+  await expect(cursor.locator('.wand-tip')).toHaveCSS('fill', 'none')
+  await expect.poll(() => cursor.locator('.stage-cursor__wand').evaluate((svg, point) => {
+    const tip = new DOMPoint(11, 11).matrixTransform(svg.getScreenCTM())
+    return Math.hypot(tip.x - point.x, tip.y - point.y)
+  }, {x, y})).toBeLessThan(1)
+  await search.pressSequentially('mirror quartz')
+  await expect(search).toHaveValue('mirror quartz')
+  await search.press('Shift+Home')
+  expect(await search.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('mirror quartz')
+  await expect(cursor).toBeVisible()
+  await expect(search).toHaveCSS('cursor', 'none')
+  await search.press('Tab')
+  await expect(cursor).toBeHidden()
+
+  await page.locator('#article-deck').scrollIntoViewIfNeeded()
+  const deckScroll = await page.evaluate(() => scrollY)
+  await page.locator('.preference-menu summary').click()
+  const language = page.locator('.preference-panel').getByRole('combobox').first()
+  await expectWand(language)
+  await language.click()
+  const option = page.getByRole('option', {name:'English', exact:true})
+  await expect(option).toBeInViewport()
+  await expect(page.locator('.site-bar')).toBeInViewport()
+  expect(Math.abs(await page.evaluate(() => scrollY) - deckScroll)).toBeLessThan(2)
+  await expectWand(option)
+  await option.click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
 })
 
 async function expectFullBackdrop(page) {

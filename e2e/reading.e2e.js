@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { chooseOption } from './choose-option.js'
 
 const headers = { 'X-Requested-With': 'XMLHttpRequest' }
 
@@ -37,9 +38,9 @@ test('reading preferences persist and position restoration is explicit and limit
   await page.goto(url(`reading-rich-${marker}`))
   await expect(page.getByText(/读完约/)).toBeVisible()
   await page.getByText('阅读设置', { exact: true }).press('Enter')
-  await page.getByRole('combobox', { name: '主题', exact: true }).selectOption('dark')
-  await page.getByRole('combobox', { name: '字号', exact: true }).selectOption('large')
-  await page.getByRole('combobox', { name: '行距', exact: true }).selectOption('relaxed')
+  await chooseOption(page.getByRole('combobox', { name: '主题', exact: true }), '深色')
+  await chooseOption(page.getByRole('combobox', { name: '字号', exact: true }), '较大')
+  await chooseOption(page.getByRole('combobox', { name: '行距', exact: true }), '宽松')
   await expect(page.locator('.reading-card')).toHaveClass(/reading-dark/)
   await expect(page.locator('.richtext')).toHaveCSS('font-size', '19.2px')
   await page.mouse.wheel(0, 1350)

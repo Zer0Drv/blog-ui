@@ -2,11 +2,7 @@
   <section class="ui-panel comment-section">
       <div class="section-header">
         <h2 class="section-title">{{ tr('heading', { total }) }}</h2>
-        <select v-model="sort" class="ui-field" :aria-label="tr('sort')" @change="onSortChange">
-          <option value="time_desc">{{ tr('latest') }}</option>
-          <option value="time_asc">{{ tr('oldest') }}</option>
-          <option value="hot">{{ tr('popular') }}</option>
-        </select>
+        <UiSelect v-model="sort" class="ui-field" :aria-label="tr('sort')" @change="onSortChange" :options="sortOptions" />
       </div>
 
     <!-- 顶部发表评论 -->
@@ -161,7 +157,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import UiSelect from '../ui/UiSelect.vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ThumbsUp } from '@lucide/vue'
 import { confirmAction, notify } from '../ui/feedback'
@@ -412,6 +409,12 @@ const offProfileUpdated = onProfileUpdated(() => {
   load()
 })
 onUnmounted(offProfileUpdated)
+
+const sortOptions = computed(() => [
+  { value: 'time_desc', label: tr('latest') },
+  { value: 'time_asc', label: tr('oldest') },
+  { value: 'hot', label: tr('popular') }
+])
 </script>
 
 <style scoped lang="less">

@@ -1,6 +1,6 @@
 <!-- Vue Bits TargetCursor, David Haz. Upstream spring, spin, click and hover-parallax motion.
      https://github.com/DavidHDev/vue-bits/blob/2c2abc6e78f3e98df22e62e99e04d1be8cbdcb16/src/content/Animations/TargetCursor/TargetCursor.vue
-     Local adaptations: rotated target geometry, native input handling and engraved artwork. See LICENSE.md. -->
+     Local adaptations: rotated target geometry, form controls and engraved artwork. See LICENSE.md. -->
 <template>
   <Teleport to="body">
     <div ref="layer" class="stage-cursor" aria-hidden="true">
@@ -19,7 +19,6 @@
           <path d="m3 1 2 2-2 2-2-2z" fill="#fff8cf"/>
         </svg>
       </span>
-      <span ref="label" class="stage-cursor__label"></span>
       <span ref="marker" class="stage-cursor__marker">
         <svg class="stage-cursor__wand" viewBox="0 0 36 36" fill="none">
           <g class="stage-cursor__dial" stroke="#f3c782" stroke-width="1">
@@ -28,8 +27,8 @@
           </g>
           <path d="m13.2 15.2 14.1 15 3-3L15.1 13z" fill="#42253e" stroke="#ffdf97" stroke-width="1.3"/>
           <path d="m22.4 24.1 2-2m3.9 6.4 3 3" stroke="#ffdf97" stroke-width="1.7"/>
-          <path d="m11 3.8 2.2 5 5 2.2-5 2.2-2.2 5-2.2-5-5-2.2 5-2.2z" fill="#fff2bf" stroke="#44283d"/>
-          <path d="m11 8.7 2.2 2.3-2.2 2.3L8.8 11z" fill="#965077"/>
+          <path class="wand-tip" d="m11 3.8 2.2 5 5 2.2-5 2.2-2.2 5-2.2-5-5-2.2 5-2.2z" fill="#fff2bf" stroke="#44283d"/>
+          <path class="wand-jewel" d="m11 8.7 2.2 2.3-2.2 2.3L8.8 11z" fill="#965077"/>
         </svg>
       </span>
     </div>
@@ -39,18 +38,19 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { measureCursorTarget } from './cursorGeometry'
-import { cursorLabel } from './cursorLabel'
 
 type Spring = { position: number; velocity: number }
 type Point = { x: number; y: number }
 
 const corners = ['tl', 'tr', 'br', 'bl']
-const actions = 'a[href], button, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"]'
-const nativeSurfaces = 'input, textarea, select, option, iframe, [contenteditable]:not([contenteditable="false"]), [data-native-cursor], [aria-disabled="true"], :disabled, [draggable="true"], video[controls]'
+const editables = 'input:is(:not([type]), [type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]'
+const actions = [editables, 'a[href], button, summary, input, select, option, [role="button"], [role="link"]',
+  '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="tab"], [role="switch"]',
+  '[role="combobox"], [role="option"], [role="listbox"], [role="checkbox"], [role="radio"], [role="slider"]'].join(', ')
+const nativeSurfaces = 'iframe, video[controls], [data-native-cursor]'
 const layer = useTemplateRef<HTMLDivElement>('layer')
 const frame = useTemplateRef<HTMLSpanElement>('frame')
 const marker = useTemplateRef<HTMLSpanElement>('marker')
-const label = useTemplateRef<HTMLSpanElement>('label')
 const dust = useTemplateRef<HTMLSpanElement>('dust')
 const cast = useTemplateRef<HTMLSpanElement>('cast')
 
@@ -65,7 +65,6 @@ const halfWidth: Spring = { position: idleRadius, velocity: 0 }
 const halfHeight: Spring = { position: idleRadius, velocity: 0 }
 const rotation: Spring = { position: 0, velocity: 0 }
 const pressure: Spring = { position: 0, velocity: 0 }
-let labelObserver: MutationObserver | undefined
 let spinSpeed = 0
 let preference: MediaQueryList | undefined
 let hovered: Element | null = null
@@ -129,42 +128,18 @@ function hide() {
   previousTime = 0
   pressed = false
   pressedAt = -Infinity
-  // Prevent a click imprint resurfacing when the pointer leaves a native input.
   if (pointer) layer.value?.getAnimations?.({ subtree: true }).forEach(animation => animation.cancel())
+  document.documentElement.removeAttribute('data-stage-cursor')
   pointer = null
   trailPoint = null
-  hovered?.removeAttribute('data-stage-cursor')
   hovered = null
   action = null
-  labelObserver?.disconnect()
-  label.value?.removeAttribute('data-shown')
   spinSpeed = 0
-  layer.value?.classList.remove('stage-cursor--visible', 'stage-cursor--pressed', 'stage-cursor--locked')
+  layer.value?.classList.remove('stage-cursor--visible', 'stage-cursor--pressed', 'stage-cursor--locked', 'stage-cursor--editing')
 }
 
 function wake() {
   if (!frameRequest) frameRequest = requestAnimationFrame(draw)
-}
-
-function updateTargetLabel() {
-  if (!label.value) return
-  const text = action ? cursorLabel(action) : ''
-  if (text && label.value.textContent !== text) label.value.textContent = text
-  label.value.toggleAttribute('data-shown', Boolean(text))
-}
-
-function placeLabel(halfW: number, halfH: number) {
-  const tag = label.value
-  if (!tag?.hasAttribute('data-shown')) return
-  const cos = Math.cos(rotation.position), sin = Math.sin(rotation.position)
-  const cornerX = centerX.position + halfW * cos + halfH * sin
-  const cornerY = centerY.position + halfW * sin - halfH * cos
-  const width = tag.offsetWidth, height = tag.offsetHeight
-  const right = document.documentElement.clientWidth - width - 6
-  const bottom = document.documentElement.clientHeight - height - 6
-  const x = cornerX + 6 <= right ? cornerX + 6 : cornerX - width - 6
-  const y = cornerY - height - 6 >= 6 ? cornerY - height - 6 : cornerY + 6
-  tag.style.transform = `translate3d(${Math.max(6, Math.min(x, right))}px,${Math.max(6, Math.min(y, bottom))}px,0)`
 }
 
 function draw(now: number) {
@@ -205,7 +180,6 @@ function draw(now: number) {
     rotation.position += spinSpeed * seconds
   }
   const squeeze = 1 - pressure.position * .14
-  placeLabel(halfWidth.position * squeeze, halfHeight.position * squeeze)
   frame.value.style.width = Math.max(0, halfWidth.position * 2 * squeeze) + 'px'
   frame.value.style.height = Math.max(0, halfHeight.position * 2 * squeeze) + 'px'
   frame.value.style.transform = `translate3d(${centerX.position}px,${centerY.position}px,0) translate(-50%,-50%) rotate(${rotation.position}rad)`
@@ -223,14 +197,7 @@ function selectSurface(element: Element | null) {
     return false
   }
   if (element !== hovered) {
-    hovered?.removeAttribute('data-stage-cursor')
-    const cursor = getComputedStyle(element).cursor
-    // Keep specialized cursors such as resize handles, drag surfaces and editing tools.
-    if (!['auto', 'default', 'pointer'].includes(cursor)) {
-      hide()
-      return false
-    }
-    const nextAction = element.closest(actions)
+    const nextAction = element.closest(':disabled, [aria-disabled="true"]') ? null : element.closest(actions)
     if (nextAction && !action) {
       // The four idle corners are interchangeable. Use the closest quarter turn
       // so acquisition takes the short path, then adopt the target's own tilt.
@@ -244,16 +211,8 @@ function selectSurface(element: Element | null) {
       spinSpeed = 0
     }
     hovered = element
-    if (nextAction !== action) {
-      action = nextAction
-      updateTargetLabel()
-      labelObserver?.disconnect()
-      if (action) labelObserver?.observe(action, {
-        childList: true, subtree: true, characterData: true, attributes: true,
-        attributeFilter: ['data-cursor-label', 'aria-label', 'aria-labelledby', 'title', 'alt']
-      })
-    }
-    hovered.setAttribute('data-stage-cursor', '')
+    if (nextAction !== action) layer.value?.classList.toggle('stage-cursor--editing', Boolean(nextAction?.matches(editables)))
+    action = nextAction
   }
   return true
 }
@@ -261,6 +220,7 @@ function selectSurface(element: Element | null) {
 function track(element: Element | null, x: number, y: number) {
   if (!selectSurface(element)) return
   if (!pointer) {
+    document.documentElement.setAttribute('data-stage-cursor', '')
     Object.assign(centerX, { position: x, velocity: 0 })
     Object.assign(centerY, { position: y, velocity: 0 })
     Object.assign(halfWidth, { position: idleRadius, velocity: 0 })
@@ -274,8 +234,7 @@ function track(element: Element | null, x: number, y: number) {
 }
 
 function move(event: PointerEvent) {
-  const selecting = (event.buttons & 1) !== 0 && window.getSelection()?.isCollapsed === false
-  if (event.pointerType !== 'mouse' || !preference?.matches || selecting) {
+  if (event.pointerType !== 'mouse' || !preference?.matches) {
     hide()
     return
   }
@@ -304,15 +263,15 @@ function leave(event: PointerEvent) {
   if (!event.relatedTarget) hide()
 }
 
-function selectionChanged() {
-  if (pressed && window.getSelection()?.isCollapsed === false) hide()
+function keydown(event: KeyboardEvent) {
+  // Typing and composing text preserve the wand at its last mouse position.
+  if (event.key === 'Tab' || !(event.target instanceof Element && event.target.closest(editables))) hide()
 }
 
 let listeners: AbortController | undefined
 onMounted(() => {
   if (!window.matchMedia) return
   preference = window.matchMedia('(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)')
-  labelObserver = new MutationObserver(updateTargetLabel)
   listeners = new window.AbortController()
   const options = { signal: listeners.signal, passive: true, capture: true }
   preference.addEventListener('change', hide)
@@ -322,8 +281,7 @@ onMounted(() => {
   document.addEventListener('pointerup', release, options)
   document.addEventListener('pointerout', leave, options)
   document.addEventListener('pointercancel', hide, options)
-  document.addEventListener('keydown', hide, options)
-  document.addEventListener('selectionchange', selectionChanged, options)
+  document.addEventListener('keydown', keydown, options)
   document.addEventListener('visibilitychange', hide, options)
   window.addEventListener('blur', hide, { signal: listeners.signal })
 })
@@ -346,22 +304,16 @@ onBeforeUnmount(() => {
 }
 
 @media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :global([data-stage-cursor]) { cursor: none !important; }
+  :global(html[data-stage-cursor]), :global(html[data-stage-cursor] *) { cursor: none !important; }
+  :global(html[data-stage-cursor] input::file-selector-button) { cursor: none !important; }
+  :global(html[data-stage-cursor] input::-webkit-calendar-picker-indicator),
+  :global(html[data-stage-cursor] input::-webkit-search-cancel-button),
+  :global(html[data-stage-cursor] input::-webkit-inner-spin-button),
+  :global(html[data-stage-cursor] input::-webkit-slider-thumb) { cursor: none !important; }
   .stage-cursor--visible { display: block; }
 }
 
 .stage-cursor__frame, .stage-cursor__marker, .stage-cursor__dust { position: absolute; top: 0; left: 0; }
-.stage-cursor__label {
-  position: absolute; top: 0; left: 0; pointer-events: none; user-select: none;
-  width: max-content; max-width: min(26rem, calc(100% - 12px));
-  padding: 4px 9px; border: 1px solid var(--metal, #bd975c); border-radius: 4px;
-  background: var(--surface, #211a23); color: var(--text, #faf0dc);
-  box-shadow: 0 2px 8px #21131e38; font: 600 .78rem/1.4 var(--font-body, sans-serif);
-  overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3; overflow: hidden;
-  opacity: 0; visibility: hidden; transition: opacity 140ms ease-out, visibility 0s linear 140ms;
-  &[data-shown] { opacity: 1; visibility: visible; transition-delay: 0s; }
-}
 .stage-cursor__marker { width: 36px; height: 36px; }
 .stage-cursor__spark {
   position: absolute;
@@ -410,4 +362,10 @@ onBeforeUnmount(() => {
 .stage-cursor__corner--bl { inset: auto auto 0 0; transform: scaleY(-1); }
 .stage-cursor--locked .stage-cursor__corner { width: 14px; height: 14px; }
 .stage-cursor--pressed .stage-cursor__wand { transform: rotate(-13deg) scale(.8); }
+.stage-cursor--editing {
+  // Keep the (11,11) hit point, with an open center for the insertion caret.
+  .stage-cursor__wand { transform: rotate(-90deg) scale(.72); }
+  .wand-tip { fill: none; stroke: #d5a45f; }
+  .wand-jewel { visibility: hidden; }
+}
 </style>

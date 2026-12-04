@@ -2,10 +2,7 @@
     <section class="ui-panel"><header class="ui-panel-heading"><div class="header">
           <h1>{{ t('nav.commentsAdmin') }}</h1>
           <div class="header-right">
-            <select class="ui-field" v-model="status" style="width: 130px" @change="onFilter" :aria-label="t('backoffice.allStatuses')"><option value="">{{ t('backoffice.allStatuses') }}</option><option value="NORMAL">{{ t('backoffice.normal') }}</option>
-              <option value="FOLDED">{{ t('backoffice.folded') }}</option>
-              <option value="PENDING">{{ t('backoffice.pending') }}</option>
-              <option value="TRASH">{{ t('backoffice.trash') }}</option></select>
+            <UiSelect class="ui-field" v-model="status" style="width: 130px" @change="onFilter" :aria-label="t('backoffice.allStatuses')" :options="statusOptions" />
             <UiInput v-model="keyword" :placeholder="t('backoffice.searchComments')" :aria-label="t('backoffice.searchComments')" clearable style="width: 220px" @keyup.enter="onFilter" @clear="onFilter"><template #append>
                 <button class="ui-button" type="button" @click="onFilter">{{ t('backoffice.search') }}</button>
               </template></UiInput>
@@ -68,12 +65,13 @@
   </div></template>
 
 <script setup lang="ts">
+import UiSelect from '../../ui/UiSelect.vue'
 import UiInput from '../../ui/UiInput.vue'
 import UiPagination from '../../ui/UiPagination.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { formatDate, t } from '../../i18n'
 import { adminCommentNotifications, retractNotification } from '../../api/notification'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { Comment, Notification } from '../../api/types'
 import { notify, confirmAction } from '../../ui/feedback'
@@ -219,6 +217,14 @@ async function retract(item: Notification) {
     notify.success(t('backoffice.retracted'))
   } catch { /* cancellation or API failure */ }
 }
+
+const statusOptions = computed(() => [
+  { value: '', label: t('backoffice.allStatuses') },
+  { value: 'NORMAL', label: t('backoffice.normal') },
+  { value: 'FOLDED', label: t('backoffice.folded') },
+  { value: 'PENDING', label: t('backoffice.pending') },
+  { value: 'TRASH', label: t('backoffice.trash') }
+])
 </script>
 
 <style scoped lang="less">

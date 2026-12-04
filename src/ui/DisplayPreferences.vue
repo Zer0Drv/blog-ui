@@ -7,17 +7,9 @@
       </summary>
       <div class="preference-panel">
         <label for="ui-language">{{ t('common.language') }}</label>
-        <select id="ui-language" class="ui-field" :value="locale" @change="changeLanguage">
-          <option value="zh-CN" lang="zh-CN">简体中文</option>
-          <option value="en-US" lang="en-US">English</option>
-          <option value="ja-JP" lang="ja-JP">日本語</option>
-        </select>
+        <UiSelect id="ui-language" class="ui-field" :model-value="locale" @update:model-value="changeLanguage" :options="languageOptions" />
         <label for="ui-theme">{{ t('common.appearance') }}</label>
-        <select id="ui-theme" class="ui-field" :value="themePreference" @change="changeTheme">
-          <option value="system">{{ t('common.system') }}</option>
-          <option value="light">{{ t('common.light') }}</option>
-          <option value="dark">{{ t('common.dark') }}</option>
-        </select>
+        <UiSelect id="ui-theme" class="ui-field" :model-value="themePreference" @update:model-value="changeTheme" :options="themeOptions" />
       </div>
     </details>
     <ClickSpark>
@@ -31,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from './UiSelect.vue'
 import { computed, useTemplateRef } from 'vue'
 import { Languages, Moon, Sun } from '@lucide/vue'
 import { locale, locales, setLocale, t } from '../i18n'
@@ -41,15 +34,13 @@ const trigger = useTemplateRef<HTMLElement>('trigger')
 const abbreviation = { 'zh-CN': '中', 'en-US': 'EN', 'ja-JP': '日' }
 const currentLanguage = computed(() => abbreviation[locale.value])
 
-function changeLanguage(event: Event) {
-  if (!(event.target instanceof HTMLSelectElement)) return
-  const value = event.target.value
+function changeLanguage(value: unknown) {
   const language = locales.find(candidate => candidate === value)
   if (language) setLocale(language)
 }
 
-function changeTheme(event: Event) {
-  if (event.target instanceof HTMLSelectElement) setThemePreference(parseTheme(event.target.value))
+function changeTheme(value: unknown) {
+  setThemePreference(parseTheme(value))
 }
 
 function close() {
@@ -57,6 +48,17 @@ function close() {
   if (details instanceof HTMLDetailsElement) details.open = false
   trigger.value?.focus()
 }
+
+const languageOptions = [
+  { value: 'zh-CN', label: '简体中文', lang: 'zh-CN' },
+  { value: 'en-US', label: 'English', lang: 'en-US' },
+  { value: 'ja-JP', label: '日本語', lang: 'ja-JP' }
+] as const
+const themeOptions = computed(() => [
+  { value: 'system', label: t('common.system') },
+  { value: 'light', label: t('common.light') },
+  { value: 'dark', label: t('common.dark') }
+])
 </script>
 
 <style scoped lang="less">
@@ -103,7 +105,7 @@ summary span { font-size: .76rem; font-weight: 720; }
   box-shadow: var(--shadow);
 
   label { color: var(--muted); font-size: .8rem; }
-  select + label { margin-top: .34rem; }
+  .ui-select + label { margin-top: .34rem; }
 }
 
 @media (max-width: 720px) {

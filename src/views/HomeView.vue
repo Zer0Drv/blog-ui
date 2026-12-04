@@ -47,7 +47,7 @@
         <ul v-else-if="indexArticles.length" class="article-results">
           <li v-for="article in indexArticles" :key="article.id" data-reading-track>
             <article class="article-row" data-reading-state="arriving" :class="{ 'article-row--with-cover': article.cover }">
-              <RouterLink v-if="article.cover" :to="articlePath(article)" class="row-cover-link" :data-cursor-label="article.title"
+              <RouterLink v-if="article.cover" :to="articlePath(article)" class="row-cover-link"
                 tabindex="-1" aria-hidden="true">
                 <img :src="resolveUploadUrl(article.cover)" alt="" loading="lazy" decoding="async" width="240" height="164">
               </RouterLink>
@@ -70,7 +70,7 @@
         </ul>
 
       </section>
-      <ArticleArcGallery v-if="galleryArticles.length" :articles="galleryArticles" :paused="motionPaused" />
+      <ArticleArcGallery v-if="galleryArticles.length" id="article-deck" :articles="galleryArticles" :paused="motionPaused" />
     </div>
     <section v-if="featured" class="stage-finale" :class="{ 'stage-finale--open': showFinaleCopy }">
       <div class="finale-frame">
@@ -98,7 +98,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { Pause, Play } from '@lucide/vue'
 import { pageArticles } from '../api/article'
 import { articlePath } from '../utils/articleLink'
@@ -141,7 +141,7 @@ const galleryArticles = computed(() => {
   if (!remaining.length) return otherStories.value.length ? [] : [ace]
   const picks = remaining.filter(article => Number(article.isRecommended) === 1)
   const others = remaining.filter(article => Number(article.isRecommended) !== 1)
-  const deck = [ace, ...picks, ...others].slice(0, 6)
+  const deck = [ace, ...picks, ...others].slice(0, 8)
   if (deck.length === 2 && indexArticles.value.length >= 2) {
     // A short issue brings its last reading stop into the hand as the third card.
     deck.splice(1, 0, indexArticles.value[indexArticles.value.length - 1])
@@ -161,7 +161,7 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    const page = await pageArticles({ page: 1, size: 10 })
+    const page = await pageArticles({ page: 1, size: 16 })
     articles.value = page.records ?? []
   } catch {
     failed.value = true
@@ -185,7 +185,13 @@ function formatDate(time: string) {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(date)
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  if (window.location.hash === '#article-deck') {
+    await nextTick()
+    home.value?.querySelector('#article-deck')?.scrollIntoView({ block: 'start' })
+  }
+})
 </script>
 
 <style scoped lang="less">

@@ -2,11 +2,8 @@
     <section class="ui-panel"><header class="ui-panel-heading"><div class="header">
           <h1>{{ t('nav.usersAdmin') }}</h1>
           <div class="header-right">
-            <select class="ui-field" v-model="role" style="width: 120px" @change="onFilter" :aria-label="t('backoffice.allRoles')"><option :value="null">{{ t('backoffice.allRoles') }}</option><option value="USER">{{ t('backoffice.user') }}</option>
-              <option value="AUTHOR">{{ t('backoffice.author') }}</option>
-              <option value="ADMIN">{{ t('backoffice.administrator') }}</option></select>
-            <select class="ui-field" v-model="status" style="width: 120px" @change="onFilter" :aria-label="t('backoffice.allStatuses')"><option :value="null">{{ t('backoffice.allStatuses') }}</option><option :value="0">{{ t('backoffice.normal') }}</option>
-              <option :value="1">{{ t('backoffice.banned') }}</option></select>
+            <UiSelect class="ui-field" v-model="role" style="width: 120px" @change="onFilter" :aria-label="t('backoffice.allRoles')" :options="roleFilterOptions" />
+            <UiSelect class="ui-field" v-model="status" style="width: 120px" @change="onFilter" :aria-label="t('backoffice.allStatuses')" :options="statusOptions" />
             <UiInput v-model="keyword" :placeholder="t('backoffice.searchUsers')" :aria-label="t('backoffice.searchUsers')" clearable style="width: 220px" @keyup.enter="onFilter" @clear="onFilter"><template #append>
                 <button class="ui-button" type="button" @click="onFilter">{{ t('backoffice.search') }}</button>
               </template></UiInput>
@@ -40,9 +37,7 @@
       <template v-if="!['ADMIN', 'SUPER_ADMIN'].includes(row.role)">
       <button class="ui-button ui-button--danger ui-button--text" type="button" v-if="Number(row.status) !== 1" @click="onBan(row)">{{ t('backoffice.ban') }}</button>
       <button class="ui-button ui-button--text" type="button" v-else @click="onUnban(row)">{{ t('backoffice.unban') }}</button>
-      <select class="ui-field" :value="row.role" :aria-label="t('backoffice.role') + ': ' + row.username" @change="onChangeRole(row, $event)"><option value="USER">{{ t('backoffice.user') }}</option>
-      <option value="AUTHOR">{{ t('backoffice.author') }}</option>
-      <option value="ADMIN">{{ t('backoffice.administrator') }}</option></select>
+      <UiSelect class="ui-field" :model-value="row.role" :aria-label="t('backoffice.role') + ': ' + row.username" :disabled="changingRoles.has(row.id)" @update:model-value="onChangeRole(row, $event)" :options="roleOptions" />
       </template>
       <span :title="t('backoffice.protectedAccount')" v-else><span class="admin-tip">-</span></span></div></td>
     </tr>
@@ -57,12 +52,13 @@
   </div></template>
 
 <script setup lang="ts">
+import UiSelect from '../../ui/UiSelect.vue'
 import UiInput from '../../ui/UiInput.vue'
 import UiPagination from '../../ui/UiPagination.vue'
 import { formatDate, t } from '../../i18n'
 import ObjectPreview from '../../components/ObjectPreview.vue'
 import OwnerUserOperations from '../../components/OwnerUserOperations.vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import type { User } from '../../api/types'
 import { ROLES, type Role } from '../../constants/roles'
 import { notify, confirmAction } from '../../ui/feedback'
@@ -134,13 +130,11 @@ const roleLabels: Record<Role, string> = {
   ADMIN: 'backoffice.administrator', SUPER_ADMIN: 'backoffice.superAdministrator'
 }
 function roleText(role: Role) { return t(roleLabels[role]) }
-async function onChangeRole(row: User, event: Event) {
-  const select = event.currentTarget
-  if (!(select instanceof HTMLSelectElement)) return
-  const next = select.value
-  select.value = row.role
+const changingRoles = ref(new Set<User['id']>())
+async function onChangeRole(row: User, next: unknown) {
+  if (changingRoles.value.has(row.id)) return
   if (next === row.role || (next !== ROLES.USER && next !== ROLES.AUTHOR && next !== ROLES.ADMIN)) return
-  select.disabled = true
+  changingRoles.value.add(row.id)
   try {
     await confirmAction(
       t('backoffice.confirmRole', { name: row.nickname || row.username, action: roleText(next) }),
@@ -150,7 +144,7 @@ async function onChangeRole(row: User, event: Event) {
     row.role = next
     notify.success(t('backoffice.updateRole'))
   } catch { /* Dismissal and failed requests leave the current role selected. */ } finally {
-    select.disabled = false
+    changingRoles.value.delete(row.id)
   }
 }
 
@@ -159,6 +153,14 @@ function formatTime(time: string | null | undefined) {
 }
 
 onMounted(load)
+
+const statusOptions = computed(() => [
+  { value: null, label: t('backoffice.allStatuses') },
+  { value: 0, label: t('backoffice.normal') },
+  { value: 1, label: t('backoffice.banned') }
+])
+const roleOptions = computed(() => [ROLES.USER, ROLES.AUTHOR, ROLES.ADMIN].map(value => ({ value, label: roleText(value) })))
+const roleFilterOptions = computed(() => [{ value: null, label: t('backoffice.allRoles') }, ...roleOptions.value])
 </script>
 
 <style scoped lang="less">

@@ -8,18 +8,10 @@
       </label>
       <div class="filters grid gap-3">
         <label for="search-category">{{ t('public.categories') }}
-          <select id="search-category" v-model="draft.categoryId">
-            <option value="">{{ t('public.allCategories') }}</option>
-            <option v-if="draft.categoryId && !categories.some(category => String(category.id) === draft.categoryId)" :value="draft.categoryId">{{ t('public.namedCategory', { id: draft.categoryId }) }}</option>
-            <option v-for="category in categories" :key="category.id" :value="String(category.id)">{{ category.label }}</option>
-          </select>
+          <UiSelect id="search-category" v-model="draft.categoryId" :options="categoryChoices" />
         </label>
         <label for="search-tag">{{ t('public.tag') }}
-          <select id="search-tag" v-model="draft.tagId">
-            <option value="">{{ t('public.allTags') }}</option>
-            <option v-if="draft.tagId && !tags.some(tag => String(tag.id) === draft.tagId)" :value="draft.tagId">{{ t('public.namedTag', { id: draft.tagId }) }}</option>
-            <option v-for="tag in tags" :key="tag.id" :value="String(tag.id)">{{ tag.name }}</option>
-          </select>
+          <UiSelect id="search-tag" v-model="draft.tagId" :options="tagChoices" />
         </label>
         <label for="search-from">{{ t('public.searchFrom') }}
           <input id="search-from" v-model="draft.publishedFrom" type="date" min="1000-01-01" :max="draft.publishedTo || '9999-12-30'">
@@ -28,9 +20,7 @@
           <input id="search-to" v-model="draft.publishedTo" type="date" :min="draft.publishedFrom || '1000-01-01'" max="9999-12-30">
         </label>
         <label for="search-sort">{{ t('public.sort') }}
-          <select id="search-sort" v-model="draft.sort">
-            <option v-for="sort in sortModes" :key="sort" :value="sort">{{ t('public.' + sort) }}</option>
-          </select>
+          <UiSelect id="search-sort" v-model="draft.sort" :options="sortChoices" />
         </label>
       </div>
       <p class="date-hint">{{ t('public.searchDateHint') }}</p>
@@ -74,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../ui/UiSelect.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { searchArticles } from '../api/browse'
@@ -207,6 +198,24 @@ watch(() => route.query, query => {
 }, { immediate: true })
 void loadOptions()
 onBeforeUnmount(() => { active = false; ++requestId; ++optionsRequestId })
+
+const categoryChoices = computed(() => {
+  const choices = categories.value.map(item => ({ value: String(item.id), label: item.label }))
+  const current = draft.value.categoryId
+  if (current && !choices.some(item => item.value === current)) {
+    choices.unshift({ value: current, label: t('public.namedCategory', { id: current }) })
+  }
+  return [{ value: '', label: t('public.allCategories') }, ...choices]
+})
+const tagChoices = computed(() => {
+  const choices = tags.value.map(item => ({ value: String(item.id), label: item.name }))
+  const current = draft.value.tagId
+  if (current && !choices.some(item => item.value === current)) {
+    choices.unshift({ value: current, label: t('public.namedTag', { id: current }) })
+  }
+  return [{ value: '', label: t('public.allTags') }, ...choices]
+})
+const sortChoices = computed(() => sortModes.map(value => ({ value, label: t('public.' + value) })))
 </script>
 
 <style scoped lang="less">
@@ -217,7 +226,7 @@ h1 { font-size: clamp(2.4rem, 5.5vw, 4.8rem); font-weight: 820; letter-spacing: 
 .search-form { padding: clamp(14px, 3vw, 26px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 label { display: flex; flex-direction: column; gap: 8px; font-size: .88rem; font-weight: 650; color: var(--text); min-width: 0; }
 input, select, button { font: inherit; }
-input, select { min-width: 0; width: 100%; box-sizing: border-box; padding: 9px 10px; min-height: 40px; color: var(--text); border: 1px solid var(--border); border-radius: 4px; background: var(--background); }
+input, .ui-select { min-width: 0; width: 100%; box-sizing: border-box; padding: 9px 10px; min-height: 40px; color: var(--text); border: 1px solid var(--border); border-radius: 4px; background: var(--background); }
 .filters { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
 .date-hint { margin: 12px 0; font-size: .81rem; }
 button { cursor: pointer; border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: var(--surface); padding: 9px 14px; min-height: 40px; }

@@ -59,10 +59,7 @@
           <UiInput id="category-name" v-model="categoryDialog.name" maxlength="32" required />
         </div>
         <div class="ui-form-field"><label for="category-parent">{{ t('backoffice.parentCategory') }}</label>
-          <select id="category-parent" v-model="categoryDialog.parentId" class="ui-field">
-            <option :value="null">{{ t('backoffice.topCategory') }}</option>
-            <option v-for="item in parentOptions" :key="item.node.id" :value="item.node.id">{{ item.label }}</option>
-          </select>
+          <UiSelect id="category-parent" v-model="categoryDialog.parentId" class="ui-field" :options="parentSelectOptions" />
         </div>
         <div class="ui-form-field"><label for="category-sort">{{ t('backoffice.categorySort') }}</label>
           <input id="category-sort" v-model.number="categoryDialog.sort" type="number" class="ui-field" min="0" max="9999">
@@ -77,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../../ui/UiSelect.vue'
 import { computed, onMounted, ref } from 'vue'
 import UiInput from '../../ui/UiInput.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -185,6 +183,11 @@ async function onDeleteCategory(row: Category) {
 }
 
 onMounted(() => { void loadTags(); void loadCategories() })
+
+const parentSelectOptions = computed(() => [
+  { value: null, label: t('backoffice.topCategory') },
+  ...parentOptions.value.map(item => ({ value: item.node.id, label: item.label }))
+])
 </script>
 
 <style scoped lang="less">

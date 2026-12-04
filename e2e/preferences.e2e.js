@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { chooseOption } from './choose-option.js'
 
 async function openDisplayPreferences(page) {
   const menu = page.locator('.preference-menu')
@@ -41,14 +42,14 @@ test.describe('language and theme across public pages', () => {
     await page.emulateMedia({ colorScheme: 'light' })
     await expect(html).toHaveAttribute('data-theme', 'light')
     await openDisplayPreferences(page)
-    await expect(theme).toHaveValue('system')
-    await language.selectOption('zh-CN')
+    await expect(theme).toHaveText('システム設定に従う')
+    await chooseOption(language, '简体中文')
     await expect(html).toHaveAttribute('lang', 'zh-CN')
     await expect(openingHeading).toHaveText('我打明牌。')
-    await language.selectOption('en-US')
+    await chooseOption(language, 'English')
     await expect(html).toHaveAttribute('lang', 'en-US')
     await expect(openingHeading).toHaveText('I play face up.')
-    await theme.selectOption('light')
+    await chooseOption(theme, 'Light')
     await page.emulateMedia({ colorScheme: 'dark' })
     await expect(html).toHaveAttribute('data-theme', 'light')
 
@@ -70,8 +71,8 @@ test.describe('language and theme across public pages', () => {
     await expect(page.getByRole('heading', { name: 'Browser fixture' })).toBeVisible()
     await expect(reading).toHaveAttribute('data-reading-theme', 'light')
     await readingMenu.click()
-    await expect(readingTheme).toHaveValue('system')
-    await readingTheme.selectOption('dark')
+    await expect(readingTheme).toHaveText('Use the site theme')
+    await chooseOption(readingTheme, 'Dark')
     await expect(reading).toHaveAttribute('data-reading-theme', 'dark')
     await expect(reading).toHaveCSS('color-scheme', 'dark')
     await expect(html).toHaveAttribute('data-theme', 'light')
@@ -85,10 +86,10 @@ test.describe('language and theme across public pages', () => {
     await capture(page, info, 'article-en-reading-dark-390')
 
     await readingMenu.click()
-    await readingTheme.selectOption('system')
+    await chooseOption(readingTheme, 'Use the site theme')
     await expect(reading).toHaveAttribute('data-reading-theme', 'light')
     await openDisplayPreferences(page)
-    await theme.selectOption('system')
+    await chooseOption(theme, 'Use system setting')
     await expect(html).toHaveAttribute('data-theme', 'dark')
     await expect(reading).toHaveAttribute('data-reading-theme', 'dark')
   })

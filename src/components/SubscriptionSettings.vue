@@ -3,7 +3,7 @@
     <h2>{{ tr('title') }}</h2>
     <p>{{ tr('about') }}</p>
     <label class="subscription-toggle">
-      <input v-model="state.enabled" type="checkbox" role="switch" :disabled="loading || saving" @change="toggle(state.enabled)" />
+      <UiSwitch v-model="state.enabled" :disabled="loading || saving" @change="toggle" />
       {{ tr(state.enabled ? 'active' : 'inactive') }}
     </label>
     <div v-if="state.enabled" class="email-options">
@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSwitch from '../ui/UiSwitch.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { notify } from '../ui/feedback'
 import { t } from '../i18n'

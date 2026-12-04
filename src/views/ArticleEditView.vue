@@ -89,13 +89,7 @@
         </div>
         <div class="editor-field">
           <label for="article-category">{{ t('editor.category') }}</label>
-          <select v-model="form.categoryId" id="article-category" class="ui-field">
-            <option :value="null">{{ t('editor.noCategory') }}</option>
-            <option v-if="form.categoryId != null && !categoryOptions.some(item => item.id === form.categoryId)" :value="form.categoryId">
-              {{ t('editor.missingCategory', { id: form.categoryId }) }}
-            </option>
-            <option v-for="item in categoryOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
-          </select>
+          <UiSelect v-model="form.categoryId" id="article-category" class="ui-field" :options="categorySelectOptions" />
         </div>
         <details class="tag-picker">
           <summary>{{ t('editor.tags') }} <span v-if="form.tagIds.length">{{ formatNumber(form.tagIds.length) }}</span></summary>
@@ -191,6 +185,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../ui/UiSelect.vue'
 import UiInput from '../ui/UiInput.vue'
 import UiFilePicker from '../ui/UiFilePicker.vue'
 import UiDialog from '../ui/UiDialog.vue'
@@ -795,6 +790,15 @@ onMounted(async () => {
   }
   await loadExisting()
 })
+
+const categorySelectOptions = computed(() => {
+  const choices = categoryOptions.value.map(item => ({ value: item.id, label: item.label }))
+  const current = form.categoryId
+  if (current != null && !choices.some(item => item.value === current)) {
+    choices.unshift({ value: current, label: t('editor.missingCategory', { id: current }) })
+  }
+  return [{ value: null, label: t('editor.noCategory') }, ...choices]
+})
 </script>
 
 <style scoped lang="less">
@@ -822,7 +826,7 @@ onMounted(async () => {
 .editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15.5rem, 19rem); gap: 1.25rem; }
 .manuscript, .metadata { min-width: 0; align-self: start; display: grid; gap: 1rem; padding: clamp(1rem, 2vw, 1.5rem); }
 .editor-field { min-width: 0; display: grid; gap: .45rem; }
-.editor-field input, .editor-field select { min-width: 0; max-width: 100%; }
+.editor-field input, .editor-field .ui-select { min-width: 0; max-width: 100%; }
 .editor-field > label:only-of-type, .editor-field > legend { font-weight: 650; }
 .metadata h2, .metadata h3, .manuscript-heading h2 { margin: 0; font-size: 1rem; }
 .manuscript-heading { justify-content: space-between; }

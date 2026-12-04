@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { chooseOption } from './choose-option.js'
 
 const headers = { 'X-Requested-With': 'XMLHttpRequest' }
 async function data(response) {
@@ -47,10 +48,10 @@ test('search combines filters, preserves pagination history and safely highlight
     await expect(reader.locator('.summary mark').filter({ hasText: marker }).first()).toHaveText(marker)
     await expect(reader.locator('.article-card script')).toHaveCount(0)
     expect(await reader.evaluate(() => window.searchInjected)).toBeUndefined()
-    await expect(reader.getByRole('combobox', { name: '分类', exact: true })).toHaveValue(String(categoryId))
-    await expect(reader.getByRole('combobox', { name: '标签', exact: true })).toHaveValue(String(tagId))
+    await expect(reader.getByRole('combobox', { name: '分类', exact: true })).toHaveText(marker)
+    await expect(reader.getByRole('combobox', { name: '标签', exact: true })).toHaveText(marker)
     await expect(reader.getByLabel('最晚发布日期')).toHaveValue(today)
-    await reader.getByRole('combobox', { name: '排序', exact: true }).selectOption('oldest')
+    await chooseOption(reader.getByRole('combobox', { name: '排序', exact: true }), '最早发布')
     await submitSearch.click()
     await expect(reader).toHaveURL(/sort=oldest/)
     await expect(reader.locator('.article-card .title').first()).toContainText('article 0')

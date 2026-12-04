@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { confirmAction } from '../../ui/feedback'
+import UiSelect from '../../ui/UiSelect.vue'
 import { setLocale } from '../../i18n'
 import SeriesListView from '../SeriesListView.vue'
 import SeriesDetailView from '../SeriesDetailView.vue'
@@ -31,7 +32,7 @@ async function open(path) {
   await flushPromises()
 }
 const button = name => wrapper.findAll('button').find(node => node.text() === name)
-const field = name => wrapper.findAll('label').find(label => label.text().startsWith(name)).find('input,textarea,select')
+const field = name => wrapper.findAll('label').find(label => label.text().startsWith(name)).get('input,textarea')
 beforeEach(() => {
   vi.resetAllMocks()
   setLocale('zh-CN')
@@ -90,7 +91,7 @@ it('创建公开系列按选定顺序保存，阻止重复添加并跳转编辑�
   await open('/my/series/new')
   await field('系列标题').setValue('新系列')
   await field('系列地址').setValue('new-series')
-  await field('系列状态').setValue('PUBLISHED')
+  await wrapper.getComponent(UiSelect).setValue('PUBLISHED')
   await wrapper.get('[aria-label="添加《章节1》"]').trigger('click')
   await wrapper.get('[aria-label="添加《章节3》"]').trigger('click')
   expect(wrapper.get('[aria-label="添加《章节1》"]').element.disabled).toBe(true)
@@ -106,7 +107,7 @@ it('编辑移出及隐藏系列带版本保存，候选始终按当前系列作�
   await open('/my/series/7')
   expect(api.pageSeriesCandidates).toHaveBeenCalledWith({ seriesId: '7', keyword: '', page: 1, size: 10 })
   await wrapper.get('[aria-label="移出《章节1》"]').trigger('click')
-  await field('系列状态').setValue('DRAFT')
+  await wrapper.getComponent(UiSelect).setValue('DRAFT')
   await wrapper.get('form').trigger('submit'); await flushPromises()
   expect(api.updateSeries).toHaveBeenCalledWith('7', expect.objectContaining({ revision: 4, status: 'DRAFT', articleIds: [2] }))
   expect(wrapper.text()).toContain('系列已保存')

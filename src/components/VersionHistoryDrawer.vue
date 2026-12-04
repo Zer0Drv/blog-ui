@@ -2,15 +2,10 @@
   <UiDialog :model-value="visible" :title="tr('title')" width="680px" placement="right" @update:model-value="emit('update:visible', $event)">
     <form v-if="versions.length" class="compare-controls" @submit.prevent="compare">
       <label>{{ tr('base') }}
-        <select v-model="fromVersion" class="ui-field">
-          <option v-for="version in versions" :key="version.version" :value="version.version">v{{ version.version }}</option>
-        </select>
+        <UiSelect v-model="fromVersion" class="ui-field" :options="versionOptions" />
       </label>
       <label>{{ tr('target') }}
-        <select v-model="toVersion" class="ui-field">
-          <option value="saved">{{ tr('saved') }}</option>
-          <option v-for="version in versions" :key="version.version" :value="version.version">v{{ version.version }}</option>
-        </select>
+        <UiSelect v-model="toVersion" class="ui-field" :options="comparisonOptions" />
       </label>
       <button class="ui-button ui-button--primary" type="submit" :disabled="comparing">{{ tr('compare') }}</button>
     </form>
@@ -49,6 +44,7 @@
 </template>
 
 <script setup lang="ts">
+import UiSelect from '../ui/UiSelect.vue'
 import { computed, ref, watch } from 'vue'
 import UiDialog from '../ui/UiDialog.vue'
 import { t } from '../i18n'
@@ -149,12 +145,15 @@ async function onPreview(row: ArticleVersion) {
   }
 }
 
+
+const versionOptions = computed(() => versions.value.map(item => ({ value: item.version, label: `v${item.version}` })))
+const comparisonOptions = computed(() => [{ value: 'saved', label: tr('saved') }, ...versionOptions.value])
 </script>
 
 <style scoped lang="less">
 .compare-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin-bottom: 16px; }
 .compare-controls label { display: grid; gap: 4px; }
-.compare-controls select { min-height: 32px; font: inherit; }
+.compare-controls .ui-select { min-height: 32px; font: inherit; }
 .comparison { margin-bottom: 16px; }
 .preview-body {
   min-height: 200px;
