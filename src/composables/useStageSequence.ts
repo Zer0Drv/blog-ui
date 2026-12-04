@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import { prefersReducedMotion } from '../preferences'
 import { mirrorImpactAt } from '../ui/motion/mirrorTimeline'
+import { measureReadingStops, updateReadingStops } from '../ui/motion/articleReading'
 
 function fraction(value: number) {
   return Math.max(0, Math.min(1, value))
@@ -29,16 +30,17 @@ export function useStageSequence(
     const list = scene.querySelector<HTMLElement>('#article-index')
     const still = stopped || reduced
     let runwayStart = 0, runwayLength = 1, listTop = 0, listBottom = 0
-    let holds: { start: number; length: number }[] = []
+    let stops: ReturnType<typeof measureReadingStops> = []
     let cameraTravel = 1
     let previous: number | undefined
     let active = true
 
     function cameraDistance(scroll: number) {
       let distance = scroll
-      for (const hold of holds) {
-        if (scroll <= hold.start) break
-        distance -= Math.min(scroll - hold.start, hold.length)
+      for (const stop of stops) {
+        const start = stop.top - stop.seat
+        if (scroll <= start) break
+        distance -= Math.min(scroll - start, stop.hold)
       }
       return distance
     }
@@ -46,6 +48,7 @@ export function useStageSequence(
     function read(force = false) {
       const y = window.scrollY
       const height = window.innerHeight
+      if (!still) updateReadingStops(stops, y, height)
       readingVeil.value = listBottom > listTop
         ? fraction(Math.min((y + height - listTop) / (height * .48), (listBottom - y) / (height * .45)))
         : 0
@@ -72,6 +75,7 @@ export function useStageSequence(
       const bar = header?.offsetHeight ?? 0
       scene.style.setProperty('--stage-header-height', bar + 'px')
       const y = window.scrollY
+      stops = measureReadingStops(scene, window.innerHeight, y)
       const listBounds = scene.querySelector('#article-index')?.getBoundingClientRect()
       listTop = listBounds ? listBounds.top + y : 0
       listBottom = listBounds ? listBounds.bottom + y : 0
@@ -85,14 +89,6 @@ export function useStageSequence(
       }
       // Pause the camera's journey for the same physical distance as the sticky story.
       // Foil, refraction and ripples continue moving independently of that journey.
-      holds = []
-      for (const row of scene.querySelectorAll<HTMLElement>('[data-reading-track] > .article-row')) {
-        const style = getComputedStyle(row)
-        if (style.position !== 'sticky' || !row.parentElement) continue
-        const bounds = row.parentElement.getBoundingClientRect()
-        const length = bounds.height - row.getBoundingClientRect().height
-        if (length > 0) holds.push({ start: bounds.top + y - parseFloat(style.top), length })
-      }
       cameraTravel = Math.max(1, cameraDistance(runwayStart))
       read(true)
     }
@@ -107,6 +103,7 @@ export function useStageSequence(
     measure()
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : undefined
     for (const part of [scene, header, list, track, seat]) if (part) sizes?.observe(part)
+    for (const { row } of stops) sizes?.observe(row)
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', measure)
     window.addEventListener('pageshow', measure)

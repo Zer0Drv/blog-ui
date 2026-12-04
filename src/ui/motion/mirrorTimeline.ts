@@ -1,8 +1,7 @@
-// Fractions of the finale's sticky scroll distance, shared by the glass, ink and stage.
+// Fractions of the finale's sticky scroll distance, shared by the glass and stage.
 export const mirrorCracksAt = .28
 export const mirrorImpactAt = .74
 export const mirrorShardsAt = .78
-export const mirrorInkCompleteAt = .97
 
 // The card and camera share a fixed point on the glass throughout the zoom.
 export const mirrorHit = { x: .5, y: .46 } as const

@@ -15,11 +15,11 @@
     <section class="hero" aria-labelledby="home-title">
       <div class="hero-inner">
         <div class="hero-copy">
-          <p class="hero-kicker"><MotionText mode="echo" :text="t('public.openingKicker')" :paused="motionPaused" /></p>
-          <h1 id="home-title" data-stage-ink>{{ t('public.openingLine') }}</h1>
+          <p class="hero-kicker">{{ t('public.openingKicker') }}</p>
+          <h1 id="home-title">{{ t('public.openingLine') }}</h1>
           <p v-if="initialLoading" class="hero-summary" role="status">{{ t('public.loading') }}</p>
-          <p v-else-if="featured" class="hero-summary" data-stage-ink>{{ t(prefersReducedMotion || motionPaused ? 'public.openingStill' : 'public.openingChallenge') }}</p>
-          <p v-else-if="siteDescription" class="hero-summary" data-stage-ink>{{ siteDescription }}</p>
+          <p v-else-if="featured" class="hero-summary">{{ t(prefersReducedMotion || motionPaused ? 'public.openingStill' : 'public.openingChallenge') }}</p>
+          <p v-else-if="siteDescription" class="hero-summary">{{ siteDescription }}</p>
           <div v-if="featured" class="hero-footer flex flex-wrap items-center gap-4">
             <RouterLink class="hero-link" :to="articlePath(featured)">
               {{ t('public.readArticle') }} <span aria-hidden="true">↗</span>
@@ -34,7 +34,7 @@
     <div v-if="!initialLoading" class="home-index" id="article-index">
       <section v-if="!featured || indexArticles.length" class="index-main min-w-0" aria-labelledby="articles-heading" :aria-busy="loading">
         <div class="index-heading">
-          <h2 id="articles-heading" data-stage-ink>{{ t('public.latestArticles') }}</h2>
+          <h2 id="articles-heading">{{ t('public.latestArticles') }}</h2>
           <RouterLink class="archive-link" to="/archives">{{ t('public.archives') }} <span aria-hidden="true">↗</span></RouterLink>
         </div>
 
@@ -45,7 +45,7 @@
         <div v-else-if="loading" class="index-state" role="status">{{ t('public.loading') }}</div>
         <div v-else-if="!articles.length" class="index-state">{{ t('public.noArticles') }}</div>
         <ul v-else-if="indexArticles.length" class="article-results">
-          <li v-for="article in indexArticles" :key="article.id" data-reading-track>
+          <li v-for="article in indexArticles" :key="article.id" v-memo="[article, locale]" data-reading-track>
             <article class="article-row" data-reading-state="arriving" :class="{ 'article-row--with-cover': article.cover }">
               <RouterLink v-if="article.cover" :to="articlePath(article)" class="row-cover-link"
                 tabindex="-1" aria-hidden="true">
@@ -55,15 +55,15 @@
                 <div class="row-meta">
                   <span v-if="Number(article.isTop) === 1" class="pinned">{{ t('public.pinned') }}</span>
                   <time v-if="articleDate(article)" :datetime="articleDate(article)">
-                    <MotionText mode="decrypt" :text="formatDate(articleDate(article))" :paused="motionPaused" />
+                    {{ formatDate(articleDate(article)) }}
                   </time>
                   <span v-if="byline(article)" class="row-author">{{ byline(article) }}</span>
                 </div>
                 <h3 class="row-title"><RouterLink :to="articlePath(article)">
-                  <span class="row-title-text" data-stage-ink>{{ article.title }}</span>
+                  <span class="row-title-text">{{ article.title }}</span>
                   <span class="row-title-arrow" aria-hidden="true">↗</span>
                 </RouterLink></h3>
-                <p v-if="article.summary" class="row-summary" data-stage-ink="excerpt">{{ article.summary }}</p>
+                <p v-if="article.summary" class="row-summary">{{ article.summary }}</p>
               </div>
             </article>
           </li>
@@ -74,11 +74,10 @@
     </div>
     <section v-if="featured" class="stage-finale" :class="{ 'stage-finale--open': showFinaleCopy }">
       <div class="finale-frame">
-        <GlareHover class="finale-copy" :paused="motionPaused" :inert="!showFinaleCopy" :aria-hidden="!showFinaleCopy"
-          :style="{ '--finale-details': motionPaused || prefersReducedMotion ? 1 : release }">
+        <div class="finale-copy" :inert="!showFinaleCopy" :aria-hidden="!showFinaleCopy">
           <p class="hero-kicker">{{ t('public.featured') }}</p>
-          <h2 id="finale-title" data-stage-ink="finale"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h2>
-          <p v-if="heroExcerpt" class="hero-summary" data-stage-ink="finale">{{ heroExcerpt }}</p>
+          <h2 id="finale-title"><RouterLink :to="articlePath(featured)">{{ featured.title }}</RouterLink></h2>
+          <p v-if="heroExcerpt" class="hero-summary">{{ heroExcerpt }}</p>
           <div class="hero-footer flex flex-wrap items-center justify-center gap-4">
             <RouterLink class="hero-link" :to="articlePath(featured)">{{ t('public.readArticle') }} <span aria-hidden="true">↗</span></RouterLink>
             <div v-if="byline(featured) || articleDate(featured)" class="hero-byline">
@@ -86,9 +85,8 @@
               <time v-if="articleDate(featured)" :datetime="articleDate(featured)">{{ formatDate(articleDate(featured)) }}</time>
             </div>
           </div>
-        </GlareHover>
-        <p v-if="!motionPaused && !prefersReducedMotion && !revealed" class="finale-cue"
-          :style="{ opacity: Math.min(1, (mirrorImpactAt - finaleProgress) / .12) }">
+        </div>
+        <p v-if="!motionPaused && !prefersReducedMotion && !revealed" class="finale-cue">
           <span class="finale-cue-line" aria-hidden="true"><i :style="{ transform: 'scaleX(' + finaleProgress / mirrorImpactAt + ')' }" /></span>
           {{ t('public.scrollToFracture') }} <span aria-hidden="true">↓</span>
         </p>
@@ -108,12 +106,10 @@ import { useStageSequence } from '../composables/useStageSequence'
 import { mirrorImpactAt } from '../ui/motion/mirrorTimeline'
 import { useSiteConfig } from '../composables/useSiteConfig'
 import { prefersReducedMotion } from '../preferences'
-import GlareHover from '../ui/motion/GlareHover.vue'
 import CardFlourish from '../ui/motion/CardFlourish.vue'
 import CrystalOptics from '../ui/motion/CrystalOptics.vue'
 import HeroParticles from '../ui/motion/HeroParticles.vue'
 import ArticleArcGallery from '../ui/motion/ArticleArcGallery.vue'
-import MotionText from '../ui/motion/MotionText.vue'
 import { locale, t } from '../i18n'
 
 const { siteDescription } = useSiteConfig()
@@ -179,10 +175,11 @@ function articleDate(article: ArticleSummary) {
   return article.publishTime || article.createTime || ''
 }
 
+const dateFormatter = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }))
 function formatDate(time: string) {
   const date = new Date(time)
   if (Number.isNaN(date.getTime())) return time.replace('T', ' ').slice(0, 16)
-  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(date)
+  return dateFormatter.value.format(date)
 }
 
 onMounted(async () => {
@@ -241,7 +238,7 @@ onMounted(async () => {
   position: fixed; z-index: 9; top: calc(var(--stage-header-height) + 14px); right: var(--site-edge, 24px);
   display: grid; place-items: center; width: 44px; height: 44px;
   border: 1px solid var(--control-border); border-radius: 50%; color: var(--text);
-  background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(8px);
+  background: var(--surface);
 }
 .hero-motion-toggle:hover { color: var(--accent); border-color: var(--accent); }
 .stage-finale { position: relative; }
@@ -265,8 +262,6 @@ onMounted(async () => {
   position: relative; isolation: isolate; max-width: 760px; text-align: center; visibility: hidden;
 }
 .stage-finale--open .finale-copy { visibility: visible; }
-.finale-copy :is(.hero-kicker, .hero-footer) { opacity: var(--finale-details, 1); }
-.finale-copy:focus-within :is(.hero-kicker, .hero-footer) { opacity: 1; }
 .finale-copy h2 { margin: 0; font-weight: 600; font-size: clamp(2.5rem, 5vw, 5rem); line-height: 1.15; text-wrap: balance; }
 .finale-copy h2 a { color: var(--text); text-decoration: none; }
 .finale-copy h2 a:hover { text-decoration: underline; }
@@ -378,7 +373,6 @@ onMounted(async () => {
 }
 .article-row:focus-within .row-cover-link img, .article-row:hover .row-cover-link img { transform: scale(1.035); }
 .row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
-.row-author { transform: translate(calc(var(--phase) * 26px), calc(var(--phase) * -6px)); }
 .row-cover-link { transform: translateY(calc(var(--phase) * 16px)); }
 .home--paused .article-row, .article-row:focus-within { --reading-presence: 1 !important; }
 .pinned { color: var(--accent); font-weight: 750; }

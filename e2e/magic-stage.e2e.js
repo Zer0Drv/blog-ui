@@ -94,7 +94,7 @@ async function expectOffscreen(page, range, cards, position) {
   await expect.poll(async () => (await cardPaint(cards)).ink).toBe(0)
 }
 
-test('reaching each article holds its position between the translucent entrance and exit', async ({ page }) => {
+test('article text stays readable while the separator and camera follow the reading stop', async ({ page }) => {
   await openReadingStage(page)
   const rows = page.locator('[data-reading-track] > .article-row')
   const row = rows.first()
@@ -110,8 +110,7 @@ test('reaching each article holds its position between the translucent entrance 
   expect(layout.hold).toBeGreaterThan(150)
   await scroll(page, layout.start - 290)
   await expect(row).toHaveAttribute('data-reading-state', 'arriving')
-  await expect.poll(opacity).toBeGreaterThan(0)
-  await expect.poll(opacity).toBeLessThan(.95)
+  await expect.poll(opacity).toBe(1)
   await scroll(page, layout.start + 20)
   await expect(row).toHaveAttribute('data-reading-state', 'held')
   await expect.poll(opacity).toBe(1)
@@ -126,7 +125,7 @@ test('reaching each article holds its position between the translucent entrance 
   expect(Math.abs((await pixels(cards)).x - handAtRest)).toBeLessThan(.015)
   await scroll(page, layout.start + layout.hold + 150)
   await expect(row).toHaveAttribute('data-reading-state', 'leaving')
-  await expect.poll(opacity).toBeLessThan(.9)
+  await expect.poll(opacity).toBe(1)
   await expect.poll(beam).not.toBe(beamAtRest)
   const second = rows.nth(1)
   expect(Math.abs((await second.boundingBox()).x - seat.x)).toBeGreaterThan(150)
@@ -142,8 +141,9 @@ test('the reading table opens real articles from the deck and keeps the full arc
   const home = page.locator('.home')
   await expect(home.locator('[role=search], input[type=search], select, .index-pager, .row-tags, .index-filters')).toHaveCount(0)
   expect(fetched.filter(path => /^\/api\/(categories|tags)(\/|$)/.test(path))).toEqual([])
-  await expect(home.locator('.hero-kicker .motion-text--echo .motion-text__source')).toHaveText(/\S/)
-  await expect(home.locator('.row-meta time .motion-text--decrypt').first()).toBeAttached()
+  await expect(home.locator('.hero .hero-kicker')).toHaveText(/\S/)
+  await expect(home.locator('.row-meta time').first()).toHaveText(/\S/)
+  await expect(home.locator('.motion-text, [data-stage-ink], [data-ink-painted]')).toHaveCount(0)
   const archive = home.locator('a[href="/archives"]')
   await expect(archive).toHaveAttribute('href', '/archives')
   const deck = home.locator('.arc-gallery')
@@ -161,6 +161,36 @@ test('the reading table opens real articles from the deck and keeps the full arc
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(url => url.pathname === first)
   await expect(page.getByRole('heading', { level: 1, name: firstTitle, exact: true })).toBeVisible()
+})
+
+test('the article deck defers engraving and only draws the shared foil when the pointer changes', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.foilDraws = 0
+    if (typeof WebGL2RenderingContext === 'undefined') return
+    const draw = WebGL2RenderingContext.prototype.drawArrays
+    WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+      if (this.canvas.parentElement?.classList.contains('holo-card__foil')) window.foilDraws++
+      return draw.apply(this, args)
+    }
+  })
+  await openReadingStage(page, 12)
+  const deck = page.locator('#article-deck')
+  const active = deck.locator('.arc-card--active.holo-card')
+  await expect(active).toBeAttached()
+  await expect(deck.locator('canvas')).toHaveCount(0)
+  await active.scrollIntoViewIfNeeded()
+  await active.hover({ position: { x: 40, y: 75 } })
+  const foil = active.locator('.holo-card__foil')
+  const lightPosition = () => foil.evaluate(el => el.style.getPropertyValue('--holo-x'))
+  await expect.poll(lightPosition).toMatch(/%$/)
+  const first = await lightPosition()
+  await active.hover({ position: { x: 120, y: 75 } })
+  await expect.poll(lightPosition).not.toBe(first)
+  const count = await page.evaluate(() => window.foilDraws)
+  // Browsers without WebGL use the same pointer coordinates in the CSS foil.
+  await expect(deck.locator('.holo-card__foil canvas')).toHaveCount(count ? 1 : 0)
+  await page.waitForTimeout(250)
+  expect(await page.evaluate(() => window.foilDraws)).toBe(count)
 })
 
 test('a clipped card sharpens and fades in continuously as it slides into the hand', async ({ page }) => {
@@ -447,7 +477,7 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
   expect(await radius()).toBeLessThan(impactRadius)
   const shards = await pixels(mirror)
   const ink = () => title.evaluate(el => getComputedStyle(el).opacity)
-  await expect.poll(ink).not.toBe('1')
+  await expect.poll(ink).toBe('1')
   await scrub(page, range, 1)
   await expect(mirror).toBeHidden()
   await expectFullBackdrop(page)

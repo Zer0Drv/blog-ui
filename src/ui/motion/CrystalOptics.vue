@@ -22,6 +22,7 @@ onMounted(() => {
   const scene: StageFrame = { time: 0, progress: 0, pointerX: 0, pointerY: 0, reveal: 0, finaleProgress: 0, wakes: [] }
   let draw: ReturnType<typeof createCrystalStage> | undefined
   let width = 0, height = 0
+  let dark: boolean | undefined
   let targetX = 0, targetY = 0
   let lastRipplePoint: { x: number; y: number } | undefined
   let frame = 0, last = 0
@@ -64,14 +65,19 @@ onMounted(() => {
   }
   function size() {
     if (!canvas || !ctx) return
-    width = canvas.clientWidth
-    height = canvas.clientHeight
-    if (!width || !height) return
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5, 2300 / Math.max(width, height))
-    canvas.width = Math.max(1, Math.round(width * dpr))
-    canvas.height = Math.max(1, Math.round(height * dpr))
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    if (!w || !h) return
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5, 2300 / Math.max(w, h))
+    const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr))
+    const nextDark = resolvedTheme.value === 'dark'
+    if (w === width && h === height && dark === nextDark && pw === canvas.width && ph === canvas.height) return
+    width = w
+    height = h
+    dark = nextDark
+    canvas.width = pw
+    canvas.height = ph
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0)
-    draw = createCrystalStage(ctx, width, height, resolvedTheme.value === 'dark')
+    draw = createCrystalStage(ctx, width, height, nextDark)
     sync()
   }
   function point(event: PointerEvent) {
@@ -112,7 +118,9 @@ onMounted(() => {
   }) : undefined
   intersection?.observe(canvas)
   const stopAppearance = watch(resolvedTheme, size)
-  const stopPose = watch([() => props.progress, () => props.release, () => props.finaleProgress], () => paintAt(performance.now(), true), { flush: 'post' })
+  // The ambient loop samples ordinary scrolling. Draw a scrubbed finale pose
+  // synchronously so the mirror captures the current crystal at impact.
+  const stopPose = watch(() => props.finaleProgress, () => paintAt(performance.now(), true), { flush: 'post' })
   const stopPlayback = watch([() => props.paused, prefersReducedMotion], sync)
   size()
   dispose = () => {

@@ -3,7 +3,7 @@
 <template>
   <section v-if="articles.length" class="arc-gallery" :aria-labelledby="headingId" @keydown="onKey">
     <header class="arc-header">
-      <h2 :id="headingId"><MotionText mode="echo" :text="t('public.galleryTitle')" :paused="paused" /></h2>
+      <h2 :id="headingId">{{ t('public.galleryTitle') }}</h2>
       <div v-if="articles.length > 1" class="arc-controls">
         <span class="arc-count" aria-hidden="true">{{ activeIndex + 1 }} / {{ articles.length }}</span>
         <button type="button" :aria-label="t('public.previousCard')" :title="t('public.previousCard')" @click="goTo(target - 1)"><ChevronLeft :size="18" aria-hidden="true" /></button>
@@ -15,19 +15,19 @@
       @pointerup="endDrag" @pointercancel="cancelDrag" @lostpointercapture.self="cancelDrag"
       @pointerleave="!dragging && cancelDrag()" @click.capture="afterDrag">
       <RouterLink v-for="card in cards" :key="card.slot" :to="articlePath(card.article)" custom v-slot="{ href, navigate, isExactActive }">
-        <SpotlightCard :href="href" class="arc-card" :still="still" :aria-current="isExactActive ? 'page' : undefined"
+        <HoloCard :href="href" class="arc-card" :light="foil" :still="still" :aria-current="isExactActive ? 'page' : undefined"
           :aria-hidden="card.echo || undefined" :class="{ 'arc-card--active': card.slot === Math.round(position) }"
           :data-card-slot="card.slot" :tabindex="card.slot === Math.round(position) ? 0 : -1"
           :style="card.style" draggable="false" @click="navigate" @dragstart.prevent>
-          <span class="arc-art">
-            <ArticleCardSeal :identity="String(card.article.id)" />
-            <img v-if="card.cover && !failedCovers.has(card.cover)" :src="card.cover" alt="" draggable="false" decoding="async" @error="failedCovers.add(card.cover)" />
-          </span>
+          <template #art>
+            <ArticleCardSeal v-if="showSeals && (!card.cover || failedCovers.has(card.cover))" :identity="String(card.article.id)" />
+            <img v-if="card.cover && !failedCovers.has(card.cover)" :src="card.cover" alt="" draggable="false" loading="lazy" decoding="async" @error="failedCovers.add(card.cover)" />
+          </template>
           <span class="arc-caption">
             <span class="arc-title">{{ card.article.title }}</span>
             <span class="arc-foot"><span>{{ card.article.author?.nickname || card.article.author?.username }}</span><ArrowUpRight :size="17" aria-hidden="true" /></span>
           </span>
-        </SpotlightCard>
+        </HoloCard>
       </RouterLink>
     </div>
     <span v-if="articles.length > 1" class="sr-only" aria-live="polite" aria-atomic="true">{{ articles[activeIndex]?.title }}</span>
@@ -43,13 +43,16 @@ import { resolveUploadUrl } from '../../api/upload'
 import { articlePath } from '../../utils/articleLink'
 import { prefersReducedMotion } from '../../preferences'
 import ArticleCardSeal from './ArticleCardSeal.vue'
-import MotionText from './MotionText.vue'
-import SpotlightCard from './bits/SpotlightCard.vue'
+import HoloCard from './bits/HoloCard.vue'
+import { createHoloFoil } from './bits/holoFoil'
 import { galleryArc, galleryClipping, followGallery, snapGallery, type DragSample } from './bits/circularGallery'
 
 const props = defineProps<{ articles: ArticleSummary[]; paused?: boolean }>()
 const headingId = useId()
+const foil = createHoloFoil()
+onBeforeUnmount(foil.dispose)
 const stage = useTemplateRef<HTMLElement>('stage')
+const showSeals = ref(false)
 const width = ref(800)
 const position = ref(0)
 const target = ref(0)
@@ -103,6 +106,18 @@ const cards = computed(() => {
 
 watch(stage, (element, _, cleanup) => {
   if (!element) return
+  if (!showSeals.value && typeof IntersectionObserver !== 'undefined') {
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        showSeals.value = true
+        observer.disconnect()
+      }
+    }, { rootMargin: '100% 0px' })
+    observer.observe(element)
+    cleanup(() => observer.disconnect())
+  } else {
+    showSeals.value = true
+  }
   const resize = () => { width.value = Math.max(1, element.clientWidth) }
   resize()
   if (typeof ResizeObserver !== 'undefined') {
@@ -251,13 +266,10 @@ onBeforeUnmount(stopFlight)
   &--active { box-shadow: 0 12px 24px rgb(19 10 24 / 27%), inset 0 0 0 2px var(--surface), inset 0 0 0 3px var(--metal); }
   &:hover .arc-title, &:focus-visible .arc-title { text-decoration: underline; text-underline-offset: .15em; }
 }
-.arc-art, .arc-caption { pointer-events: none; }
-.arc-art {
-  position: relative; display: block; flex: 1 1 auto; min-height: 0; overflow: hidden;
-  border-radius: 4px 4px 0 0; border: 1px solid var(--metal); background: var(--surface-raised);
-  canvas, img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.arc-card :deep(.holo-card__art) > :is(canvas, img) {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
 }
-.arc-caption { position: relative; z-index: 2; display: flex; flex-direction: column; min-height: 39%; padding: clamp(10px, 1.4vw, 17px); gap: 7px; }
+.arc-caption { position: relative; z-index: 2; pointer-events: none; display: flex; flex-direction: column; min-height: 39%; padding: clamp(10px, 1.4vw, 17px); gap: 7px; }
 .arc-title {
   display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow-wrap: anywhere; color: var(--text); font: 600 clamp(1.15rem, 2.4vw, 1.65rem)/1.2 var(--font-display);

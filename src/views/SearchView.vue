@@ -14,10 +14,10 @@
           <UiSelect id="search-tag" v-model="draft.tagId" :options="tagChoices" />
         </label>
         <div class="filter-date"><label for="search-from">{{ t('public.searchFrom') }}</label>
-          <UiDateField id="search-from" v-model="draft.publishedFrom" :label="t('public.searchFrom')" min="1000-01-01" :max="draft.publishedTo || '9999-12-30'" />
+          <UiDateField id="search-from" v-model="draft.publishedFrom" range-edge="start" :label="t('public.searchFrom')" min="1000-01-01" :max="draft.publishedTo || '9999-12-30'" />
         </div>
         <div class="filter-date"><label for="search-to">{{ t('public.searchTo') }}</label>
-          <UiDateField id="search-to" v-model="draft.publishedTo" :label="t('public.searchTo')" :min="draft.publishedFrom || '1000-01-01'" max="9999-12-30" />
+          <UiDateField id="search-to" v-model="draft.publishedTo" range-edge="end" :label="t('public.searchTo')" :min="draft.publishedFrom || '1000-01-01'" max="9999-12-30" />
         </div>
         <label for="search-sort">{{ t('public.sort') }}
           <UiSelect id="search-sort" v-model="draft.sort" :options="sortChoices" />

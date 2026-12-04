@@ -290,11 +290,14 @@ onMounted(() => {
   function resize() {
     if (!element || !ctx) return
     const rect = element.getBoundingClientRect()
-    width = Math.max(1, rect.width)
-    height = Math.max(1, rect.height)
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.8, 2200 / Math.max(width, height))
-    element.width = Math.round(width * dpr)
-    element.height = Math.round(height * dpr)
+    const w = Math.max(1, rect.width), h = Math.max(1, rect.height)
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.8, 2200 / Math.max(w, h))
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr)
+    if (width === w && height === h && element.width === pw && element.height === ph) return
+    width = w
+    height = h
+    element.width = pw
+    element.height = ph
     ctx.setTransform(element.width / width, 0, 0, element.height / height, 0, 0)
     dirty = undefined
     requestPaint()
@@ -305,7 +308,7 @@ onMounted(() => {
     requestPaint()
   }
   redraw = wake
-  const stopPose = watch([() => props.progress, () => props.release, () => props.finaleProgress], () => {
+  const stopPose = watch(() => props.finaleProgress, () => {
     if (!props.paused && !prefersReducedMotion.value) paintAt(performance.now(), true)
   }, { flush: 'post' })
   function aimLamp(event: PointerEvent) {

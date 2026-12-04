@@ -74,3 +74,17 @@ it('keeps in-range cells enabled and moves keyboard focus across the end of a mo
   await flushPromises()
   expect(input.element.value).toBe('2028-03-02')
 })
+
+it.each([['start', '2028-02-15'], ['end', '2028-02-21']])('clips month selection to the allowed %s endpoint', async (rangeEdge, expected) => {
+  const input = mountField({rangeEdge, modelValue: '2028-02-18', min: '2028-02-15', max: '2028-02-21'})
+  await field.get('#test-date-trigger').trigger('click')
+  await flushPromises()
+  document.querySelector('[data-granularity="month"]').click()
+  await flushPromises()
+  expect(document.querySelector('[data-period="2028-01"]').disabled).toBe(true)
+  expect(document.querySelector('[data-period="2028-03"]').disabled).toBe(true)
+  document.querySelector('[data-period="2028-02"]').click()
+  await flushPromises()
+  expect(input.element.value).toBe(expected)
+  expect(document.querySelector('.date-popover')).toBeNull()
+})

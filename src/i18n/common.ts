@@ -2,6 +2,9 @@ export const commonMessages = {
   'zh-CN': {
     datePicker: {
       open: '选择{field}', previous: '上个月', next: '下个月', time: '本地时间',
+      precision: '日期粒度', year: '年', month: '月', day: '日', chooseYear: '选择年份，当前为 {year} 年',
+      prevYear: '上一年', nextYear: '下一年', prevDecade: '上一个十年', nextDecade: '下一个十年',
+      startHint: '取所选时段内可用的第一天。', endHint: '取所选时段内可用的最后一天。',
       invalid: '请输入有效的日期。', invalidTime: '请输入有效的日期和本地时间。', range: '请选择允许范围内的日期或时间。'
     },
     common: {
@@ -17,6 +20,9 @@ export const commonMessages = {
   'en-US': {
     datePicker: {
       open: 'Choose {field}', previous: 'Previous month', next: 'Next month', time: 'Local time',
+      precision: 'Date precision', year: 'Year', month: 'Month', day: 'Day', chooseYear: 'Choose year, currently {year}',
+      prevYear: 'Previous year', nextYear: 'Next year', prevDecade: 'Previous decade', nextDecade: 'Next decade',
+      startHint: 'Uses the first available day in the period.', endHint: 'Uses the last available day in the period.',
       invalid: 'Enter a valid date.', invalidTime: 'Enter a valid local date and time.', range: 'Choose a date or time within the allowed range.'
     },
     common: {
@@ -32,6 +38,9 @@ export const commonMessages = {
   'ja-JP': {
     datePicker: {
       open: '{field}を選択', previous: '前の月', next: '次の月', time: '現地時刻',
+      precision: '日付の単位', year: '年', month: '月', day: '日', chooseYear: '年を選択（現在は{year}年）',
+      prevYear: '前年', nextYear: '翌年', prevDecade: '前の10年', nextDecade: '次の10年',
+      startHint: '選んだ期間内で指定できる最初の日を使います。', endHint: '選んだ期間内で指定できる最後の日を使います。',
       invalid: '有効な日付を入力してください。', invalidTime: '有効な日付と現地時刻を入力してください。', range: '指定範囲内の日時を選んでください。'
     },
     common: {

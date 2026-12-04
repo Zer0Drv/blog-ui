@@ -10,11 +10,11 @@
       <form class="date-form" @submit.prevent="loadReport">
         <div class="date-field">
           <label for="analytics-from">{{ t('backoffice.dateFrom') }}</label>
-          <UiDateField id="analytics-from" v-model="from" :label="t('backoffice.dateFrom')" required :min="earliest" :max="to || today" />
+          <UiDateField id="analytics-from" v-model="from" range-edge="start" :label="t('backoffice.dateFrom')" required :min="earliest" :max="to || today" />
         </div>
         <div class="date-field">
           <label for="analytics-to">{{ t('backoffice.dateTo') }}</label>
-          <UiDateField id="analytics-to" v-model="to" :label="t('backoffice.dateTo')" required :min="from || earliest" :max="today" />
+          <UiDateField id="analytics-to" v-model="to" range-edge="end" :label="t('backoffice.dateTo')" required :min="from || earliest" :max="today" />
         </div>
         <button class="ui-button ui-button--primary" type="submit" :aria-busy="loading" :disabled="loading">{{ t('backoffice.query') }}</button>
       </form>

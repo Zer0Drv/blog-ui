@@ -79,6 +79,7 @@ function displace(point: Point, wakes: RippleWake[], strength: number) {
     const brush = (Math.exp(-5 * r) - edge) / (1 - edge)
     amount += brush * (.55 + .45 * Math.cos(Math.sqrt(r) * tau * 4)) * wave.opacity ** 2
   }
+  if (!amount) return
   const phase = amount * tau
   point.x += Math.sin(phase) * amount * strength
   point.y += Math.cos(phase) * amount * strength
@@ -97,7 +98,8 @@ export function makeRipples(w: number, h: number, dark: boolean) {
   const point = { x: 0, y: 0 }
   const samples = Array.from({ length: 144 }, (_, i) => {
     const angle = i * tau / 144
-    return { angle, x: Math.cos(angle), y: Math.sin(angle) }
+    return { angle, x: Math.cos(angle), y: Math.sin(angle), sin3: Math.sin(3 * angle), cos3: Math.cos(3 * angle),
+      sin5: Math.sin(5 * angle), cos5: Math.cos(5 * angle) }
   })
   return (ctx: Context, time: number, cx: number, cy: number, ringRadius: number, wakes: RippleWake[]) => {
     ctx.save()
@@ -116,12 +118,15 @@ export function makeRipples(w: number, h: number, dark: boolean) {
       const life = smoothstep(0, .12, age) * (1 - smoothstep(.62, 1, age))
       ctx.globalAlpha = life * (dark ? .25 : .23)
       ctx.beginPath()
+      // The phase changes for the entire crest; its angular harmonics are fixed.
+      const a = age * 8, b = i - time * .14
+      const ca = .065 * Math.cos(a), sa = .065 * Math.sin(a)
+      const cb = .038 * Math.cos(b), sb = .038 * Math.sin(b)
       for (const sample of samples) {
-        const crest = radius * (1 + .065 * Math.sin(3 * sample.angle + age * 8)
-          + .038 * Math.cos(5 * sample.angle - time * .14 + i))
+        const crest = radius * (1 + sample.sin3 * ca + sample.cos3 * sa + sample.cos5 * cb - sample.sin5 * sb)
         point.x = cx + sample.x * crest
         point.y = cy + sample.y * crest * .96
-        displace(point, wakes, push)
+        if (wakes.length) displace(point, wakes, push)
         if (sample.angle === 0) ctx.moveTo(point.x, point.y)
         else ctx.lineTo(point.x, point.y)
       }

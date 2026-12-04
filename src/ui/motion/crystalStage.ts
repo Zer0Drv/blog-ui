@@ -144,15 +144,94 @@ for (let i = 0; i < 6; i++) {
   faces.push([0, a, b], [a, a + 6, b + 6, b], [a + 6, a + 12, b + 12, b + 6], [a + 12, 19, b + 12])
 }
 
+// The inclusions are etched into the stone. Only their small parallax offset
+// changes with the lighting, so rasterize each cut once at twice model scale.
+const inclusionsBySurface = new WeakMap<Context, HTMLCanvasElement[]>()
+function inclusionTexture(ctx: Context, face: number) {
+  let textures = inclusionsBySurface.get(ctx)
+  if (!textures) {
+    textures = []
+    inclusionsBySurface.set(ctx, textures)
+  }
+  if (textures[face]) return textures[face]
+  const texture = document.createElement('canvas')
+  texture.width = 92 * 2
+  texture.height = 158 * 2
+  textures[face] = texture
+  const brush = texture.getContext('2d')
+  if (!brush) return texture
+  brush.setTransform(2, 0, 0, 2, 38 * 2, 78 * 2)
+  for (let k = 0; k < 49; k++) {
+    const seed = k * 63 + face * 23
+    const px = noise(seed + 11) * 72 - 36, py = noise(seed + 41) * 142 - 64
+    const length = 2 + noise(seed + 17) * 15
+    brush.strokeStyle = k % 4 ? '#fff0df6e' : '#351d4a95'
+    brush.lineWidth = k % 4 ? .28 : .56
+    brush.beginPath()
+    brush.moveTo(px, py)
+    brush.lineTo(px + length * .36, py - length * .4)
+    brush.lineTo(px + length, py - length * .55 - noise(seed) * 3)
+    brush.stroke()
+    if (k % 3 === 0) {
+      brush.lineTo(px + length * .32, py - length * .1)
+      brush.closePath()
+      brush.fillStyle = k % 2 ? '#eedced32' : '#50385c42'
+      brush.fill()
+    }
+  }
+  return texture
+}
+
+function bodyGradient(ctx: Context, level: number, flash: number) {
+  const fill = ctx.createLinearGradient(-28, -67, 33, 58)
+  fill.addColorStop(0, `hsl(${286 + flash * 28} 46% ${level + 19}%)`)
+  fill.addColorStop(.32, `hsl(289 34% ${level + 4}%)`)
+  fill.addColorStop(.59, `hsl(${269 + flash * 16} 31% ${level - 4}%)`)
+  fill.addColorStop(.84, `hsl(${281 + flash * 49} 42% ${level + 9}%)`)
+  fill.addColorStop(1, `hsl(34 55% ${level + 18}%)`)
+  return fill
+}
+
+function specularGradient(ctx: Context, streak: number, flash: number) {
+  const gleam = ctx.createLinearGradient(-24, -54, 26, 64)
+  gleam.addColorStop(Math.max(0, streak - .12), '#fff3d800')
+  gleam.addColorStop(streak, `rgba(255,241,221,${.18 + flash * .4})`)
+  gleam.addColorStop(Math.min(1, streak + .055), '#fff3d800')
+  return gleam
+}
+
+// Satellite faces are only a few pixels wide. Share a palette at their scale
+// while retaining continuous light on the large stone and live refraction on all six.
+function satelliteLighting(ctx: Context) {
+  const bodies = new Map<number, CanvasGradient>(), glints = new Map<number, CanvasGradient>()
+  return {
+    body(level: number, flash: number) {
+      const light = Math.round(flash * 8), shade = Math.round(level / 2)
+      const key = shade * 9 + light
+      let fill = bodies.get(key)
+      if (!fill) { fill = bodyGradient(ctx, shade * 2, light / 8); bodies.set(key, fill) }
+      return fill
+    },
+    specular(streak: number, flash: number) {
+      const light = Math.round(flash * 8), angle = Math.round(streak * 32)
+      const key = angle * 9 + light
+      let fill = glints.get(key)
+      if (!fill) { fill = specularGradient(ctx, angle / 32, light / 8); glints.set(key, fill) }
+      return fill
+    }
+  }
+}
+
 function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number, yaw: number, light: number,
-  dark: boolean, glass: OpticalSample, split: number) {
+  dark: boolean, glass: OpticalSample, split: number, palette?: ReturnType<typeof satelliteLighting>) {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(tilt)
   ctx.scale(size, size)
+  const sy = sin(yaw), cy = cos(yaw), st = sin(tilt), ct = cos(tilt)
   const verts = crystal.map(v => {
-    const z = sin(yaw) * v.x + cos(yaw) * v.z
-    return { x: cos(yaw) * v.x - sin(yaw) * v.z, y: v.y + z * .14, z }
+    const z = sy * v.x + cy * v.z
+    return { x: cy * v.x - sy * v.z, y: v.y + z * .14, z }
   })
   const order = faces.map((f, i) => ({ f, i, depth: f.reduce((sum, v) => sum + verts[v].z, 0) / f.length }))
     .sort((a, b) => a.depth - b.depth)
@@ -178,29 +257,23 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
     const normal = yaw - (Math.floor(i / 4) + .72) * turn / 6
     const flash = Math.pow(Math.max(0, cos(normal + light)), 4)
     const level = 19 + (depth + 24) * .40 + flash * 19 + (i % 4 === 0 ? 11 : 0) + (dark ? 0 : 2)
-    const fill = ctx.createLinearGradient(-28, -67, 33, 58)
-    fill.addColorStop(0, `hsl(${286 + flash * 28} 46% ${level + 19}%)`)
-    fill.addColorStop(.32, `hsl(289 34% ${level + 4}%)`)
-    fill.addColorStop(.59, `hsl(${269 + flash * 16} 31% ${level - 4}%)`)
-    fill.addColorStop(.84, `hsl(${281 + flash * 49} 42% ${level + 9}%)`)
-    fill.addColorStop(1, `hsl(34 55% ${level + 18}%)`)
     segmentPath(ctx, corners)
-    ctx.fillStyle = fill
+    ctx.fillStyle = palette ? palette.body(level, flash) : bodyGradient(ctx, level, flash)
     ctx.fill()
     ctx.save()
     ctx.clip()
     if (depth > -3) {
       // Refract the live scene separately through each polished cut. A deep face
       // transmits an oblique, magnified patch of the engraved rings and passing wavefronts.
-      const bendX = size * (optics.dx * cos(tilt) - optics.dy * sin(tilt))
-      const bendY = size * (optics.dx * sin(tilt) + optics.dy * cos(tilt))
+      const bendX = size * (optics.dx * ct - optics.dy * st)
+      const bendY = size * (optics.dx * st + optics.dy * ct)
       const xx = 1.12 + .26 * cos(normal), xy = sin(normal) * .20
       const yx = cos(normal) * .11, yy = 1.12 + .18 * sin(normal)
       const det = xx * yy - xy * yx
       let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
       for (const v of corners) {
-        const tx = size * (v.x * cos(tilt) - v.y * sin(tilt))
-        const ty = size * (v.x * sin(tilt) + v.y * cos(tilt))
+        const tx = size * (v.x * ct - v.y * st)
+        const ty = size * (v.x * st + v.y * ct)
         const u = (tx * yy - ty * yx) / det, s = (ty * xx - tx * xy) / det
         left = Math.min(left, u - 1)
         right = Math.max(right, u + 1)
@@ -227,33 +300,10 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
       ctx.fillStyle = facet
       segmentPath(ctx, [first, { x: middle.x + 4 * sin(i), y: middle.y + 6 }, last])
       ctx.fill()
-      // Distinct translucent mineral sheets fracture at sharp angles inside the quartz.
-      for (let k = 0; k < 49; k++) {
-        const seed = k * 63 + i * 23
-        const px = noise(seed + 11) * 72 - 36 + sin(normal) * .9
-        const py = noise(seed + 41) * 142 - 64
-        const length = 2 + noise(seed + 17) * 15
-        ctx.strokeStyle = k % 4 ? '#fff0df6e' : '#351d4a95'
-        ctx.lineWidth = k % 4 ? .28 : .56
-        ctx.beginPath()
-        ctx.moveTo(px, py)
-        ctx.lineTo(px + length * .36, py - length * .4)
-        ctx.lineTo(px + length, py - length * .55 - noise(seed) * 3)
-        ctx.stroke()
-        if (k % 3 === 0) {
-          ctx.lineTo(px + length * .32, py - length * .1)
-          ctx.closePath()
-          ctx.fillStyle = k % 2 ? '#eedced32' : '#50385c42'
-          ctx.fill()
-        }
-      }
+      ctx.drawImage(inclusionTexture(ctx, i), -38 + sin(normal) * .9, -78, 92, 158)
     }
-    const gleam = ctx.createLinearGradient(-24, -54, 26, 64)
     const streak = .15 + .67 * (.5 + .5 * sin(normal + light))
-    gleam.addColorStop(Math.max(0, streak - .12), '#fff3d800')
-    gleam.addColorStop(streak, `rgba(255,241,221,${.18 + flash * .4})`)
-    gleam.addColorStop(Math.min(1, streak + .055), '#fff3d800')
-    ctx.fillStyle = gleam
+    ctx.fillStyle = palette ? palette.specular(streak, flash) : specularGradient(ctx, streak, flash)
     ctx.fillRect(-35, -98, 70, 196)
     ctx.restore()
     segmentPath(ctx, corners)
@@ -289,6 +339,7 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
   const etching = engraveRings()
   const narrow = w < 710
   const drawRipples = makeRipples(w, h, dark)
+  const splinterPalette = satelliteLighting(ctx)
   const quartzSample = makeOpticalSample(narrow ? 236 : 360, 130)
   const splinterSamples = Array.from({length: 5}, () => makeOpticalSample(narrow ? 60 : 80, 23))
   const brass = dark ? ['#563c3c', '#ffdc95', '#a87658', '#f3cc87', '#66423e'] :
@@ -414,7 +465,7 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
       ctx.translate(shared ? gx : piece.x, shared ? gy : piece.y)
       ctx.scale(scale, scale)
       drawGem(ctx, shared ? dx : 0, shared ? dy : 0, piece.size, piece.tilt, yaw + i * .93 + piece.turn,
-        pointerX * .9 + time * .23, dark, sample, piece.split)
+        pointerX * .9 + time * .23, dark, sample, piece.split, splinterPalette)
       ctx.restore()
     }
     ctx.translate(gx, gy)

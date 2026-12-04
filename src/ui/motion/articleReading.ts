@@ -1,93 +1,60 @@
-type NodeState = 'arriving' | 'held' | 'leaving'
-
-interface ReadingNode {
-  track: HTMLElement
-  article: HTMLElement
-  height: number
+interface ReadingStop {
+  row: HTMLElement
   seat: number
+  height: number
   long: boolean
-  presence: number
+  top: number
+  bottom: number
+  hold: number
+  presence?: number
 }
 
-// The scroll container remains the document. A track supplies the space a
-// sticky article can occupy, then releases it as the following article arrives.
-export function observeArticles(home: HTMLElement) {
-  const nodes = new Map<HTMLElement, ReadingNode>()
-  let lastScroll = NaN
-  let viewport = 0
-
-  function measure(node: ReadingNode) {
-    const h = node.article.getBoundingClientRect().height
-    const before = Math.min(136, Math.max(96, viewport * .14))
-    const after = Math.max(28, viewport * .08)
-    node.height = h
-    node.seat = Math.max(before, Math.min(viewport * .31, viewport - after - h))
-    node.long = viewport - after - h < before
-    node.track.toggleAttribute('data-reading-long', node.long)
-    node.article.style.setProperty('--reading-seat', node.seat.toFixed(2) + 'px')
-    lastScroll = NaN
-  }
-
-  const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(entries => {
-    for (const entry of entries) {
-      const node = nodes.get(entry.target as HTMLElement)
-      if (node) measure(node)
-    }
+// Measure when layout changes. Scrolling only updates state from these document coordinates.
+export function measureReadingStops(scene: HTMLElement, viewport: number, scroll: number): ReadingStop[] {
+  const before = Math.min(136, Math.max(96, viewport * .14))
+  const after = Math.max(28, viewport * .08)
+  const rows = scene.querySelectorAll<HTMLElement>('[data-reading-track] > .article-row')
+  const stops = Array.from(rows, row => {
+    const height = row.getBoundingClientRect().height
+    const seat = Math.max(before, Math.min(viewport * .31, viewport - after - height))
+    return { row, height, seat, long: viewport - after - height < before, top: 0, bottom: 0, hold: 0 }
   })
-
-  function collect() {
-    const articles = new Set(home.querySelectorAll<HTMLElement>('[data-reading-track] > .article-row'))
-    for (const article of nodes.keys()) {
-      if (articles.has(article)) continue
-      sizes?.unobserve(article)
-      nodes.delete(article)
-    }
-    for (const article of articles) {
-      if (nodes.has(article) || !article.parentElement) continue
-      const node = { article, track: article.parentElement, height: 0, seat: 0, long: false, presence: 1 }
-      nodes.set(article, node)
-      sizes?.observe(article)
-      measure(node)
-    }
-    lastScroll = NaN
+  // Long articles release their sticky spacing. Apply all changes before reading track positions.
+  for (const { row, seat, long } of stops) {
+    row.parentElement!.toggleAttribute('data-reading-long', long)
+    row.style.setProperty('--reading-seat', seat.toFixed(2) + 'px')
   }
-
-  function resize(height: number) {
-    viewport = height
-    for (const node of nodes.values()) measure(node)
-  }
-
-  function update() {
-    if (lastScroll === window.scrollY || !viewport) return
-    lastScroll = window.scrollY
-    for (const node of nodes.values()) {
-      const track = node.track.getBoundingClientRect()
-      // A very long article stays in normal flow. Its entire middle remains
-      // legible until the last lines have passed through the reading area.
-      const release = track.bottom - (node.long ? Math.min(node.height, viewport * .28) : node.height)
-      let state: NodeState = 'held'
-      let progress = 1
-      if (track.top > node.seat + 1) {
-        state = 'arriving'
-        progress = (viewport * .96 - track.top) / (viewport * .96 - node.seat)
-      } else if (release < node.seat - 1) {
-        state = 'leaving'
-        const tail = Math.min(node.height * .3, viewport * .12)
-        progress = (release + tail) / (node.seat + tail)
-      }
-      progress = Math.max(0, Math.min(1, progress))
-      const presence = Number((progress * progress * (3 - 2 * progress)).toFixed(3))
-      if (state !== node.article.dataset.readingState) node.article.dataset.readingState = state
-      if (presence !== node.presence) {
-        node.article.style.setProperty('--reading-presence', String(presence))
-      }
-      node.presence = presence
+  for (const stop of stops) {
+    const track = stop.row.parentElement!.getBoundingClientRect()
+    stop.top = track.top + scroll
+    stop.bottom = track.bottom + scroll
+    if (!stop.long && getComputedStyle(stop.row).position === 'sticky') {
+      stop.hold = Math.max(0, track.height - stop.height)
     }
   }
+  return stops
+}
 
-  return {
-    collect, resize, update,
-    get: (article: HTMLElement) => nodes.get(article),
-    dispose: () => sizes?.disconnect()
+export function updateReadingStops(stops: ReadingStop[], scroll: number, viewport: number) {
+  for (const stop of stops) {
+    const top = stop.top - scroll
+    const release = stop.bottom - scroll - (stop.long ? Math.min(stop.height, viewport * .28) : stop.height)
+    let state = 'held'
+    let progress = 1
+    if (top > stop.seat + 1) {
+      state = 'arriving'
+      progress = (viewport * .96 - top) / (viewport * .96 - stop.seat)
+    } else if (release < stop.seat - 1) {
+      state = 'leaving'
+      const tail = Math.min(stop.height * .3, viewport * .12)
+      progress = (release + tail) / (stop.seat + tail)
+    }
+    progress = Math.max(0, Math.min(1, progress))
+    const presence = Number((progress * progress * (3 - 2 * progress)).toFixed(3))
+    if (stop.row.dataset.readingState !== state) stop.row.dataset.readingState = state
+    if (stop.presence !== presence) {
+      stop.row.style.setProperty('--reading-presence', String(presence))
+      stop.presence = presence
+    }
   }
 }

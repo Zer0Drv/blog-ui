@@ -216,6 +216,10 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--background) 83%, transparent);
   backdrop-filter: blur(18px) saturate(135%);
 }
+.site-layout--stage .site-bar {
+  background: color-mix(in srgb, var(--background) 83%, var(--surface));
+  backdrop-filter: none;
+}
 
 .site-bar-inner {
   max-width: var(--site-width);
