@@ -14,9 +14,10 @@
         </svg>
       </span>
       <span ref="frame" class="stage-cursor__frame">
-        <i v-for="corner in corners" :key="corner" class="stage-cursor__corner" :class="'stage-cursor__corner--' + corner">
-          <CursorElementCorner />
-        </i>
+        <svg v-for="corner in corners" :key="corner" class="stage-cursor__corner" :class="'stage-cursor__corner--' + corner" viewBox="0 0 16 16" fill="none">
+          <path d="M1.5 14V5l3.5-3.5h9M4.5 10V6l1.5-1.5h4" stroke="currentColor" stroke-width="1.25"/>
+          <path d="m3 1 2 2-2 2-2-2z" fill="#fff8cf"/>
+        </svg>
       </span>
       <span ref="label" class="stage-cursor__label"></span>
       <span ref="marker" class="stage-cursor__marker">
@@ -39,7 +40,6 @@
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { measureCursorTarget } from './cursorGeometry'
 import { cursorLabel } from './cursorLabel'
-import CursorElementCorner from './CursorElementCorner.vue'
 
 type Spring = { position: number; velocity: number }
 type Point = { x: number; y: number }
@@ -65,8 +65,6 @@ const halfWidth: Spring = { position: idleRadius, velocity: 0 }
 const halfHeight: Spring = { position: idleRadius, velocity: 0 }
 const rotation: Spring = { position: 0, velocity: 0 }
 const pressure: Spring = { position: 0, velocity: 0 }
-const radius: Spring = { position: 2, velocity: 0 }
-let targetRadius = '0'
 let labelObserver: MutationObserver | undefined
 let spinSpeed = 0
 let preference: MediaQueryList | undefined
@@ -140,7 +138,6 @@ function hide() {
   action = null
   labelObserver?.disconnect()
   label.value?.removeAttribute('data-shown')
-  layer.value?.removeAttribute('data-cursor-element')
   spinSpeed = 0
   layer.value?.classList.remove('stage-cursor--visible', 'stage-cursor--pressed', 'stage-cursor--locked')
 }
@@ -208,12 +205,7 @@ function draw(now: number) {
     rotation.position += spinSpeed * seconds
   }
   const squeeze = 1 - pressure.position * .14
-  const shortEdge = bounds ? Math.min(bounds.width, bounds.height) : 0
-  const cssRadius = (parseFloat(targetRadius) || 0) * (targetRadius.includes('%') ? shortEdge / 100 : 1)
-  spring(radius, bounds ? Math.min(shortEdge / 2, cssRadius) + 6 : 2, snapStiffness, 2 * snapFrequency, seconds)
   placeLabel(halfWidth.position * squeeze, halfHeight.position * squeeze)
-  frame.value.style.borderRadius = Math.max(0, radius.position).toFixed(2) + 'px'
-  frame.value.style.setProperty('--corner-size', Math.min(36, Math.max(12, radius.position)).toFixed(2) + 'px')
   frame.value.style.width = Math.max(0, halfWidth.position * 2 * squeeze) + 'px'
   frame.value.style.height = Math.max(0, halfHeight.position * 2 * squeeze) + 'px'
   frame.value.style.transform = `translate3d(${centerX.position}px,${centerY.position}px,0) translate(-50%,-50%) rotate(${rotation.position}rad)`
@@ -254,20 +246,6 @@ function selectSurface(element: Element | null) {
     hovered = element
     if (nextAction !== action) {
       action = nextAction
-      if (layer.value && action) {
-        const kind = action.matches('a[href]:not([role="button"]), [role="link"]') ? 'leaf' : 'flame'
-        // Adjacent links can exchange hover without a single idle frame.
-        // Restart the growth on each new link, even after the previous vine settled.
-        if (kind === 'leaf' && layer.value.dataset.cursorElement === kind) {
-          for (const animation of frame.value?.getAnimations({subtree: true}) ?? []) {
-            if (animation instanceof CSSAnimation && /^(sprout|trace-vine)/.test(animation.animationName)) animation.currentTime = 0
-          }
-        }
-        layer.value.dataset.cursorElement = kind
-      } else {
-        layer.value?.removeAttribute('data-cursor-element')
-      }
-      targetRadius = action ? getComputedStyle(action).borderTopLeftRadius : '0'
       updateTargetLabel()
       labelObserver?.disconnect()
       if (action) labelObserver?.observe(action, {
@@ -359,24 +337,12 @@ onBeforeUnmount(() => {
 
 <style scoped lang="less">
 .stage-cursor {
-  --vine-stem: #997223;
-  --leaf-fill: #4e854d;
-  --leaf-line: #e2c76f;
-  --leaf-tip: #aabb54;
-  --flame-rim: #c44a17;
-  --flame-outline: #854125;
-  --flame-gold: #f9a134;
-  --flame-core: #fff0a3;
   position: fixed;
   inset: 0;
   z-index: 2147483646;
   display: none;
   overflow: hidden;
   pointer-events: none;
-}
-[data-theme='dark'] .stage-cursor {
-  --vine-stem: #e6c36e; --leaf-fill: #82b96d; --leaf-line: #f1dfa3; --leaf-tip: #d9d976;
-  --flame-rim: #e36637; --flame-outline: #ec9b58; --flame-gold: #ffc150; --flame-core: #fff1b3;
 }
 
 @media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -385,13 +351,6 @@ onBeforeUnmount(() => {
 }
 
 .stage-cursor__frame, .stage-cursor__marker, .stage-cursor__dust { position: absolute; top: 0; left: 0; }
-.stage-cursor__frame::before {
-  content: ''; position: absolute; inset: 0; border: 1px solid #e7c992; border-radius: inherit;
-  opacity: 0; transition: opacity 140ms ease-out;
-}
-.stage-cursor--locked .stage-cursor__frame::before { opacity: .32; }
-.stage-cursor[data-cursor-element='leaf'] .stage-cursor__frame::before { border-color: var(--vine-stem); }
-.stage-cursor[data-cursor-element='flame'] .stage-cursor__frame::before { border-color: var(--flame-gold); }
 .stage-cursor__label {
   position: absolute; top: 0; left: 0; pointer-events: none; user-select: none;
   width: max-content; max-width: min(26rem, calc(100% - 12px));
@@ -440,20 +399,15 @@ onBeforeUnmount(() => {
 .stage-cursor__corner {
   position: absolute;
   box-sizing: border-box;
-  width: var(--corner-size, 12px);
-  height: var(--corner-size, 12px);
-  border: solid currentColor;
-  border-width: 2px 0 0 2px;
-  border-top-left-radius: inherit;
+  width: 8px;
+  height: 8px;
   color: #f6d799;
   filter: drop-shadow(0 0 1px #21131e) drop-shadow(0 1px 1px #21131e);
-  transition: border-color 170ms ease-out;
 }
-.stage-cursor[data-cursor-element='leaf'] .stage-cursor__corner { border-color: color-mix(in srgb, var(--vine-stem) 42%, transparent); }
-.stage-cursor[data-cursor-element='flame'] .stage-cursor__corner { border-color: color-mix(in srgb, var(--flame-rim) 50%, transparent); }
 .stage-cursor__corner--tl { inset: 0 auto auto 0; }
-.stage-cursor__corner--tr { inset: 0 0 auto auto; transform: scaleX(-1); --flame-delay: -290ms; }
-.stage-cursor__corner--br { inset: auto 0 0 auto; transform: rotate(180deg); --flame-delay: -120ms; }
-.stage-cursor__corner--bl { inset: auto auto 0 0; transform: scaleY(-1); --flame-delay: -410ms; }
+.stage-cursor__corner--tr { inset: 0 0 auto auto; transform: scaleX(-1); }
+.stage-cursor__corner--br { inset: auto 0 0 auto; transform: rotate(180deg); }
+.stage-cursor__corner--bl { inset: auto auto 0 0; transform: scaleY(-1); }
+.stage-cursor--locked .stage-cursor__corner { width: 14px; height: 14px; }
 .stage-cursor--pressed .stage-cursor__wand { transform: rotate(-13deg) scale(.8); }
 </style>

@@ -1,7 +1,7 @@
 import { engraveRings, makeRipples, type RippleWake } from './summoningCircle'
 import { facetOptics, makeOpticalSample, type OpticalSample } from './stageGlass'
 import { satellitePose } from './crystalScatter'
-import { mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
+import { mirrorCamera, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
 
 // The astrolabe uses millimetre-like model units. The crystal vertices are projected
 // from a separate 3D model so the stone can turn independently of the engraved rings.
@@ -311,7 +311,10 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     const elapsed = Math.max(0, finale - mirrorImpactAt)
     const sealShock = Math.exp(-18 * elapsed) * sin(elapsed * 90)
     const rimShift = charge * (.8 + 1.9 * Math.abs(sin(finale * 76))) + 3.8 * Math.abs(sealShock)
-    drawRipples(ctx, time, x, y, r, wakes)
+    const camera = mirrorCamera(finale, w, h)
+    drawRipples(ctx, time, x * camera.scale + camera.x, y * camera.scale + camera.y, r * camera.scale, wakes)
+    ctx.save()
+    ctx.transform(camera.scale, 0, 0, camera.scale, camera.x, camera.y)
     ctx.save()
     ctx.globalAlpha = 1 - .32 * drift - .32 * reveal
     ctx.translate(x + charge * sin(finale * 94) * 5 + sealShock * 13,
@@ -397,17 +400,16 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     const coreTilt = -.055 + sin(time * .28) * .043 + pointerX * .025 - 1.04 * flight
     ctx.save()
     ctx.globalAlpha = 1 - .34 * drift - .23 * reveal
-    quartzSample.capture(ctx, gx, gy, scale, w, h, time)
+    quartzSample.capture(ctx, gx, gy, scale, time)
     for (let i = 0; i < splinterSamples.length; i++) {
       const orbit = i * turn / 5 - .49 + time * .075 + progress * 1.74
       const piece = satellitePose(i, finale, time, orbit, originX, originY, scale, w, h, pointerX)
-      if (piece.x < -22 * scale || piece.x > w + 22 * scale || piece.y < -22 * scale || piece.y > h + 22 * scale) continue
       const dx = (piece.x - gx) / scale, dy = (piece.y - gy) / scale
       // In orbit all six minerals fit in one sample. Only a stone escaping its
       // edge needs another, much smaller texture from its new location.
       const shared = Math.max(Math.abs(dx), Math.abs(dy)) < quartzSample.halfExtent - 23
       const sample = shared ? quartzSample : splinterSamples[i]
-      if (!shared) sample.capture(ctx, piece.x, piece.y, scale, w, h, time)
+      if (!shared) sample.capture(ctx, piece.x, piece.y, scale, time)
       ctx.save()
       ctx.translate(shared ? gx : piece.x, shared ? gy : piece.y)
       ctx.scale(scale, scale)
@@ -435,6 +437,7 @@ export function createCrystalStage(ctx: Context, w: number, h: number, dark: boo
     ctx.scale(glitter, glitter * .65)
     ctx.fillStyle = '#fff0d5'
     ctx.fill(star)
+    ctx.restore()
     ctx.restore()
   }
 }

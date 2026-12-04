@@ -6,20 +6,23 @@ export function makeOpticalSample(longSide: number, halfExtent: number) {
   const texture = document.createElement('canvas')
   texture.width = texture.height = longSide
   const target = texture.getContext('2d')
-  let capturedAt = -1, lastX = -1, lastY = -1
-  const capture = (source: Context, cx: number, cy: number, worldScale: number, w: number, h: number, time: number) => {
+  let capturedAt = -1, lastX = -1, lastY = -1, lastRadius = -1
+  const capture = (source: Context, cx: number, cy: number, worldScale: number, time: number) => {
     if (!target) return
+    // The stage transform includes the device pixel ratio and the camera pullback.
+    const transform = source.getTransform()
+    const x = cx * transform.a + transform.e, y = cy * transform.d + transform.f
+    const rx = halfExtent * worldScale * transform.a, ry = halfExtent * worldScale * transform.d
     // The surface normals can move at the stage cadence while the more slowly
     // moving transmitted background is sampled on alternate frames.
-    if (time > capturedAt && time - capturedAt < .058 && Math.abs(cx - lastX) + Math.abs(cy - lastY) < 3) return
-    const radius = halfExtent * worldScale
-    const sx = source.canvas.width / w, sy = source.canvas.height / h
+    if (time > capturedAt && time - capturedAt < .058 && Math.abs(x - lastX) + Math.abs(y - lastY) + Math.abs(rx - lastRadius) < 3) return
     target.clearRect(0, 0, longSide, longSide)
-    target.drawImage(source.canvas, (cx - radius) * sx, (cy - radius) * sy, radius * 2 * sx, radius * 2 * sy,
+    target.drawImage(source.canvas, x - rx, y - ry, rx * 2, ry * 2,
       0, 0, longSide, longSide)
     capturedAt = time
-    lastX = cx
-    lastY = cy
+    lastX = x
+    lastY = y
+    lastRadius = rx
   }
   return { texture, capture, halfExtent }
 }

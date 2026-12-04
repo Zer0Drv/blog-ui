@@ -17,3 +17,9 @@ export function mirrorCameraScale(progress: number) {
   const settle = ease(mirrorImpactAt + .009, .88)
   return 1 - .105 * anticipation + .145 * kick - .04 * settle
 }
+
+// Project the objects around the strike point, keeping the canvas itself full bleed.
+export function mirrorCamera(progress: number, width: number, height: number) {
+  const scale = mirrorCameraScale(progress)
+  return { scale, x: width * mirrorHit.x * (1 - scale), y: height * mirrorHit.y * (1 - scale) }
+}

@@ -6,7 +6,7 @@
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { prefersReducedMotion } from '../../preferences'
 import { engraveDeck } from './cardDeck'
-import { mirrorHit, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
+import { mirrorCamera, mirrorHit, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
 
 const props = withDefaults(defineProps<{ progress?: number; paused?: boolean; release?: number; finaleProgress?: number }>(), {
   progress: 0, paused: false, release: 0, finaleProgress: 0
@@ -22,7 +22,7 @@ function ease(value: number, from: number, to: number) {
 
 function mix(from: number, to: number, weight: number) { return from + (to - from) * weight }
 
-function pose(index: number, progress: number, time: number, width: number, height: number, aftermath: number, finale: number) {
+function pose(index: number, progress: number, time: number, width: number, height: number, aftermath: number, finale: number, rightEdge: number) {
   const compact = width < 710
   const cardWidth = compact ? Math.min(65, Math.max(43, width * .124)) : Math.min(116, Math.max(70, width * .081))
   const travel = ease(progress, .025 + index * .015, .58 + index * .015)
@@ -57,7 +57,7 @@ function pose(index: number, progress: number, time: number, width: number, heig
     const recoil = Math.exp(-29 * afterContact) * Math.sin(afterContact * 109)
     const flying = ease(finale, mirrorImpactAt, .80)
     const tremor = wind * Math.sin(finale * 207) * (compact ? 1.8 : 3.8)
-    const parkedX = width + 2 * card.width + 24
+    const parkedX = rightEdge + 2 * card.width + 24
     card.x += (parkedX - card.x) * wind - width * .06 * flying + tremor
     card.y += height * (.33 * wind - .047 * flying) + recoil * 6
     card.width *= 1 + .54 * ease(finale, .02, .23) + .22 * wind - .49 * launch
@@ -217,11 +217,16 @@ onMounted(() => {
     if (dirty) ctx.clearRect(dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top)
     dirty = undefined
     const bounds = { left: width, top: height, right: 0, bottom: 0 }
+    const camera = mirrorCamera(finale, width, height)
+    const rightEdge = (width - camera.x) / camera.scale
     for (let i = 0; i < 3; i++) {
-      const card = pose(i, progress, clock, width, height, aftermath, finale)
+      const card = pose(i, progress, clock, width, height, aftermath, finale, rightEdge)
       if (card.alpha <= 0) continue
       const light = clock * .78 + lamp + i * .41
       function draw(sample: CardPose) {
+        sample.x = sample.x * camera.scale + camera.x
+        sample.y = sample.y * camera.scale + camera.y
+        sample.width *= camera.scale
         const quad = paintCard(ctx, sample, deck.faces[i], deck.back, light, width, height)
         if (!quad) return false
         bounds.left = Math.min(bounds.left, quad.left)
@@ -238,7 +243,7 @@ onMounted(() => {
         if (surface.dataset.aceFace !== face) surface.dataset.aceFace = face
         if (phase === 'throw' && finale > .685) {
           for (const delay of [.021, .010]) {
-            const echo = pose(i, progress, clock, width, height, 0, Math.max(.65, finale - delay))
+            const echo = pose(i, progress, clock, width, height, 0, Math.max(.65, finale - delay), rightEdge)
             echo.alpha *= (1 - delay * 32) * ease(finale, .65, .72) * .36
             if (echo.alpha > .005) draw(echo)
           }

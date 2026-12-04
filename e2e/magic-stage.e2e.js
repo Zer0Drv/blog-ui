@@ -169,7 +169,6 @@ test('the spinning cursor follows the painted corners of tilted cards and uprigh
   await stage.scrollIntoViewIfNeeded()
   const corners = page.locator('.stage-cursor__corner')
   const label = page.locator('.stage-cursor__label')
-  const cursor = page.locator('.stage-cursor')
   const centers = () => corners.evaluateAll(elements => elements.map(el => {
     const rect = el.getBoundingClientRect()
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
@@ -217,35 +216,26 @@ test('the spinning cursor follows the painted corners of tilted cards and uprigh
     }).toBeLessThan(24)
   }
 
-  function paintedPaths(selector, paint) {
-    return cursor.locator(selector).evaluateAll((paths, paint) => paths.filter(path => {
-      const rect = path.getBoundingClientRect()
-      if (rect.width < 1 || rect.height < 1 || path.getTotalLength() < 3) return false
-      const style = getComputedStyle(path)
-      if (style[paint] === 'none' || Number(style[paint + 'Opacity']) === 0) return false
-      let opacity = 1
-      for (let el = path; el; el = el.parentElement) {
-        const css = getComputedStyle(el)
-        if (css.display === 'none' || css.visibility === 'hidden') return false
-        opacity *= Number(css.opacity)
-      }
-      return opacity > .3
-    }).length, paint)
+  async function expectCardCorners(size) {
+    await expect(corners).toHaveCount(4)
+    await expect.poll(() => corners.evaluateAll((elements, size) => elements.every(corner => {
+      const paths = corner.querySelectorAll('path')
+      if (paths.length !== 2 || getComputedStyle(corner).width !== size) return false
+      const [engraving, diamond] = paths
+      return engraving.getTotalLength() > 30 && getComputedStyle(engraving).stroke !== 'none'
+        && diamond.getBBox().width > 2 && getComputedStyle(diamond).fill !== 'none'
+    }), size)).toBe(true)
   }
 
   await expectFreeSpin()
+  await expectCardCorners('8px')
   for (const side of [-1, 1]) {
     const selector = '.arc-card[data-card-slot="' + side + '"]'
     const card = page.locator(selector)
     await card.hover()
     const quad = await expectFitted(selector, side)
     await expectCornerLabel(await card.locator('.arc-title').innerText(), quad)
-    await expect(cursor).toHaveAttribute('data-cursor-element', 'leaf')
-    await expect.poll(() => paintedPaths('.cursor-foliage .cursor-vine-stem', 'stroke')).toBeGreaterThan(0)
-    await expect.poll(() => cursor.locator('.cursor-vine-stem').first().evaluate(el =>
-      Math.abs(parseFloat(getComputedStyle(el).strokeDashoffset)))).toBeLessThan(.1)
-    await expect.poll(() => paintedPaths('.cursor-foliage .cursor-leaf path', 'fill')).toBeGreaterThan(1)
-    await expect.poll(() => paintedPaths('.cursor-fire .cursor-fire-tongue path', 'fill')).toBe(0)
+    await expectCardCorners('14px')
     if (side === -1) {
       const cx = (quad[0] + quad[4]) / 2, cy = (quad[1] + quad[5]) / 2
       const topWidth = Math.hypot(quad[2] - quad[0], quad[3] - quad[1])
@@ -281,15 +271,32 @@ test('the spinning cursor follows the painted corners of tilted cards and uprigh
   await page.locator(button).hover()
   const buttonQuad = await expectFitted(button, 0)
   await expectCornerLabel(await page.locator(button).getAttribute('aria-label'), buttonQuad)
-  await expect(cursor).toHaveAttribute('data-cursor-element', 'flame')
-  await expect.poll(() => paintedPaths('.cursor-fire .cursor-fire-tongue path', 'fill')).toBeGreaterThan(0)
-  await expect.poll(() => paintedPaths('.cursor-foliage .cursor-leaf path', 'fill')).toBe(0)
-  await expect.poll(() => cursor.locator('.cursor-fire').evaluateAll(icons =>
-    icons.some(svg => svg.getAnimations({ subtree: true }).some(animation => animation.playState === 'running'))
-  )).toBe(true)
+  await expectCardCorners('14px')
   await expectFreeSpin()
   await session.detach()
 })
+
+async function expectFullBackdrop(page) {
+  const backdrop = await page.locator('.crystal-optics').evaluate(canvas => {
+    const rect = canvas.getBoundingClientRect()
+    const ctx = canvas.getContext('2d')
+    const { width, height } = canvas
+    const pixels = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1],
+      [width >> 1, 0], [width >> 1, height - 1], [0, height >> 1], [width - 1, height >> 1]]
+      .map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data))
+    return {
+      inset: Math.max(rect.left, rect.top, document.documentElement.clientWidth - rect.right, innerHeight - rect.bottom),
+      painted: pixels.every(([r, g, b, a]) => a === 255 && Math.max(r, g, b) > 12),
+      variation: Math.max(...[0, 1, 2].map(channel => {
+        const values = pixels.map(pixel => pixel[channel])
+        return Math.max(...values) - Math.min(...values)
+      }))
+    }
+  })
+  expect(backdrop.inset).toBeLessThan(1)
+  expect(backdrop.painted).toBe(true)
+  expect(backdrop.variation).toBeGreaterThan(12)
+}
 
 test('scrubbing the finale holds and reverses the same glass cuts, impact and shards', async ({ page }) => {
   await openStage(page)
@@ -298,11 +305,21 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
   const title = page.locator('#finale-title')
   const cards = page.locator('.card-flourish')
   const crystal = page.locator('.crystal-optics')
-  const stage = page.locator('.home-stage-art')
-  const scale = () => stage.evaluate(el => {
-    const transform = getComputedStyle(el).transform
-    return transform === 'none' ? 1 : new DOMMatrix(transform).a
+  // Observe the radius supplied to the actual rim drawing call, in CSS pixels.
+  const rim = await crystal.evaluateHandle(canvas => {
+    const sample = { radius: 0 }
+    const ctx = canvas.getContext('2d')
+    const drawEllipse = ctx.ellipse.bind(ctx)
+    ctx.ellipse = (...args) => {
+      if (args[0] === 0 && args[1] === 0 && args[2] === 99 && args[3] === 99) {
+        const matrix = ctx.getTransform()
+        sample.radius = args[2] * Math.hypot(matrix.a, matrix.b) * canvas.clientWidth / canvas.width
+      }
+      drawEllipse(...args)
+    }
+    return sample
   })
+  const radius = () => rim.evaluate(sample => sample.radius)
   expect(range.length).toBeGreaterThan(650)
   await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.62)
   for (const travel of [0, .27, .53, .79]) {
@@ -316,36 +333,38 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
   await scrub(page, range, .19)
   await expect(mirror).toHaveAttribute('data-phase', 'charge')
   await expect(cards).toHaveAttribute('data-ace-face', 'back')
-  expect(await scale()).toBe(1)
+  await expect.poll(radius).toBeGreaterThan(100)
+  const neutralRadius = await radius()
   await expect.poll(async () => (await pixels(cards)).x).toBeCloseTo(.50, 1)
   await expect(title).toBeHidden()
   await scrub(page, range, .4)
   await expect(cards).toHaveAttribute('data-ace-phase', 'windup')
   await expect(cards).toHaveAttribute('data-ace-face', 'back')
   await expect.poll(async () => (await pixels(cards)).x).toBeGreaterThan(.65)
-  await expect(stage).toHaveAttribute('data-mirror-stress', '')
-  const turningScale = await scale()
-  expect(turningScale).toBeLessThan(1)
+  const turningRadius = await radius()
+  expect(turningRadius).toBeLessThan(neutralRadius)
   await expectOffscreen(page, range, cards, .58)
   await expectOffscreen(page, range, cards, .63)
-  const windupScale = await scale()
-  expect(windupScale).toBeLessThan(turningScale)
+  const windupRadius = await radius()
+  expect(windupRadius).toBeLessThan(turningRadius)
   await scrub(page, range, .65)
   await expect(mirror).toHaveAttribute('data-phase', 'cracks')
   const cracks = await pixels(mirror)
-  const loadedScale = await scale()
-  expect(loadedScale).toBeLessThan(windupScale)
+  const loadedRadius = await radius()
+  expect(loadedRadius).toBeLessThan(windupRadius)
   // Let more than the old timed charge elapse without any scroll input.
   await page.waitForTimeout(2400)
   expect(await pixels(mirror)).toEqual(cracks)
-  expect(await scale()).toBe(loadedScale)
+  expect(await radius()).toBeCloseTo(loadedRadius, 2)
   await expect(title).toBeHidden()
   await scrub(page, range, .66)
   await expect(cards).toHaveAttribute('data-ace-phase', 'throw')
   await expect(cards).toHaveAttribute('data-ace-face', 'back')
   await scrub(page, range, .70)
   await expect(cards).toHaveAttribute('data-ace-phase', 'throw')
-  expect(await scale()).toBeLessThan(loadedScale)
+  expect(await radius()).toBeLessThan(loadedRadius)
+  expect(await radius()).toBeLessThan(neutralRadius * .93)
+  await expectFullBackdrop(page)
   await scrub(page, range, .71)
   await expect(cards).toHaveAttribute('data-ace-face', 'front')
   await expect(cards).toHaveAttribute('data-ace-on-screen', 'true')
@@ -355,18 +374,18 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
   await expect(cards).toHaveAttribute('data-ace-face', 'front')
   // The ink on the ace sits on pale stock; the burgundy back has no such field.
   await expect.poll(async () => (await cardPaint(cards)).paleFraction).toBeGreaterThan(.4)
-  expect(await scale()).toBeGreaterThan(1)
+  const impactRadius = await radius()
+  expect(impactRadius).toBeGreaterThan(neutralRadius * 1.01)
   await scrub(page, range, .87)
   await expect(mirror).toHaveAttribute('data-phase', 'shards')
   await expect(cards).toHaveAttribute('data-ace-phase', 'released')
-  expect(Math.abs(await scale() - 1)).toBeLessThan(.002)
+  expect(await radius()).toBeLessThan(impactRadius)
   const shards = await pixels(mirror)
   const ink = () => title.evaluate(el => getComputedStyle(el).opacity)
   await expect.poll(ink).not.toBe('1')
   await scrub(page, range, 1)
   await expect(mirror).toBeHidden()
-  await expect(stage).not.toHaveAttribute('data-mirror-stress', '')
-  expect(await scale()).toBe(1)
+  await expectFullBackdrop(page)
   await expect(title).toBeInViewport()
   await expect.poll(ink).toBe('1')
   for (const layer of [cards, crystal]) {
@@ -377,7 +396,8 @@ test('scrubbing the finale holds and reverses the same glass cuts, impact and sh
   expect(await pixels(mirror)).toEqual(shards)
   await scrub(page, range, .65)
   expect(await pixels(mirror)).toEqual(cracks)
-  expect(await scale()).toBe(loadedScale)
+  expect(await radius()).toBeCloseTo(loadedRadius, 2)
+  await expectFullBackdrop(page)
   await expectOffscreen(page, range, cards, .63)
   await scrub(page, range, .4)
   await expect(cards).toHaveAttribute('data-ace-face', 'back')
@@ -457,10 +477,13 @@ test.describe('on a touch screen', () => {
     const cards = page.locator('.card-flourish')
     await expectOffscreen(page, range, cards, .58)
     await expectOffscreen(page, range, cards, .63)
+    await scrub(page, range, .705)
+    await expectFullBackdrop(page)
     await scrub(page, range, .755)
     await expect(cards).toHaveAttribute('data-ace-face', 'front')
     await expect.poll(async () => (await cardPaint(cards)).paleFraction).toBeGreaterThan(.4)
     await expectOffscreen(page, range, cards, .6)
+    await expectFullBackdrop(page)
     await scrub(page, range, 1)
     await page.locator('#finale-title a').tap()
     await expect(page).toHaveURL(/\/article\//)

@@ -8,7 +8,7 @@ import { useRouter } from 'vue-router'
 import { prefersReducedMotion, resolvedTheme } from '../../preferences'
 import { drawCracks, drawImpact, drawPressure, drawShards, makeGlass, splitExposure, type Glass } from './fracturedGlass'
 
-import { mirrorCameraScale, mirrorCracksAt, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
+import { mirrorCracksAt, mirrorImpactAt, mirrorShardsAt } from './mirrorTimeline'
 
 type Point = { x: number; y: number }
 
@@ -24,7 +24,6 @@ const router = useRouter()
 let frame = 0
 let reflection: HTMLCanvasElement | undefined
 let exposures: HTMLCanvasElement[] = []
-let stage: HTMLElement | null = null
 let glass: Glass | undefined
 let currentProgress = 0
 let playing: 'home' | 'route' | undefined
@@ -69,6 +68,7 @@ function fracture(width: number, height: number, impact: Point) {
 }
 
 function captureStage(width: number, height: number, scale: number): HTMLCanvasElement | undefined {
+  const stage = document.querySelector<HTMLElement>('.home-stage-art')
   if (!stage) return
   const layers = stage.querySelectorAll<HTMLCanvasElement>(':scope > canvas')
   if (!layers.length) return
@@ -88,12 +88,6 @@ function captureStage(width: number, height: number, scale: number): HTMLCanvasE
   return canvas
 }
 
-function releaseStress() {
-  if (!stage?.hasAttribute('data-mirror-stress')) return
-  delete stage.dataset.mirrorStress
-  stage.style.removeProperty('--mirror-camera-scale')
-}
-
 function hideSurface() {
   const canvas = surface.value
   if (!canvas || canvas.hidden) return
@@ -110,8 +104,6 @@ function stop() {
   glass = undefined
   for (const plate of exposures) plate.width = plate.height = 1
   exposures = []
-  releaseStress()
-  stage = null
   if (reflection) {
     reflection.width = reflection.height = 1
     reflection = undefined
@@ -145,7 +137,6 @@ function renderProgress(progress: number) {
   currentProgress = progress
   canvas.dataset.progress = String(progress)
   if (progress === 1) {
-    releaseStress()
     hideSurface()
     return
   }
@@ -159,12 +150,6 @@ function renderProgress(progress: number) {
     reflection = undefined
     exposures = []
   }
-  stage ??= document.querySelector<HTMLElement>('.home-stage-art')
-  const camera = mirrorCameraScale(progress)
-  if (stage && Math.abs(camera - 1) > .0001) {
-    stage.dataset.mirrorStress = ''
-    stage.style.setProperty('--mirror-camera-scale', camera.toFixed(5))
-  } else releaseStress()
   const phase = progress < mirrorCracksAt ? 'charge' : progress < mirrorImpactAt ? 'cracks'
     : progress < mirrorShardsAt ? 'impact' : 'shards'
   if (canvas.dataset.phase !== phase) canvas.dataset.phase = phase
@@ -264,7 +249,6 @@ function onVisibilityChange() {
   if (!document.hidden) {
     if (playing === 'home') renderProgress(currentProgress)
   } else if (playing === 'home') {
-    releaseStress()
     hideSurface()
   } else {
     stop()
@@ -303,10 +287,6 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .mirror-transition[hidden] { display: none; }
-:global(.home-stage-art[data-mirror-stress]) {
-  transform-origin: 50% 46%;
-  transform: scale(var(--mirror-camera-scale, 1));
-}
 @media (prefers-reduced-motion: reduce) {
   .mirror-transition { display: none; }
 }
