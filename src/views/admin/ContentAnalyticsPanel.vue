@@ -10,11 +10,13 @@
       <form class="date-form" @submit.prevent="loadReport">
         <div class="date-field">
           <label for="analytics-from">{{ t('backoffice.dateFrom') }}</label>
-          <UiDateField id="analytics-from" v-model="from" range-edge="start" :label="t('backoffice.dateFrom')" required :min="earliest" :max="to || today" />
+          <UiDateField id="analytics-from" v-model="from" range-edge="start" :label="t('backoffice.dateFrom')"
+            :min="earliest" :max="to || today" :advance-on-pick="!to" @picked="startPicked" />
         </div>
         <div class="date-field">
           <label for="analytics-to">{{ t('backoffice.dateTo') }}</label>
-          <UiDateField id="analytics-to" v-model="to" range-edge="end" :label="t('backoffice.dateTo')" required :min="from || earliest" :max="today" />
+          <UiDateField id="analytics-to" ref="endPicker" v-model="to" range-edge="end" :label="t('backoffice.dateTo')"
+            :min="from || earliest" :max="today" />
         </div>
         <button class="ui-button ui-button--primary" type="submit" :aria-busy="loading" :disabled="loading">{{ t('backoffice.query') }}</button>
       </form>
@@ -122,6 +124,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import UiDateField from '../../ui/UiDateField.vue'
+import { useDateRangeEnd } from '../../composables/useDateRangeEnd'
 import { getContentAnalytics } from '../../api/admin'
 import type { ContentAnalyticsReport } from '../../api/types'
 import { formatNumber as number, t } from '../../i18n'
@@ -134,12 +137,15 @@ const today = utcDate(0)
 const earliest = utcDate(-89)
 const from = ref(utcDate(-29))
 const to = ref(today)
+const { endPicker, startPicked } = useDateRangeEnd(() => to.value)
+// The report endpoint requires a closed UTC interval within the retention window.
+const range = computed(() => ({ from: from.value || earliest, to: to.value || today }))
 const report = ref<ContentAnalyticsReport | null>(null)
 const loading = ref(false)
 const failed = ref(false)
 const scale = computed(() => Math.max(1, ...(report.value?.trend.map(day => day.views) ?? [])))
 const canExport = computed(() => !loading.value && !failed.value &&
-  report.value && report.value.from === from.value && report.value.to === to.value)
+  report.value && report.value.from === range.value.from && report.value.to === range.value.to)
 
 function exportReport() {
   if (canExport.value && report.value) downloadContentAnalyticsCsv(report.value)
@@ -150,7 +156,7 @@ async function loadReport() {
   loading.value = true
   failed.value = false
   try {
-    report.value = await getContentAnalytics({ from: from.value, to: to.value })
+    report.value = await getContentAnalytics(range.value)
   } catch {
     failed.value = true
   } finally {

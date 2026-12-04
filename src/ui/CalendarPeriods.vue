@@ -6,7 +6,7 @@
       <span v-else class="date-month" aria-live="polite">{{ firstYear }} – {{ lastYear }}</span>
       <button class="date-next" type="button" :disabled="lastYear >= lastAllowed" :aria-label="t(view === 'year' ? 'datePicker.nextDecade' : 'datePicker.nextYear')" @click="move(1)"><ChevronRight :size="18" /></button>
     </div>
-    <div class="date-period-grid" role="group" :aria-label="t('datePicker.' + view)">
+    <div class="date-period-grid" role="group" :aria-label="t('datePicker.' + view)" @keydown="navigateTiles">
       <button v-for="item in periods" :key="item.first.toString()" type="button"
         :data-period="item.key" :data-current="item.current || undefined" :disabled="item.disabled"
         @click="emit('choose', item.first, item.last)">{{ item.label }}</button>
@@ -44,5 +44,18 @@ function move(direction: number) {
   const delta = direction * (props.view === 'year' ? 10 : 1)
   const year = Math.min(lastAllowed.value, Math.max(firstAllowed.value, props.page.year + delta))
   emit('navigate', props.page.set({ year }))
+}
+function navigateTiles(event: KeyboardEvent) {
+  const grid = event.currentTarget as HTMLElement
+  const buttons = [...grid.querySelectorAll<HTMLButtonElement>('button')]
+  const index = buttons.indexOf(event.target as HTMLButtonElement)
+  if (index < 0) return
+  const step = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-3, ArrowDown:3}[event.key]
+  const target = event.key === 'Home' ? buttons.find(button => !button.disabled)
+    : event.key === 'End' ? buttons.reverse().find(button => !button.disabled) : step ? buttons[index + step] : undefined
+  if (step || event.key === 'Home' || event.key === 'End') {
+    event.preventDefault()
+    if (target && !target.disabled) target.focus()
+  }
 }
 </script>

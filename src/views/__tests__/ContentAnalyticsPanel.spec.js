@@ -57,3 +57,23 @@ it('按 UTC 范围查询并仅导出当前已加载的报表，失败可重试',
   await exportButton.trigger('click')
   expect(downloadContentAnalyticsCsv).toHaveBeenLastCalledWith(expect.objectContaining({ from, to: from }))
 })
+
+it('单端查询仅用统计保留期补足请求，输入框保留空值', async () => {
+  getContentAnalytics.mockResolvedValue(null)
+  panel = mount(ContentAnalyticsPanel)
+  await flushPromises()
+  const start = panel.get('#analytics-from'), end = panel.get('#analytics-to')
+  const earliest = start.attributes('min'), today = end.element.value, selected = start.element.value
+  await end.setValue('')
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(getContentAnalytics).toHaveBeenLastCalledWith({ from: selected, to: today })
+  expect(end.element.value).toBe('')
+
+  await start.setValue('')
+  await end.setValue(selected)
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(getContentAnalytics).toHaveBeenLastCalledWith({ from: earliest, to: selected })
+  expect(start.element.value).toBe('')
+})

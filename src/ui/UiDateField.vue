@@ -2,10 +2,11 @@
   <PopoverRoot :open="open" @update:open="setOpen">
     <PopoverAnchor as-child>
       <div class="ui-date-field" :data-disabled="disabled || undefined">
-        <input :id="id" ref="input" :value="value" v-bind="$attrs" class="date-input" type="text" inputmode="numeric"
-          :placeholder="withTime ? 'YYYY-MM-DDTHH:mm:ss' : 'YYYY-MM-DD'" :disabled="disabled" :required="required"
-          @beforeinput="prepareDateEdit($event, entryMask)" @input="edit($event, entryMask)" @compositionend="edit($event, entryMask)"
-          :min="min" :max="max" autocomplete="off" spellcheck="false" @blur="normalizeEntry" @keydown.alt.down.prevent="setOpen(true)" />
+        <input :id="id" ref="input" :value="displayed" v-bind="$attrs" class="date-input" type="text" inputmode="numeric"
+          :placeholder="placeholder" :disabled="disabled" :required="required" aria-haspopup="dialog"
+          :aria-expanded="open" :aria-controls="open ? id + '-calendar' : undefined"
+          @beforeinput="prepareDateEdit($event, entryMask)" @input="edit" @compositionend="edit"
+          :min="min" :max="max" autocomplete="off" spellcheck="false" @blur="normalizeEntry" @keydown="fieldKey" @focus="openFromField" @click="openFromField" />
         <PopoverTrigger as-child>
           <button :id="id + '-trigger'" class="date-trigger" type="button" :disabled="disabled" :aria-label="pickerLabel">
             <CalendarDays :size="18" aria-hidden="true" />
@@ -15,11 +16,14 @@
     </PopoverAnchor>
     <PopoverPortal>
       <PopoverContent :id="id + '-calendar'" class="date-popover" align="start" :collision-padding="8" :side-offset="6"
-        :data-reading-theme="readingTheme" :aria-label="pickerLabel" @open-auto-focus.prevent="focusDay">
+        :data-reading-theme="readingTheme" :aria-label="pickerLabel" :class="{ 'date-popover--time': withTime && view === 'day' }"
+        @open-auto-focus.prevent="!keepInputFocus && focusDay()" @close-auto-focus="restoreFocus" @interact-outside="outside"
+        @escape-key-down="cancelEdits">
         <div class="date-granularity" role="group" :aria-label="t('datePicker.precision')">
           <button v-for="unit in units" :key="unit" type="button" :data-granularity="unit"
             :aria-pressed="(rangeEdge ? precision : view) === unit" @click="setPrecision(unit)">{{ t('datePicker.' + unit) }}</button>
         </div>
+        <div class="date-panes"><div>
         <CalendarPeriods v-if="view !== 'day'" :view="view" :page="page" :min="minDay" :max="maxDay"
           @navigate="page = $event" @choose-year="switchView('year')" @choose="choosePeriod" />
         <CalendarRoot v-else v-slot="{ grid, weekDays }" v-model:placeholder="page" :model-value="day || null"
@@ -27,9 +31,10 @@
           fixed-weeks prevent-deselect weekday-format="short" @update:model-value="chooseDay">
           <CalendarHeader class="date-header">
             <CalendarPrev class="date-prev" :aria-label="t('datePicker.previous')"><ChevronLeft :size="18" aria-hidden="true" /></CalendarPrev>
-            <CalendarHeading v-slot="{headingValue}" as="button" type="button" class="date-month" @click="switchView('month')">
-              {{ headingValue }} <ChevronDown :size="13" aria-hidden="true" />
-            </CalendarHeading>
+            <div class="date-heading-parts">
+              <button v-for="part in headingParts" :key="part.type" type="button" class="date-month"
+                :data-heading-unit="part.type" @click="switchView(part.type)">{{ part.value }}</button>
+            </div>
             <CalendarNext class="date-next" :aria-label="t('datePicker.next')"><ChevronRight :size="18" aria-hidden="true" /></CalendarNext>
           </CalendarHeader>
           <GlideMenu v-for="month in grid" :key="month.value.year + '-' + month.value.month" grid>
@@ -46,17 +51,15 @@
               </CalendarGridRow></CalendarGridBody>
             </CalendarGrid>
           </GlideMenu>
-        </CalendarRoot>
-        <p v-if="rangeEdge && precision !== 'day'" class="date-precision-hint">{{ t(rangeEdge === 'start' ? 'datePicker.startHint' : 'datePicker.endHint') }}</p>
-        <div v-if="withTime" class="date-time-row">
-          <label :for="id + '-time'">{{ t('datePicker.time') }}</label>
-          <input :id="id + '-time'" :value="time" type="text" inputmode="numeric" class="date-time" placeholder="HH:mm:ss"
-            @beforeinput="prepareDateEdit($event, 'time')" @input="edit($event, 'time')" @compositionend="edit($event, 'time')"
-            autocomplete="off" spellcheck="false" :aria-invalid="!!draftError" @keydown.enter.prevent="apply" />
+        </CalendarRoot></div>
+        <CalendarTime v-if="withTime && view === 'day'" :id="id + '-time'" :model-value="time" @update:model-value="chooseTime"
+          :min="day?.toString() === minDay?.toString() ? lower.slice(11) : undefined"
+          :max="day?.toString() === maxDay?.toString() ? upper.slice(11) : undefined" :invalid="!!draftError" @confirm="apply" />
         </div>
+        <p v-if="rangeEdge && precision !== 'day'" class="date-precision-hint">{{ t(rangeEdge === 'start' ? 'datePicker.startHint' : 'datePicker.endHint') }}</p>
         <p v-if="withTime && draftError" role="status" class="date-error">{{ draftError }}</p>
         <div class="date-footer">
-          <button type="button" class="date-clear" :disabled="!value" @click="commit('')">{{ t('common.clear') }}</button>
+          <button type="button" class="date-clear" :disabled="!displayed && !value" @click="commit('')">{{ t('common.clear') }}</button>
           <button v-if="withTime" type="button" class="date-apply" :disabled="!!draftError" @click="apply">{{ t('common.confirm') }}</button>
         </div>
       </PopoverContent>
@@ -66,20 +69,22 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
-import { getLocalTimeZone, parseDate, today, type DateValue } from '@internationalized/date'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from '@lucide/vue'
+import { endOfMonth, endOfYear, getLocalTimeZone, parseDate, today, type DateValue } from '@internationalized/date'
+import { CalendarDays, ChevronLeft, ChevronRight } from '@lucide/vue'
 import { CalendarCell, CalendarCellTrigger, CalendarGrid, CalendarGridBody, CalendarGridHead, CalendarGridRow,
-  CalendarHeadCell, CalendarHeader, CalendarHeading, CalendarNext, CalendarPrev, CalendarRoot,
+  CalendarHeadCell, CalendarHeader, CalendarNext, CalendarPrev, CalendarRoot,
   PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { locale, t } from '../i18n'
 import GlideMenu from './motion/bits/GlideMenu.vue'
 import CalendarPeriods from './CalendarPeriods.vue'
-import { formatEntry, prepareDateEdit, type DateMask } from './dateEntryMask'
+import CalendarTime from './CalendarTime.vue'
+import { alignCalendarDay, formatEntry, navigateDateSegment, prepareDateEdit, type DateMask } from './dateEntryMask'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ id: string; label: string; withTime?: boolean; rangeEdge?: 'start' | 'end'; min?: string; max?: string; required?: boolean; disabled?: boolean }>()
+const props = defineProps<{ id: string; label: string; withTime?: boolean; rangeEdge?: 'start' | 'end'; advanceOnPick?: boolean; min?: string; max?: string; required?: boolean; disabled?: boolean }>()
 const units = ['year', 'month', 'day'] as const
 type Granularity = typeof units[number]
+const emit = defineEmits<{ picked: [value: string, precision: Granularity] }>()
 const view = ref<Granularity>('day')
 const precision = ref<Granularity>('day')
 const value = defineModel<string>({ default: '' })
@@ -88,14 +93,40 @@ const open = ref(false)
 const page = shallowRef<DateValue>(today(getLocalTimeZone()))
 const day = shallowRef<DateValue>()
 const time = ref('')
+const typed = ref<string | null>(null)
+let original: string | null = null
+let skipRestore = false
+let returnToInput = false
+let keepInputFocus = false
+let restoringFocus = false
 const readingTheme = ref<string>()
 const pickerLabel = computed(() => t('datePicker.open', { field: props.label }))
-const entryMask = computed((): DateMask => props.withTime ? 'datetime' : 'date')
-function edit(event: Event, mask: DateMask) {
+const entryMask = computed((): DateMask => props.withTime ? 'datetime' : precision.value === 'day' ? 'date' : precision.value)
+const placeholder = computed(() => ({ date: 'YYYY-MM-DD', datetime: 'YYYY-MM-DDTHH:mm:ss', year: 'YYYY', month: 'YYYY-MM', time: 'HH:mm:ss' })[entryMask.value])
+const abbreviated = (text: string) => text.slice(0, placeholder.value.length)
+const displayed = computed(() => typed.value ?? abbreviated(value.value))
+const headingParts = computed(() => new Intl.DateTimeFormat(locale.value, {year:'numeric', month:'long', timeZone:'UTC'})
+  .formatToParts(page.value.toDate('UTC')).flatMap(part => {
+    if (part.type !== 'year' && part.type !== 'month') return []
+    const value = locale.value === 'en-US' ? part.value : part.value + (part.type === 'year' ? '年' : /月$/.test(part.value) ? '' : '月')
+    return [{type:part.type, value}]
+  }))
+
+function edit(event: Event) {
   if ((event as InputEvent).isComposing) return
-  const stamp = formatEntry(event.currentTarget as HTMLInputElement, mask)
-  if (mask === 'time') time.value = stamp
-  else value.value = stamp
+  acceptText(formatEntry(event.currentTarget as HTMLInputElement, entryMask.value))
+}
+function acceptText(text: string) {
+  original ??= value.value
+  typed.value = text
+  const stamp = resolveEntry(text)
+  if (!props.withTime && (!text || (stamp && !validation(stamp)))) value.value = stamp
+  const date = readDay(stamp.slice(0, 10))
+  if (date && open.value && !validation(stamp)) {
+    page.value = date
+    day.value = date
+    if (props.withTime) time.value = stamp.slice(11)
+  }
 }
 
 function readDay(text: string | undefined) {
@@ -117,50 +148,143 @@ const lower = computed(() => canonical(props.min))
 const upper = computed(() => canonical(props.max))
 const minDay = computed(() => readDay(lower.value.slice(0, 10)))
 const maxDay = computed(() => readDay(upper.value.slice(0, 10)))
+function periodEndpoint(first: DateValue, last: DateValue) {
+  if (minDay.value && last.compare(minDay.value) < 0) return last
+  if (maxDay.value && first.compare(maxDay.value) > 0) return first
+  if (props.rangeEdge === 'end') return maxDay.value && last.compare(maxDay.value) > 0 ? maxDay.value : last
+  return minDay.value && first.compare(minDay.value) < 0 ? minDay.value : first
+}
+function resolveEntry(text: string) {
+  if (precision.value === 'day') return canonical(text)
+  const first = readDay(text + (precision.value === 'year' ? '-01-01' : '-01'))
+  return first ? periodEndpoint(first, precision.value === 'year' ? endOfYear(first) : endOfMonth(first)).toString() : ''
+}
 function validation(text: string) {
   if (!text) return ''
   const stamp = canonical(text)
   if (!stamp) return t(props.withTime ? 'datePicker.invalidTime' : 'datePicker.invalid')
   return (lower.value && stamp < lower.value) || (upper.value && stamp > upper.value) ? t('datePicker.range') : ''
 }
-watchEffect(() => input.value?.setCustomValidity(validation(value.value)))
+function entryError() {
+  const stamp = typed.value === null ? value.value : resolveEntry(typed.value)
+  if (typed.value && !stamp) return t(props.withTime ? 'datePicker.invalidTime' : 'datePicker.invalid')
+  return validation(stamp)
+}
+watchEffect(() => input.value?.setCustomValidity(entryError()))
 function reportValidity() {
   if (!input.value) return true
-  input.value.setCustomValidity(validation(input.value.value))
+  input.value.setCustomValidity(entryError())
   return input.value.reportValidity()
 }
-defineExpose({ reportValidity })
+function validatedEntry() {
+  normalizeEntry()
+  return typed.value === null ? value.value : resolveEntry(typed.value)
+}
+defineExpose({ reportValidity, validatedEntry, openPicker })
 function normalizeEntry() {
-  const stamp = canonical(value.value)
-  if (stamp && stamp !== value.value) value.value = stamp
+  if (typed.value === null) return
+  const aligned = precision.value === 'day' ? alignCalendarDay(typed.value) : typed.value
+  const stamp = resolveEntry(aligned)
+  if (stamp) acceptText(abbreviated(stamp))
+  else if (aligned) {
+    typed.value = null
+    if (!props.withTime && original !== null) value.value = original
+  }
 }
 
 const candidate = computed(() => day.value?.toString() + 'T' + time.value)
-const draftError = computed(() => validation(candidate.value))
+const draftError = computed(() => typed.value !== null ? entryError() || (!typed.value ? t('datePicker.invalidTime') : '') : validation(candidate.value))
 function constrainTime() {
   const date = day.value?.toString()
   const proposed = canonical(candidate.value)
   if (date === minDay.value?.toString() && proposed < lower.value) time.value = lower.value.slice(11)
   if (date === maxDay.value?.toString() && proposed > upper.value) time.value = upper.value.slice(11)
 }
-function setOpen(next: boolean) {
-  if (next && props.disabled) return
-  if (next) {
-    readingTheme.value = input.value?.closest<HTMLElement>('[data-reading-theme]')?.dataset.readingTheme
-    const current = canonical(value.value)
-    const selected = readDay(current.slice(0, 10))
-    let initial: DateValue = selected ?? today(getLocalTimeZone())
-    if (minDay.value && initial.compare(minDay.value) < 0) initial = minDay.value
-    if (maxDay.value && initial.compare(maxDay.value) > 0) initial = maxDay.value
-    view.value = props.rangeEdge ? precision.value : 'day'
-    page.value = initial
-    day.value = props.withTime ? initial : selected
-    if (props.withTime) {
-      time.value = current.slice(11) || '00:00:00'
-      constrainTime()
-    }
+function bounded(date: DateValue) {
+  if (minDay.value && date.compare(minDay.value) < 0) return minDay.value
+  if (maxDay.value && date.compare(maxDay.value) > 0) return maxDay.value
+  return date
+}
+function showPicker(fromInput: boolean, anchor?: string) {
+  if (props.disabled || open.value) return
+  original ??= value.value
+  keepInputFocus = fromInput
+  skipRestore = returnToInput = false
+  readingTheme.value = input.value?.closest<HTMLElement>('[data-reading-theme]')?.dataset.readingTheme
+  const current = typed.value !== null ? resolveEntry(typed.value) : canonical(value.value)
+  const selected = readDay(current.slice(0, 10))
+  const initial = bounded(selected ?? readDay(anchor) ?? today(getLocalTimeZone()))
+  view.value = precision.value
+  page.value = initial
+  day.value = props.withTime ? initial : selected
+  if (props.withTime) {
+    time.value = current.slice(11) || '00:00:00'
+    constrainTime()
   }
-  open.value = next
+  open.value = true
+}
+function openPicker(anchor?: string, unit?: Granularity) {
+  if (props.rangeEdge && unit) precision.value = unit
+  showPicker(false, anchor)
+}
+function openFromField() { if (!restoringFocus) showPicker(true) }
+function setOpen(next: boolean) {
+  if (next) return showPicker(false)
+  if (!props.withTime) normalizeEntry()
+  if (!entryError() || props.withTime) typed.value = null
+  original = null
+  open.value = false
+}
+function cancelEdits() {
+  if (!props.withTime && original !== null) value.value = original
+  original = null
+  typed.value = null
+  returnToInput = keepInputFocus
+}
+function restoreFocus(event: Event) {
+  if (skipRestore || returnToInput) event.preventDefault()
+  if (returnToInput && !skipRestore) {
+    restoringFocus = true
+    input.value?.focus({preventScroll:true})
+    restoringFocus = false
+  }
+}
+function outside(event: Event) {
+  const target = event.target as HTMLElement | null
+  if (target === input.value || target?.closest('[data-date-confirm]')?.getAttribute('data-date-confirm') === props.id) event.preventDefault()
+}
+function fieldKey(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown' && event.altKey) {
+    event.preventDefault()
+    openPicker()
+    focusDay()
+    return
+  }
+  if (event.key === 'Escape' && open.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    cancelEdits()
+    open.value = false
+    return
+  }
+  if (event.key === 'Enter' && open.value) {
+    event.preventDefault()
+    normalizeEntry()
+    if (props.withTime) apply()
+    else if (!entryError()) commit(resolveEntry(displayed.value))
+    return
+  }
+  const target = event.currentTarget as HTMLInputElement
+  const before = displayed.value
+  const next = navigateDateSegment(event, entryMask.value, before, today(getLocalTimeZone()).toString())
+  if (next === undefined) return
+  const stamp = resolveEntry(next)
+  if (stamp && !validation(stamp)) acceptText(next)
+  else {
+    const start = target.selectionStart, end = target.selectionEnd
+    target.value = before
+    target.setSelectionRange(start, end)
+  }
 }
 watch(() => props.disabled, disabled => { if (disabled) open.value = false })
 function focusDay() {
@@ -176,32 +300,43 @@ function switchView(unit: Granularity) {
   focusDay()
 }
 function setPrecision(unit: Granularity) {
+  typed.value = null
   precision.value = props.rangeEdge ? unit : 'day'
   switchView(unit)
 }
 function choosePeriod(start: DateValue, end: DateValue) {
   // A partial month/year can still be selected up to the other range endpoint.
-  const first = minDay.value && start.compare(minDay.value) < 0 ? minDay.value : start
-  const last = maxDay.value && end.compare(maxDay.value) > 0 ? maxDay.value : end
   if (props.rangeEdge && view.value === precision.value) {
-    commit((props.rangeEdge === 'start' ? first : last).toString())
+    commit(periodEndpoint(start, end).toString())
   } else {
-    page.value = first
-    switchView(view.value === 'year' ? 'month' : 'day')
+    page.value = bounded(view.value === 'year' ? page.value.set({year:start.year}) : page.value.set({year:start.year, month:start.month}))
+    switchView(precision.value === 'month' ? 'month' : 'day')
   }
 }
 function chooseDay(next: DateValue | undefined) {
   if (!next) return
   day.value = next
-  if (props.withTime) constrainTime()
+  if (props.withTime) {
+    constrainTime()
+    typed.value = candidate.value
+  }
   else commit(next.toString())
 }
+function chooseTime(next: string) {
+  time.value = next
+  typed.value = candidate.value
+}
 function apply() {
-  if (!draftError.value) commit(canonical(candidate.value))
+  if (!draftError.value) commit(typed.value !== null ? resolveEntry(typed.value) : canonical(candidate.value))
 }
 function commit(text: string) {
   value.value = text
+  typed.value = null
+  original = null
+  returnToInput = keepInputFocus
+  skipRestore = Boolean(props.advanceOnPick && text)
   open.value = false
+  if (text) emit('picked', text, precision.value)
 }
 </script>
 
@@ -225,7 +360,8 @@ function commit(text: string) {
   background: var(--surface); color: var(--text); box-shadow: var(--shadow); transform-origin: var(--reka-popover-content-transform-origin);
   &[data-state='open'] { animation: date-reveal .18s ease-out; }
   button:disabled { color: var(--muted); opacity: .5; }
-  .date-header, .date-footer, .date-time-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .date-header, .date-footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .date-heading-parts { display: inline-flex; align-items: center; }
   .date-month { font-weight: 650; }
   .date-granularity { display: flex; gap: .15rem; padding: .18rem; margin-bottom: .35rem; border-radius: var(--radius); background: var(--background); }
   .date-granularity button { flex: 1; min-height: 2rem; color: var(--muted); font-size: .82rem; font-weight: 650; }
@@ -245,12 +381,14 @@ function commit(text: string) {
   .date-grid button[data-today]::after { position: absolute; bottom: .25rem; width: .23rem; height: .23rem; border-radius: 100%; background: currentColor; content: ''; }
   .date-grid button[data-selected] { background: var(--accent); color: var(--accent-contrast); }
   .date-grid button[data-outside-view]:enabled { color: var(--muted); }
-  .date-time-row, .date-footer { border-top: 1px solid var(--border); margin-top: .4rem; padding-top: .45rem; }
-  .date-time { width: 7rem; padding: .45rem; border: 1px solid var(--control-border); border-radius: var(--radius);
-    background: var(--surface); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; text-align: center; }
+  .date-footer { border-top: 1px solid var(--border); margin-top: .4rem; padding-top: .45rem; }
   .date-error { color: var(--danger); font-size: .8rem; margin-block: .35rem; }
   .date-footer button { min-height: 2.4rem; padding: .25rem .75rem; }
   .date-footer .date-apply { color: var(--accent-contrast); background: var(--accent); }
+}
+@media (min-width: 620px) {
+  .date-popover--time { width: min(34rem, calc(100vw - 16px)); }
+  .date-popover--time .date-panes { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: .8rem; }
 }
 @keyframes date-reveal { from { opacity: 0; translate: 0 -.3rem; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .date-popover[data-state='open'] { animation: none; } }

@@ -144,42 +144,32 @@ for (let i = 0; i < 6; i++) {
   faces.push([0, a, b], [a, a + 6, b + 6, b], [a + 6, a + 12, b + 12, b + 6], [a + 12, 19, b + 12])
 }
 
-// The inclusions are etched into the stone. Only their small parallax offset
-// changes with the lighting, so rasterize each cut once at twice model scale.
-const inclusionsBySurface = new WeakMap<Context, HTMLCanvasElement[]>()
-function inclusionTexture(ctx: Context, face: number) {
-  let textures = inclusionsBySurface.get(ctx)
-  if (!textures) {
-    textures = []
-    inclusionsBySurface.set(ctx, textures)
-  }
-  if (textures[face]) return textures[face]
-  const texture = document.createElement('canvas')
-  texture.width = 92 * 2
-  texture.height = 158 * 2
-  textures[face] = texture
-  const brush = texture.getContext('2d')
-  if (!brush) return texture
-  brush.setTransform(2, 0, 0, 2, 38 * 2, 78 * 2)
+// Four transparent mineral layers share the same parallax inside each cut.
+// Keep them as model-space paths, so a projected facet needs no extra texture.
+type Inclusions = { fine: Path2D; dark: Path2D; lightSheet: Path2D; darkSheet: Path2D }
+const inclusions: Inclusions[] = []
+function inclusionPaths(face: number) {
+  if (inclusions[face]) return inclusions[face]
+  const layers = { fine: new Path2D(), dark: new Path2D(), lightSheet: new Path2D(), darkSheet: new Path2D() }
   for (let k = 0; k < 49; k++) {
     const seed = k * 63 + face * 23
     const px = noise(seed + 11) * 72 - 36, py = noise(seed + 41) * 142 - 64
     const length = 2 + noise(seed + 17) * 15
-    brush.strokeStyle = k % 4 ? '#fff0df6e' : '#351d4a95'
-    brush.lineWidth = k % 4 ? .28 : .56
-    brush.beginPath()
-    brush.moveTo(px, py)
-    brush.lineTo(px + length * .36, py - length * .4)
-    brush.lineTo(px + length, py - length * .55 - noise(seed) * 3)
-    brush.stroke()
+    const vein = new Path2D()
+    vein.moveTo(px, py)
+    vein.lineTo(px + length * .36, py - length * .4)
+    vein.lineTo(px + length, py - length * .55 - noise(seed) * 3)
+    const stroke = k % 4 ? layers.fine : layers.dark
+    stroke.addPath(vein)
     if (k % 3 === 0) {
-      brush.lineTo(px + length * .32, py - length * .1)
-      brush.closePath()
-      brush.fillStyle = k % 2 ? '#eedced32' : '#50385c42'
-      brush.fill()
+      vein.lineTo(px + length * .32, py - length * .1)
+      vein.closePath()
+      const sheet = k % 2 ? layers.lightSheet : layers.darkSheet
+      sheet.addPath(vein)
     }
   }
-  return texture
+  inclusions[face] = layers
+  return layers
 }
 
 function bodyGradient(ctx: Context, level: number, flash: number) {
@@ -300,7 +290,20 @@ function drawGem(ctx: Context, x: number, y: number, size: number, tilt: number,
       ctx.fillStyle = facet
       segmentPath(ctx, [first, { x: middle.x + 4 * sin(i), y: middle.y + 6 }, last])
       ctx.fill()
-      ctx.drawImage(inclusionTexture(ctx, i), -38 + sin(normal) * .9, -78, 92, 158)
+      const veins = inclusionPaths(i)
+      ctx.save()
+      ctx.translate(sin(normal) * .9, 0)
+      ctx.strokeStyle = '#351d4a95'
+      ctx.lineWidth = .56
+      ctx.stroke(veins.dark)
+      ctx.strokeStyle = '#fff0df6e'
+      ctx.lineWidth = .28
+      ctx.stroke(veins.fine)
+      ctx.fillStyle = '#50385c42'
+      ctx.fill(veins.darkSheet)
+      ctx.fillStyle = '#eedced32'
+      ctx.fill(veins.lightSheet)
+      ctx.restore()
     }
     const streak = .15 + .67 * (.5 + .5 * sin(normal + light))
     ctx.fillStyle = palette ? palette.specular(streak, flash) : specularGradient(ctx, streak, flash)

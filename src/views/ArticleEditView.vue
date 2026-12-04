@@ -147,13 +147,13 @@
       </fieldset>
       <div v-if="publishMode === 'schedule'" class="editor-field schedule-box">
         <label for="article-publish-time">{{ t('editor.scheduleTime') }}</label>
-        <UiDateField ref="publishField" v-model="publishTime" id="article-publish-time" with-time
+        <UiDateField ref="publishField" v-model="publishTime" id="article-publish-time" with-time required
           :label="t('editor.scheduleTime')" :min="earliestPublishTime" aria-describedby="article-schedule-hint" />
         <p class="field-note" id="article-schedule-hint">{{ t('articleDraft.invalidSchedule') }}</p>
       </div>
       <template #footer>
         <button class="ui-button" type="button" @click="publishDialogVisible = false">{{ t('editor.cancel') }}</button>
-        <button class="ui-button ui-button--primary" type="button" :aria-busy="saving" :disabled="saving" @click="confirmPublish">{{ t('editor.confirmPublish') }}</button>
+        <button class="ui-button ui-button--primary" type="button" data-date-confirm="article-publish-time" :aria-busy="saving" :disabled="saving" @click="confirmPublish">{{ t('editor.confirmPublish') }}</button>
       </template>
     </UiDialog>
 
@@ -548,7 +548,7 @@ async function openPublishDialog() {
 
 function confirmPublish() {
   if (publishMode.value === 'schedule') {
-    const localTime = publishTime.value.replace(' ', 'T')
+    const localTime = publishField.value?.validatedEntry() ?? publishTime.value
     const v = validatePublishTime(localTime)
     if (!v.ok) {
       notify.warning(v.message)
