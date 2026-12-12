@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { buffer } from 'node:stream/consumers'
 import { promisify } from 'node:util'
 import { lockPath } from './deployment-lock.mjs'
 
@@ -25,7 +26,7 @@ export async function updateAssets(mode, target, {
   }
 
   if (mode === 'prepare') {
-    const bytes = await readFile(target)
+    const bytes = target
     state.manifestDigest = digest(bytes)
     for (const { path } of JSON.parse(bytes).files) {
       if (asset.test(path)) state.retired[path] = null
@@ -47,7 +48,7 @@ export async function updateAssets(mode, target, {
         delete state.retired[path]
       }
     }
-  } else throw new Error('Use prepare <manifest> or clean <sha>')
+  } else throw new Error('Use prepare with manifest on stdin or clean <sha>')
 
   const temp = ledger + '.tmp'
   await writeFile(temp, JSON.stringify(state))
@@ -55,5 +56,6 @@ export async function updateAssets(mode, target, {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await updateAssets(process.argv[2], process.argv[3])
+  const mode = process.argv[2]
+  await updateAssets(mode, mode === 'prepare' ? await buffer(process.stdin) : process.argv[3])
 }

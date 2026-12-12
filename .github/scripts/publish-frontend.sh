@@ -10,7 +10,7 @@ fi
 
 script_directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 node_bin=${NODE_BIN:-node}
-test -s "$BUNDLE"
+[[ -s "$BUNDLE" ]]
 "$node_bin" "$script_directory/release-attestation.mjs" dist "$RELEASE_SHA" "$GITHUB_RUN_ID" "$BUNDLE"
 
 mc alias set deploy http://localhost:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"

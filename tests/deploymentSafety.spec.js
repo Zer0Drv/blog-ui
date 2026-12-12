@@ -94,7 +94,7 @@ describe('延迟清理', () => {
     async function prepare(resource) {
       const files = [resource, shared, 'index.html', 'assets/static.html'].map(path => ({ path }))
       await writeFile(file, JSON.stringify({ sha, files }))
-      await updateAssets('prepare', file, { ledger, run })
+      await updateAssets('prepare', await readFile(file), { ledger, run })
     }
     const clean = now => updateAssets('clean', sha, { ledger, run, now })
     const removed = () => run.mock.calls.map(([, args]) => args).filter(args => args[0] === 'rm')
