@@ -10,21 +10,6 @@ name: CD
 on:
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'vite.config.*'
-      - 'index.html'
-      - '.github/workflows/cd.yml'
-      - '.github/workflows/ci.yml'
-      - '.github/scripts/**'
-      - '.gitattributes'
-      - 'tests/**'
-      - 'e2e/**'
-      - 'playwright.config.*'
-      - 'pnpm-workspace.yaml'
   workflow_dispatch:
     inputs:
       rollback_tag:
@@ -47,9 +32,16 @@ jobs:
       deploy: ${{ steps.flag.outputs.deploy }}
       rollback: ${{ steps.flag.outputs.rollback }}
     steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - name: 校验发布来源和输入
         id: flag
         env:
+          PUSH_BASE: ${{ github.event.before }}
           RELEASE_REF: ${{ github.ref }}
           EVENT_NAME: ${{ github.event_name }}
           MSG: ${{ github.event.head_commit.message }}
@@ -69,6 +61,18 @@ jobs:
           if [[ "$EVENT_NAME" == push && "${MSG,,}" == *'[skip cd]'* ]]; then
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             echo "检测到 [skip cd]：本次提交跳过部署"
+          elif [[ "$EVENT_NAME" == push ]]; then
+            # 即使仅改文档也运行完整 CI。按本次推送的全部差异决定是否发布。
+            if git diff --quiet "$PUSH_BASE" "$GITHUB_SHA" -- src/ public/ package.json pnpm-lock.yaml \
+              'vite.config.*' index.html .github/workflows/{ci,cd}.yml .github/scripts/ .gitattributes \
+              tests/ e2e/ 'playwright.config.*' pnpm-workspace.yaml; then
+              echo 'deploy=false' >> "$GITHUB_OUTPUT"
+            elif [[ $? == 1 ]]; then
+              echo 'deploy=true' >> "$GITHUB_OUTPUT"
+            else
+              echo '::error::无法确定推送的变更范围，禁止发布'
+              exit 1
+            fi
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
@@ -76,7 +80,7 @@ jobs:
   # 调用整个 CI，新增集成/E2E job 也必须成功后才允许消费产物。
   ci:
     needs: gate
-    if: needs.gate.outputs.deploy == 'true' && needs.gate.outputs.rollback == 'false'
+    if: needs.gate.outputs.rollback == 'false'
     uses: ./.github/workflows/ci.yml
 
   # ---- 阶段 2：自托管 runner（部署机）推送到 MinIO ----

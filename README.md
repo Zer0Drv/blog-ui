@@ -82,7 +82,10 @@
 **前置**：后端已在 `http://localhost:8082` 运行（见后端 README）。本地工具链：Node 24 + pnpm 12（CI 已对齐）。
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
+pnpm lint       # 全仓 ESLint 与 Vue 模板检查，警告也会失败
+pnpm typecheck  # TypeScript checkJs 校验核心纯函数
+pnpm format:check  # Prettier 渐进式格式检查，范围见下方说明
 pnpm dev        # 开发服务器，默认 http://localhost:5173（VITE_PORT 可覆盖）
 pnpm test       # Vitest 单测
 pnpm build      # 产物输出到 dist/
@@ -110,16 +113,16 @@ pnpm preview    # 预览构建产物
 ## 架构要点（#22 / #23 深化后）
 
 ### 会话体系
-- 角色常量收口于 `src/constants/roles.js`：`ROLES`（`ADMIN` / `AUTHOR` / `USER`，取值与后端
+- 角色常量收口于 `src/constants/roles.js`：`ROLES`（`SUPER_ADMIN` / `ADMIN` / `AUTHOR` / `USER`，取值与后端
   `User.role` 一致，普通用户是 `USER`）+ `ROLE_GROUPS.WRITERS`（写作者组）；router `meta.roles`
   与 auth store getter 共用同一来源。
 - auth store 的 `status` 是唯一会话状态机：`anonymous`（初始/未登录/登出）→ `pending`（探测中）→
   `authenticated` / `expired`；`_applyUser` 是唯一会话迁移点——`null→user` 建 WS、`user→null` 断 WS，
-  幂等；`fetchMe` 已降为纯取数（无任何副作用），login / logout / expireSession / ensureSession
-  全部经 `_applyUser`。
+  资料更新不重建连接，登出或切换用户后忽略迟到的资料刷新。
 - 路由守卫首次导航 `await ensureSession()` 恢复会话（幂等，401 视为未登录）。
 - 视图层经 `src/composables/useCurrentUser.js` 零样板读取当前用户（全部 computed 转发）；
-  契约：仅在守卫 resolve 后使用，禁止视图自行 `fetchMe` 补齐会话。
+  路由守卫完成后使用，视图不调用 `fetchMe`。资料保存广播事件由主布局统一响应，转移所有权后调用 `refreshProfile`。
+  除登录、OAuth 回调及二次验证外，ESLint 限制组件直接导入 auth store。
 - 401 反向注册：`http.js` 不 import store/router（防循环依赖），导出 `setUnauthorizedHandler`，
   由装配层 `main.js` 注册「`expireSession` + 跳登录页」回调。
 
@@ -133,6 +136,8 @@ pnpm preview    # 预览构建产物
   主动断开不重连。
 
 ### 编辑器页拆分
+- 文章编辑页管理工作稿状态、校验和保存，`ArticleEditToolbar` 通过事件提交操作，
+  `ArticleEditPreviewDialog` 与 `ArticleEditComparisonDialog` 分别展示工作稿预览和本地/远端对比。
 - `src/utils/articleEdit.js`：编辑器页纯逻辑下沉（不依赖 Vue / Element Plus，全部可直测）——
   校验、草稿解析与恢复判定、自动保存请求体、定时发布校验、权限预检、表单状态映射等。
 - `src/composables/useArticleAutosave.js`：30s 防抖自动保存，单个在途请求，后续到点修改合并为最新快照串行发送；
@@ -154,22 +159,21 @@ pnpm preview    # 预览构建产物
 
 ```
 src/
-├── main.js                 应用入口 / 装配层：注册 401 出口回调（expireSession + SPA 内跳登录）；
-│                           引入 src/lib/mdEditorConfig.js 完成编辑器扩展注入
+├── main.js                 应用入口，注册 401 回调、引入全局样式
 ├── App.vue
-├── api/                    16 个模块：http/captcha/user/article/comment/interaction/social/
-│                           message/notification/attachment/browse/site/tag/category/upload/admin
+├── styles/base.css         基础样式、--blog-* 间距和主色、Element Plus 主题变量
+├── api/                    23 个接口模块，按业务领域划分
 │   ├── http.js             axios 实例：baseURL '/api'、withCredentials 携带 Cookie、统一拆 Result、
 │   │                       业务错误 reject 的 Error 上挂 e.code；401 出口经 setUnauthorizedHandler
 │   │                       反向注册（本层不 import store/router，防循环依赖）
 │   └── captcha.js          图形验证码（required 预检 + 取图），导出 CAPTCHA_REQUIRED_CODE
 ├── constants/
-│   └── roles.js            ROLES（ADMIN/AUTHOR/USER）+ ROLE_GROUPS.WRITERS，router 与 store 共用
-├── composables/
+│   └── roles.js            ROLES（SUPER_ADMIN/ADMIN/AUTHOR/USER）+ ROLE_GROUPS.WRITERS，router 与 store 共用
+├── composables/            8 个组合函数，含下列常用模块
 │   ├── useCurrentUser.js       视图读当前用户的零样板入口（computed 转发 auth store）
 │   ├── useRealtimeTopic.js     WS 订阅 + 断线轮询兜底惯用法（fallback/always、pauseWhenHidden）
 │   ├── useArticleAutosave.js   自动保存状态机（clean/pending/saving/dirtyIdle，卸载补存）
-│   ├── useSiteConfig.js        公开站点配置（sessionStorage 缓存 + 去重）
+│   ├── useSiteConfig.js        公开站点配置（内存缓存与跨标签页更新）
 │   └── useDocumentTitle.js     页签标题（meta.title + 动态页覆盖）
 ├── lib/
 │   └── mdEditorConfig.js   md-editor-v3 扩展自托管：bundle 内注入 highlight.js/katex/mermaid
@@ -178,7 +182,7 @@ src/
 │   ├── articleEdit.js      编辑器页纯函数集（校验/草稿/定时发布/表单映射，零依赖可直测）
 │   ├── sanitize.js         DOMPurify 统一 HTML 消毒入口
 │   └── profileSync.js / unreadSync.js  资料变更 / 未读数跨组件同步事件
-├── components/
+├── components/             18 个 Vue 组件，下列为部分示例
 │   ├── AttachmentPicker.vue      附件库选择器（封面等场景）
 │   ├── CaptchaInput.vue          图形验证码（图片点击刷新，v-model 暴露 captchaId/captchaCode）
 │   ├── CommentSection.vue        评论（楼中楼、双排序、@、限流出验证码）
@@ -192,28 +196,29 @@ src/
 ├── stores/
 │   ├── auth.js             会话状态机 status + 唯一迁移点 _applyUser；login/register/OAuth 兑换/logout
 │   └── realtime.js         WebSocket 连接管理：on/off 事件订阅、指数退避重连、主动断开不重连
-└── views/                  15 个页面 + admin/ 7 个子页
-    ├── HomeView / ArticleDetailView / ArticleEditView / ArchivesView / SearchView
-    ├── LoginView / OAuthCallbackView（GitHub OAuth 回跳）
-    ├── MyArticlesView / MyFavoritesView / AttachmentsView / FeedView / UserProfileView
-    ├── MessagesView（私信）/ NotificationsView（通知中心）
-    ├── SettingsView        个人设置：资料编辑 + 修改密码 + 通知偏好
-    └── admin/              dashboard、文章、评论、敏感词、标签分类、用户、站点设置
+└── views/                  23 个前台页面，含自定义页面、专栏、搜索与账号设置
+    └── admin/              13 个后台页面与内容统计面板 ContentAnalyticsPanel
 ```
 
 ## 测试与 CI/CD
+
+`pnpm lint` 覆盖源代码、测试及工作流脚本。每处 Vue `v-html` 都需在模板旁说明消毒入口，
+新增未审查的渲染会触发错误。`pnpm typecheck` 使用 `jsconfig.json`，检查角色常量、文章编辑、
+文章路径与统计导出逻辑。Vite、Vitest 与编辑器共用 `@/` 指向 `src/` 的约定。
+`pnpm format:check` 首批覆盖静态检查配置、基础样式、当前用户组合函数、编辑页拆出的组件，
+以及专栏编辑、二次验证设置、管理员处置界面。其他文件编辑时沿用同一 Prettier 配置，按模块纳入检查。
 
 - `pnpm test` 跑 Vitest（页面测试使用 jsdom，发布门禁使用 Node 环境），数量与结果见对应提交的 [CI 报告](https://github.com/Zer0Drv/blog-ui/actions/workflows/ci.yml)，覆盖 api 层
   （http 拆包/验证码/上传/附件/导入导出等）、utils 纯函数集（articleEdit/sanitize/同步事件）、
   composables（useArticleAutosave / useRealtimeTopic / useCurrentUser）、stores（auth/realtime）、
   router 守卫与页签标题、布局及关键组件/页面（CaptchaInput、CommentSection、LoginView 等）。
-- CI（`.github/workflows/ci.yml`）：push/PR 到 main 触发，**Node 24 + pnpm 12**（与本地工具链对齐，
+- CI（`.github/workflows/ci.yml`）：面向 main 的 PR 直接运行，main 推送由 CD 调用一次，**Node 24 + pnpm 12**（与本地工具链对齐，
   Node 20 已 EOL），`pnpm install --frozen-lockfile` 严格模式（lockfile 未同步直接失败），
-  随后依次 `pnpm test`、`pnpm build`。
+  随后执行 lint、类型与格式检查、`pnpm test` 和 `pnpm build`。
 - 真实浏览器：[Playwright E2E](docs/browser-e2e.md) 运行真实前后端及隔离 MySQL/Redis/MinIO，覆盖登录、编辑/自动保存/刷新恢复、导入路由、附件、权限和断网保护；两仓完整 CI/CD 均等待该必需 job，失败日志/截图/trace 保留 7 天。
 - 性能测量：[生产页面基线](docs/performance-baseline.md) 固定网络/CPU/样例文章，记录首页、文章页、编辑页各三次冷缓存的 JS/CSS 压缩估算、请求、LCP/CLS 与实验室交互延迟；CI 原始报告保留 90 天，不冒充真实用户 INP。
-- CD（`.github/workflows/cd.yml`）：push main 触发（按 `src/`、`package.json` 等路径过滤，
-  提交信息带 `[skip cd]` 可跳过）：复用同一 SHA 的完整 CI/test/build → production 审批 → 自托管 runner 校验产物提交及文件校验和后同步到部署机
+- CD（`.github/workflows/cd.yml`）：push main 触发完整 CI。仅文档等非发布路径变动或提交信息带 `[skip cd]` 时跳过部署。
+  对需要部署的提交，production 审批后由自托管 runner 校验同一次 CI 的产物提交和文件校验和，随后同步到部署机
   MinIO `blog-frontend` 桶（Nginx 网关边缘缓存直出，`index.html` no-cache 即时生效）。
   **版本归档**：每次发布把 dist 快照到 `blog-frontend-releases/sha-<8位>/`（独立桶，不回删）。
   **回滚**：Actions → CD → Run workflow 填 `rollback_tag` —— 跳过构建，校验归档存在后

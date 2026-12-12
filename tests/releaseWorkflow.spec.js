@@ -48,11 +48,11 @@ async function shell(script, directory, environment = {}) {
 function jobSection(workflow, name) {
   const section = workflow.split(new RegExp(`^  ${name}:\\r?$`, 'm'))[1]
   expect(section, `missing job ${name}`).toBeDefined()
-  return section.split(/^  [\w-]+:\r?$/m)[0]
+  return section.split(/^ {2}[\w-]+:\r?$/m)[0]
 }
 
 function stepContaining(section, text) {
-  const step = section.split(/^      - name:/m).find(value => value.includes(text))
+  const step = section.split(/^ {6}- name:/m).find(value => value.includes(text))
   expect(step, `missing step containing ${text}`).toBeDefined()
   return step
 }
@@ -130,7 +130,8 @@ describe.skipIf(process.platform === 'win32' && !existsSync(bash))('actual workf
   ])('gates %s %s %s %s', async (ref, event, message, tag, status, deploy, rollback) => {
     const { directory } = await fixture()
     const output = join(directory, 'outputs')
-    const result = await shell(await gateScript(), directory, {
+    const result = await shell(`git() { return 1; }
+${await gateScript()}`, directory, {
       RELEASE_REF: ref, EVENT_NAME: event, MSG: message, ROLLBACK_TAG: tag, GITHUB_OUTPUT: output.replaceAll('\\', '/')
     })
     expect(result.status, result.stderr || result.stdout).toBe(status)
@@ -139,6 +140,28 @@ describe.skipIf(process.platform === 'win32' && !existsSync(bash))('actual workf
       expect(flags).toContain(`deploy=${deploy}\n`)
       expect(flags).toContain(`rollback=${rollback}\n`)
     } else expect(existsSync(output)).toBe(false)
+  })
+
+  it.each([
+    [0, 0, 'false'], // 未触及发布路径
+    [1, 0, 'true'], // 有发布变更
+    [128, 1, null] // 比较失败不得发布
+  ])('按推送前后两次提交的差异判定发布，git diff 返回 %s', async (diffStatus, status, deploy) => {
+    const { directory } = await fixture()
+    const output = join(directory, 'outputs')
+    const git = `git() {
+      [[ "$1" == diff && "$2" == --quiet && "$3" == previous && "$4" == current ]] || exit 3
+      [[ " $* " == *" src/ "* && " $* " == *" package.json "* ]] || exit 4
+      return ${diffStatus}
+    }`
+    const result = await shell(`${git}\n${await gateScript()}`, directory, {
+      RELEASE_REF: 'refs/heads/main', EVENT_NAME: 'push', GITHUB_OUTPUT: output.replaceAll('\\', '/'),
+      PUSH_BASE: 'previous', GITHUB_SHA: 'current', MSG: '', ROLLBACK_TAG: ''
+    })
+    expect(result.status, result.stderr || result.stdout).toBe(status)
+    const flags = await readFile(output, 'utf8')
+    if (deploy === null) expect(flags).not.toContain('deploy=')
+    else expect(flags).toContain(`deploy=${deploy}`)
   })
 
   it('transfers the exact smoke report to the hosted runner and rejects a missing payload', async () => {
@@ -199,6 +222,12 @@ it('requires the whole same-commit CI and production approval before consuming i
   const cd = await readFile(join(root, '.github/workflows/cd.yml'), 'utf8')
   const ci = await readFile(join(root, '.github/workflows/ci.yml'), 'utf8')
   expect(ci).toContain('  workflow_call:')
+  expect(ci).toContain('  pull_request:')
+  expect(ci).not.toContain('  push:')
+  expect(cd).toContain('  push:')
+  expect(cd).not.toContain('    paths:')
+  expect(jobSection(cd, 'ci')).toContain("if: needs.gate.outputs.rollback == 'false'")
+  expect(jobSection(cd, 'ci')).not.toContain('outputs.deploy')
   expect(jobSection(cd, 'ci')).toContain('uses: ./.github/workflows/ci.yml')
   expect(ci).toContain('value: ${{ jobs.build.outputs.artifact }}')
   const deploy = jobSection(cd, 'deploy')
@@ -211,8 +240,8 @@ it('requires the whole same-commit CI and production approval before consuming i
   expect(deploy).toContain('ref: ${{ github.sha }}')
   expect(ci).toContain('ref: ${{ github.sha }}')
   expect(ci).not.toContain('continue-on-error:')
-  expect(jobSection(ci, 'build')).not.toMatch(/^    if:/m)
-  for (const command of ['pnpm install --frozen-lockfile', 'pnpm test', 'pnpm run build', 'test "$(git rev-parse HEAD)" = "$RELEASE_SHA"']) {
+  expect(jobSection(ci, 'build')).not.toMatch(/^ {4}if:/m)
+  for (const command of ['pnpm install --frozen-lockfile', 'pnpm lint', 'pnpm typecheck', 'pnpm format:check', 'pnpm test', 'pnpm run build', 'test "$(git rev-parse HEAD)" = "$RELEASE_SHA"']) {
     const step = ci.split(/\r?\n\s+- name:/).find(value => value.includes(command))
     expect(step).toBeDefined()
     expect(step).not.toMatch(/^\s+if:/m)
@@ -256,7 +285,7 @@ it('uploads smoke evidence independently from production and requires it after a
 it('includes real browser E2E in complete reusable CI without optional execution', async () => {
   const ci = await readFile(join(root, '.github/workflows/ci.yml'), 'utf8')
   const e2e = jobSection(ci, 'browser-e2e')
-  expect(e2e).not.toMatch(/^    if:/m)
+  expect(e2e).not.toMatch(/^ {4}if:/m)
   expect(e2e).not.toContain('continue-on-error:')
   expect(e2e).toContain('repository: Zer0Drv/blog')
   expect(e2e).toMatch(/ref: [a-f0-9]{40}/)

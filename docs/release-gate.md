@@ -4,7 +4,7 @@
 
 CD 依赖顺序是 `gate → ci → deploy`。`ci` 调用同一提交中的完整 `.github/workflows/ci.yml`，保留 Node 24 / pnpm 12、锁文件严格安装、全量测试、生产构建和产物上传。新增集成/E2E job 放入该 CI 后，也必须完成，调用方才会得到成功结果。不要给必需 job/测试步骤添加条件跳过或 `continue-on-error`。
 
-CI checkout 固定 `github.sha`，测试和构建成功后再次核对 HEAD，生成 `release.json`，记录完整提交 SHA、工作流链接、全部文件的大小与 SHA-256。只有这些步骤完成且上传成功后，才能正常部署。CD 消费同一次调用的 `frontend-dist-<完整 SHA>` artifact，提交不一致、CI 仍在运行/失败/取消/跳过、缺少产物均不放行。独立 push/PR CI 继续保留；因此 main 正常发布仍会有独立 CI 与发布专用 CI 两次运行，与原来 CI/CD 各做 test/build 的成本接近。
+CI checkout 固定 `github.sha`，测试和构建成功后再次核对 HEAD，生成 `release.json`，记录完整提交 SHA、工作流链接、全部文件的大小与 SHA-256。只有这些步骤完成且上传成功后，才能正常部署。CD 消费同一次调用的 `frontend-dist-<完整 SHA>` artifact，提交不一致、CI 仍在运行/失败/取消/跳过、缺少产物均不放行。PR 独立运行 CI。推送到 main 只触发 CD，由 CD 调用一次完整 CI。发布门控用 git diff 比较本次推送前后的提交，未触及发布路径时只执行 CI。
 
 部署使用 `production` 环境原有审批。审批后取得同提交的校验脚本与该次调用的产物，在按 run ID/attempt 区分的临时目录中校验，避免自托管 runner 上的旧文件混入。文件缺失/多出/修改、目录链接、清单格式或 SHA 不匹配时，在配置 MinIO 或写入桶之前失败。有效产物仍先 `mc cp` 归档至 `blog-frontend-releases/sha-<8位>/dist/`，再 mirror 到线上桶；归档失败不继续更新线上桶。
 
@@ -12,7 +12,7 @@ GitHub artifact 保留 90 天，PR CI 也执行清单生成和上传，以便在
 
 ## 手动运行与回滚
 
-手动发布与回滚只允许选择 main。push 消息中的 `[skip cd]`（大小写不敏感）继续跳过 CD，独立 CI 照跑；显式手动运行不继承跳过标记。`rollback_tag` 只接受 `sha-` 加 8 位小写十六进制标识，避免把任意分支或路径当作归档。
+手动发布与回滚只允许选择 main。push 消息中的 `[skip cd]`（大小写不敏感）跳过部署，完整 CI 照跑；显式手动运行不继承跳过标记。`rollback_tag` 只接受 `sha-` 加 8 位小写十六进制标识，避免把任意分支或路径当作归档。
 
 回滚保留已有行为：跳过当前 CI/重建，在 production 审批后检查历史归档非空，再恢复到线上桶。旧归档没有清单也仍可使用，本次没有更改其目录布局和 `mc cp` 语义。历史产物认证、完整性强校验、非原子恢复过程和回滚后的网关业务冒烟继续由 #58 跟踪；操作者仍须核对目标归档的历史 CI/CD、后端兼容性与回滚时机。
 
