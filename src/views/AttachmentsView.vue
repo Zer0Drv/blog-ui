@@ -3,23 +3,24 @@
     <el-card>
       <template #header>
         <div class="header">
-          <span>附件库</span>
+          <h1>附件库</h1>
           <div class="header-right">
             <el-input
               v-model="keyword"
               placeholder="按文件名搜索"
               clearable
-              style="width: 200px"
+              aria-label="按文件名搜索"
               @keyup.enter="onFilter"
               @clear="onFilter"
             />
             <el-button @click="onFilter">搜索</el-button>
             <el-upload
+              :disabled="uploading"
               :show-file-list="false"
               accept="image/jpeg,image/png,image/gif,image/webp"
               :http-request="onUpload"
             >
-              <el-button type="primary" :loading="uploading">上传图片</el-button>
+              <span class="upload-label">{{ uploading ? '上传中…' : '上传图片' }}</span>
             </el-upload>
           </div>
         </div>
@@ -32,22 +33,27 @@
             <span>分组</span>
             <el-button size="small" link type="primary" @click="onCreateGroup">新建</el-button>
           </div>
-          <div
-            class="group-item"
+          <button
+            type="button"
+            class="group-item group-filter"
             :class="{ active: groupId === null }"
+            :aria-pressed="groupId === null"
             @click="onPickGroup(null)"
-          >全部</div>
+          >全部</button>
           <div
             v-for="g in groups"
             :key="g.id"
             class="group-item"
             :class="{ active: groupId === g.id }"
-            @click="onPickGroup(g.id)"
           >
-            <span class="group-name" :title="g.name">{{ g.name }}</span>
-            <span class="group-count">{{ g.count }}</span>
+            <button type="button" class="group-filter" :aria-pressed="groupId === g.id" @click="onPickGroup(g.id)">
+              <span class="group-name" :title="g.name">{{ g.name }}</span>
+              <span class="group-count">{{ g.count }}</span>
+            </button>
             <el-dropdown trigger="click" @command="cmd => onGroupCommand(cmd, g)">
-              <el-icon class="group-more" @click.stop><MoreFilled /></el-icon>
+              <button type="button" class="group-more" :aria-label="`管理分组：${g.name}`">
+                <el-icon><MoreFilled /></el-icon>
+              </button>
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="rename">重命名</el-dropdown-item>
@@ -70,6 +76,7 @@
               :body-style="{ padding: '8px' }"
             >
               <el-image
+                :alt="item.filename || '附件图片'"
                 :src="resolveUploadUrl(item.url)"
                 fit="cover"
                 lazy
@@ -101,6 +108,7 @@
             <el-pagination
               v-model:current-page="page"
               :page-size="24"
+              :pager-count="5"
               :total="total"
               layout="total, prev, pager, next"
               background
@@ -278,11 +286,13 @@ onMounted(() => {
 </script>
 
 <style scoped>
+h1 { margin: 0; font-size: 20px; }
 .header {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
+.header-right :deep(.el-input) { width: 200px; }
 .header-right {
   display: flex;
   gap: 10px;
@@ -303,7 +313,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
   margin-bottom: 6px;
 }
@@ -311,9 +321,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 8px;
   border-radius: 4px;
-  cursor: pointer;
   font-size: 14px;
 }
 .group-item:hover {
@@ -321,7 +329,7 @@ onMounted(() => {
 }
 .group-item.active {
   background: #ecf5ff;
-  color: #409eff;
+  color: #2865a4;
 }
 .group-name {
   flex: 1;
@@ -330,15 +338,35 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 .group-count {
-  color: #909399;
+  color: #606266;
   font-size: 12px;
 }
+.group-filter, .group-more {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.group-filter {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
 .group-more {
-  visibility: hidden;
+  display: grid;
+  place-items: center;
+  color: #2865a4;
+  min-width: 36px;
+  min-height: 36px;
 }
-.group-item:hover .group-more {
-  visibility: visible;
-}
+.group-item:focus-within { background: #ecf5ff; }
+
 .grid-wrap {
   flex: 1;
   min-width: 0;
@@ -375,5 +403,20 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+@media (max-width: 768px) {
+  .header, .header-right { flex-wrap: wrap; gap: 10px; }
+  .header-right, .header-right :deep(.el-input), .grid-wrap { width: 100%; }
+  .header-right :deep(.el-upload) { min-height: 32px; }
+  .body { flex-direction: column; }
+  .groups { width: 100%; padding-right: 0; border: 0; }
+  .group-more, .group-filter { min-height: 44px; }
+  .group-more { min-width: 44px; }
+  .grid-item { width: 100%; }
+  .grid-img { width: 100%; height: 150px; }
+  .grid-ops { flex-wrap: wrap; }
+  .pager :deep(.el-pagination) { flex-wrap: wrap; justify-content: center; gap: 8px 0; }
+  .pager :deep(.el-pagination__total) { flex-basis: 100%; justify-content: center; }
+  .pager :deep(.el-pagination button), .pager :deep(.el-pager li) { margin: 0 2px; min-width: 28px; }
 }
 </style>

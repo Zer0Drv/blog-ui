@@ -1,6 +1,6 @@
 <template>
   <div class="my-favorites">
-    <h2 class="page-title">我的收藏</h2>
+    <h1 class="page-title">我的收藏</h1>
     <el-skeleton v-if="loading" :rows="6" animated />
     <template v-else>
       <el-empty v-if="!articles.length" description="暂无收藏的文章" />
@@ -10,13 +10,17 @@
         class="article-card"
         :class="{ 'is-offline': a.visible === false }"
         shadow="hover"
-        @click="onCardClick(a)"
       >
         <el-tag v-if="a.visible === false" type="info" size="small" class="offline-badge">已下架</el-tag>
         <div class="card-body">
-          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" alt="cover" />
+          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" :alt="`《${a.title}》封面`" />
           <div class="info">
-            <h3 class="title">{{ a.title }}</h3>
+            <h2 class="title">
+              <button v-if="a.visible === false" class="article-link offline-title" :aria-label="`${a.title}（已下架）`" type="button" @click="ElMessage.warning('文章已下架')">
+                {{ a.title }}
+              </button>
+              <router-link v-else :to="articlePath(a)" class="article-link">{{ a.title }}</router-link>
+            </h2>
             <p class="summary">{{ a.summary }}</p>
             <div class="meta">
               <span>{{ a.author?.nickname || a.author?.username }}</span>
@@ -49,13 +53,10 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { pageMyFavorites } from '../api/interaction'
 import { articlePath } from '../utils/articleLink'
 import { resolveUploadUrl } from '../api/upload'
-
-const router = useRouter()
 
 const articles = ref([])
 const total = ref(0)
@@ -79,19 +80,6 @@ function onSizeChange() {
   load()
 }
 
-// 已下架/定时中（visible === false）的文章保留展示但不可进入详情
-function onCardClick(a) {
-  if (a.visible === false) {
-    ElMessage.warning('文章已下架')
-    return
-  }
-  goDetail(a)
-}
-
-function goDetail(article) {
-  router.push(articlePath(article))
-}
-
 function formatTime(t) {
   return t ? String(t).replace('T', ' ').slice(0, 16) : ''
 }
@@ -101,6 +89,7 @@ onMounted(load)
 
 <style scoped>
 .page-title {
+  font-size: 24px;
   margin: 0 0 16px;
   color: #303133;
 }
@@ -110,6 +99,7 @@ onMounted(load)
   cursor: pointer;
 }
 /* 已下架：内容灰化 + 不可点（角标保持实色可读） */
+.offline-title { border: 0; padding: 0; background: none; font: inherit; text-align: left; }
 .article-card.is-offline {
   cursor: default;
 }
@@ -146,7 +136,7 @@ onMounted(load)
 }
 .summary {
   margin: 0 0 10px;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -157,7 +147,7 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
   flex-wrap: wrap;
 }

@@ -3,7 +3,7 @@
     <el-card>
       <template #header>
         <div class="header">
-          <span class="title">通知中心</span>
+          <h1 class="title">通知中心</h1>
           <el-button
             size="small"
             type="primary"
@@ -22,26 +22,27 @@
       <el-skeleton v-if="loading" :rows="6" animated />
       <template v-else>
         <el-empty v-if="!items.length" description="暂无通知" />
-        <div
+        <button
+          type="button"
           v-for="n in items"
           :key="n.id"
           class="notify-item"
           :class="{ unread: !n.readFlag }"
           @click="onClick(n)"
         >
-          <el-avatar :size="36" :src="resolveUploadUrl(n.actor?.avatar) || undefined">
+          <el-avatar aria-hidden="true" :size="36" :src="resolveUploadUrl(n.actor?.avatar) || undefined">
             {{ (n.actor?.nickname || n.actor?.username || '系')[0] }}
           </el-avatar>
-          <div class="notify-body">
-            <div class="notify-line">
+          <span class="notify-body">
+            <span class="notify-line">
               <span class="actor">{{ n.actor?.nickname || n.actor?.username || '系统' }}</span>
               <span class="action">{{ actionText(n.type) }}</span>
-              <span v-if="!n.readFlag" class="dot" />
-            </div>
-            <div v-if="n.summary" class="summary">{{ n.summary }}</div>
-            <div class="time">{{ formatTime(n.createTime) }}</div>
-          </div>
-        </div>
+              <span v-if="!n.readFlag" class="dot"><span class="sr-only">未读</span></span>
+            </span>
+            <span v-if="n.summary" class="summary">{{ n.summary }}</span>
+            <span class="time">{{ formatTime(n.createTime) }}</span>
+          </span>
+        </button>
         <div class="pager">
           <el-pagination
             v-model:current-page="page"
@@ -196,10 +197,17 @@ onUnmounted(() => {
   align-items: center;
 }
 .title {
+  margin: 0;
+  font-size: 20px;
   font-weight: 600;
   color: #303133;
 }
 .notify-item {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
   display: flex;
   gap: 12px;
   padding: 14px 12px;
@@ -241,16 +249,18 @@ onUnmounted(() => {
   margin-left: auto;
 }
 .summary {
+  display: block;
   margin-top: 4px;
-  color: #909399;
+  color: #515760;
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .time {
+  display: block;
   margin-top: 4px;
-  color: #c0c4cc;
+  color: #515760;
   font-size: 12px;
 }
 .pager {

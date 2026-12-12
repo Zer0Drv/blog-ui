@@ -64,7 +64,7 @@ describe('NotificationsView 已读后未读徽标同步', () => {
   it('点击未读通知标记已读成功后广播 unread-changed', async () => {
     const { wrapper } = mountView()
     await flushPromises()
-    expect(wrapper.findAll('.notify-item').length).toBe(2)
+    expect(wrapper.findAll('button.notify-item').length).toBe(2)
 
     await wrapper.findAll('.notify-item')[0].trigger('click')
     await flushPromises()

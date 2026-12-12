@@ -1,10 +1,12 @@
 <template>
   <div class="home">
+    <h1 class="sr-only">最新文章</h1>
     <div class="main-col">
       <el-input
         v-model="keyword"
         class="search"
         placeholder="搜索标题 / 摘要"
+        aria-label="搜索标题或摘要"
         clearable
         @keyup.enter="onSearch"
         @clear="onSearch"
@@ -22,26 +24,25 @@
           :key="a.id"
           class="article-card"
           shadow="hover"
-          @click="goDetail(a)"
         >
           <div class="card-body">
-            <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" alt="cover" />
+            <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" :alt="`《${a.title}》封面`" />
             <div class="info">
-              <h3 class="title">
+              <h2 class="title">
                 <el-tag v-if="Number(a.isTop) === 1" type="danger" size="small" class="top-tag">置顶</el-tag>
-                {{ a.title }}
-              </h3>
+                <router-link :to="articlePath(a)" class="article-link">{{ a.title }}</router-link>
+              </h2>
               <p class="summary">{{ a.summary }}</p>
               <div class="meta">
                 <span>{{ a.author?.nickname || a.author?.username }}</span>
                 <span>{{ formatTime(a.publishTime || a.createTime) }}</span>
-                <el-tag
+                <button
+                  type="button"
                   v-for="t in a.tags || []"
                   :key="t.id"
-                  size="small"
                   class="tag"
                   @click.stop="onTagFilter(t.id)"
-                >{{ t.name }}</el-tag>
+                >{{ t.name }}</button>
               </div>
             </div>
           </div>
@@ -112,14 +113,11 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { pageArticles } from '../api/article'
 import { articlePath } from '../utils/articleLink'
 import { listCategories } from '../api/category'
 import { listTags } from '../api/tag'
 import { resolveUploadUrl } from '../api/upload'
-
-const router = useRouter()
 
 const articles = ref([])
 const total = ref(0)
@@ -171,10 +169,6 @@ function onCategoryFilter(id) {
   load()
 }
 
-function goDetail(article) {
-  router.push(articlePath(article))
-}
-
 function formatTime(t) {
   return t ? String(t).replace('T', ' ').slice(0, 16) : ''
 }
@@ -201,6 +195,7 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 .article-card {
+  position: relative;
   margin-bottom: 14px;
   cursor: pointer;
 }
@@ -245,6 +240,12 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 .tag {
+  position: relative;
+  padding: 3px 6px;
+  border: 1px solid #c6e2ff;
+  background: #ecf5ff;
+  color: #2865a4;
+  border-radius: 4px;
   cursor: pointer;
 }
 .author {

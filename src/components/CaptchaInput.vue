@@ -3,19 +3,15 @@
     <el-input
       :model-value="modelValue.captchaCode"
       placeholder="请输入图中字符"
+      aria-label="图形验证码"
       maxlength="8"
       class="captcha-field"
       @update:model-value="onCodeInput"
     />
-    <img
-      v-if="image"
-      class="captcha-img"
-      :src="image"
-      alt="图形验证码"
-      title="看不清？点击刷新"
-      @click="refresh"
-    />
-    <div v-else class="captcha-img captcha-placeholder" @click="refresh">点击加载</div>
+    <button type="button" class="captcha-refresh" aria-label="刷新图形验证码" title="看不清？点击刷新" @click="refresh">
+      <img v-if="image" class="captcha-img" :src="image" alt="图形验证码" />
+      <span v-else class="captcha-img captcha-placeholder">点击加载</span>
+    </button>
   </div>
 </template>
 
@@ -62,7 +58,13 @@ defineExpose({ refresh })
 .captcha-field {
   flex: 1;
 }
+.captcha-refresh {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
 .captcha-img {
+  display: block;
   height: 32px;
   width: 96px;
   flex-shrink: 0;
@@ -76,7 +78,7 @@ defineExpose({ refresh })
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
   user-select: none;
 }

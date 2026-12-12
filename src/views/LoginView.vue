@@ -1,7 +1,7 @@
 <template>
   <div class="login-wrap">
     <el-card class="login-card">
-      <h2 class="title">Blog</h2>
+      <h1 class="title">Blog</h1>
       <el-tabs v-model="tab" stretch>
         <el-tab-pane label="登录" name="login">
           <el-form :model="loginForm" label-position="top" @submit.prevent>
@@ -282,8 +282,11 @@ async function onResetPassword() {
 }
 .login-card {
   width: 400px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
 }
 .title {
+  font-size: 24px;
   text-align: center;
   margin: 0 0 12px;
 }

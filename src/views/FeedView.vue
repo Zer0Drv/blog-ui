@@ -1,6 +1,6 @@
 <template>
   <div class="feed">
-    <h3 class="section-title">关注动态</h3>
+    <h1 class="section-title">关注动态</h1>
     <el-skeleton v-if="loading" :rows="6" animated />
     <template v-else>
       <el-empty v-if="!articles.length" description="还没有关注任何人，去发现感兴趣的作者吧" />
@@ -9,18 +9,17 @@
         :key="a.id"
         class="article-card"
         shadow="hover"
-        @click="router.push(articlePath(a))"
       >
         <div class="card-body">
-          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" alt="cover" />
+          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" :alt="`《${a.title}》封面`" />
           <div class="info">
-            <h3 class="title">{{ a.title }}</h3>
+            <h2 class="title"><router-link :to="articlePath(a)" class="article-link">{{ a.title }}</router-link></h2>
             <p class="summary">{{ a.summary }}</p>
             <div class="meta">
-              <span
-                class="author"
-                @click.stop="a.author?.id && router.push(`/users/${a.author.id}`)"
-              >{{ a.author?.nickname || a.author?.username }}</span>
+              <router-link v-if="a.author?.id" class="author" :to="`/users/${a.author.id}`">
+                {{ a.author.nickname || a.author.username }}
+              </router-link>
+              <span v-else>{{ a.author?.nickname || a.author?.username }}</span>
               <span>{{ formatTime(a.publishTime || a.createTime) }}</span>
               <el-tag
                 v-for="t in a.tags || []"
@@ -50,12 +49,9 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { pageFeed } from '../api/social'
 import { articlePath } from '../utils/articleLink'
 import { resolveUploadUrl } from '../api/upload'
-
-const router = useRouter()
 
 const articles = ref([])
 const total = ref(0)
@@ -92,9 +88,11 @@ onMounted(load)
   margin: 0 auto;
 }
 .section-title {
+  font-size: 20px;
   color: #303133;
 }
 .article-card {
+  position: relative;
   margin-bottom: 14px;
   cursor: pointer;
 }
@@ -119,7 +117,7 @@ onMounted(load)
 }
 .summary {
   margin: 0 0 10px;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -130,11 +128,13 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
   flex-wrap: wrap;
 }
 .author {
+  position: relative;
+  color: #2865a4;
   cursor: pointer;
 }
 .author:hover {

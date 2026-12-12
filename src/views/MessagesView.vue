@@ -1,30 +1,32 @@
 <template>
   <div class="messages-page">
     <el-card class="messages-card">
-      <div class="messages-layout">
+      <div class="messages-layout" :class="{ chatting: activePeer }">
         <!-- 左侧会话列表 -->
         <aside class="conv-col">
-          <div class="conv-header">私信</div>
+          <h1 ref="listHeading" class="conv-header" tabindex="-1">私信</h1>
           <el-skeleton v-if="convsLoading" :rows="4" animated class="conv-skeleton" />
           <template v-else>
             <div v-if="!conversations.length" class="conv-empty">暂无会话</div>
-            <div
+            <button
+              type="button"
               v-for="c in conversations"
               :key="c.peer?.id"
               class="conv-item"
               :class="{ active: activePeer?.id === c.peer?.id }"
-              @click="selectConversation(c.peer)"
+              :aria-pressed="activePeer?.id === c.peer?.id"
+              @click="openConversation(c.peer, $event.currentTarget)"
             >
               <el-badge :value="c.unreadCount" :hidden="!c.unreadCount" :max="99">
-                <el-avatar :size="40" :src="resolveUploadUrl(c.peer?.avatar) || undefined">
+                <el-avatar aria-hidden="true" :size="40" :src="resolveUploadUrl(c.peer?.avatar) || undefined">
                   {{ (c.peer?.nickname || c.peer?.username || '?')[0] }}
                 </el-avatar>
               </el-badge>
-              <div class="conv-info">
-                <div class="conv-name">{{ c.peer?.nickname || c.peer?.username }}</div>
-                <div class="conv-last">{{ c.lastMessage?.content || '' }}</div>
-              </div>
-            </div>
+              <span class="conv-info">
+                <span class="conv-name">{{ c.peer?.nickname || c.peer?.username }}</span>
+                <span class="conv-last">{{ c.lastMessage?.content || '' }}</span>
+              </span>
+            </button>
           </template>
         </aside>
 
@@ -32,6 +34,7 @@
         <section class="chat-col">
           <template v-if="activePeer">
             <div class="chat-header">
+              <button ref="backButton" type="button" class="back-button" @click="backToList">返回会话列表</button>
               {{ activePeer.nickname || activePeer.username }}
             </div>
             <div ref="msgBoxRef" class="chat-body">
@@ -63,6 +66,7 @@
             <div class="chat-input">
               <el-input
                 v-model="draft"
+                aria-label="私信内容"
                 type="textarea"
                 :rows="2"
                 maxlength="1000"
@@ -173,12 +177,31 @@ async function loadMoreMessages() {
   }
 }
 
+const listHeading = ref(null)
+const backButton = ref(null)
+let selectedButton = null
+const narrowScreen = () => window.matchMedia?.('(max-width: 768px)').matches
+
+function openConversation(peer, button) {
+  selectedButton = button
+  selectConversation(peer)
+  if (narrowScreen()) nextTick(() => backButton.value?.focus())
+}
+
+async function backToList() {
+  activePeer.value = null
+  await nextTick()
+  const target = selectedButton?.isConnected ? selectedButton : listHeading.value
+  target?.focus()
+}
+
 // 切换会话：拉消息 + 清未读 + 刷新会话列表未读数
 async function selectConversation(peer) {
   if (!peer || activePeer.value?.id === peer.id) return
   activePeer.value = peer
   draft.value = ''
   await loadMessages()
+  if (activePeer.value?.id !== peer.id) return
   markConversationRead(peer.id)
     .then(() => {
       const c = conversations.value.find(x => x.peer?.id === peer.id)
@@ -262,7 +285,7 @@ onMounted(async () => {
   await loadConversations()
   if (route.query.peerId) {
     await openPeerFromQuery()
-  } else if (conversations.value.length) {
+  } else if (conversations.value.length && !narrowScreen()) {
     selectConversation(conversations.value[0].peer)
   }
 })
@@ -288,6 +311,8 @@ onUnmounted(() => {
   overflow-y: auto;
 }
 .conv-header {
+  margin: 0;
+  font-size: 18px;
   padding: 12px 16px;
   font-weight: 600;
   color: #303133;
@@ -299,10 +324,15 @@ onUnmounted(() => {
 .conv-empty {
   padding: 24px;
   text-align: center;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
 }
 .conv-item {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  width: 100%;
+  text-align: left;
   display: flex;
   gap: 10px;
   padding: 12px 16px;
@@ -320,13 +350,16 @@ onUnmounted(() => {
   min-width: 0;
 }
 .conv-name {
+  display: block;
+  overflow-wrap: anywhere;
   font-size: 14px;
   color: #303133;
   font-weight: 500;
 }
 .conv-last {
+  display: block;
   font-size: 12px;
-  color: #909399;
+  color: #606266;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -371,7 +404,7 @@ onUnmounted(() => {
   max-width: 70%;
 }
 .msg-row.mine .msg-content {
-  background: #409eff;
+  background: #2865a4;
   color: #fff;
   border-radius: 10px 2px 10px 10px;
 }
@@ -386,7 +419,7 @@ onUnmounted(() => {
 }
 .msg-time {
   font-size: 11px;
-  color: #c0c4cc;
+  color: #606266;
   margin-top: 4px;
 }
 .msg-row.mine .msg-time {
@@ -401,5 +434,23 @@ onUnmounted(() => {
 }
 .chat-input .el-textarea {
   flex: 1;
+}
+.back-button { display: none; }
+#app .conv-item:focus-visible { outline-offset: -3px; }
+@media (max-width: 768px) {
+  .messages-card :deep(.el-card__body) { padding: 0; }
+  .messages-layout { height: clamp(320px, 65dvh, 600px); }
+  .conv-col { width: 100%; border: 0; }
+  .chatting .conv-col, .messages-layout:not(.chatting) .chat-col { display: none; }
+  .chat-header { display: flex; gap: 12px; align-items: center; overflow-wrap: anywhere; }
+  .back-button {
+    display: inline-block;
+    flex-shrink: 0;
+    padding: 8px 0;
+    color: #2865a4;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
 }
 </style>

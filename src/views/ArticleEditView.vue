@@ -1,5 +1,6 @@
 <template>
   <div class="editor-page">
+    <h1 class="sr-only">{{ articleId ? '编辑文章' : '写文章' }}</h1>
     <el-card v-loading="pageLoading">
       <div v-if="loadFailed" role="alert" class="editor-alert">文章工作区无法加载。<el-button @click="loadExisting">重试加载</el-button></div>
       <div v-if="articleId && !pageLoading && !loadFailed" class="working-state" role="status">
@@ -37,13 +38,14 @@
         <div class="row">
           <el-form-item label="封面" class="row-item">
             <div class="cover-box">
-              <img v-if="form.cover" :src="resolveUploadUrl(form.cover)" class="cover-preview" alt="cover" />
+              <img v-if="form.cover" :src="resolveUploadUrl(form.cover)" class="cover-preview" alt="当前文章封面" />
               <el-upload
+                :disabled="coverUploading"
                 :show-file-list="false"
                 accept="image/jpeg,image/png,image/gif,image/webp"
                 :http-request="onCoverUpload"
               >
-                <el-button :loading="coverUploading">{{ form.cover ? '更换封面' : '上传封面' }}</el-button>
+                <span class="upload-label">{{ coverUploading ? '正在上传…' : form.cover ? '更换封面' : '上传封面' }}</span>
               </el-upload>
               <el-button @click="pickerVisible = true">从附件库选择</el-button>
               <el-button v-if="form.cover" link type="danger" @click="form.cover = ''">移除</el-button>
@@ -97,6 +99,7 @@
             <MdEditor
               v-if="form.editorType === 'MARKDOWN'"
               v-model="mdContent"
+              :ref="labelMarkdownEditor"
               :editor-id="mdEditorId"
               :on-upload-img="onMdUploadImg"
               placeholder="支持 Markdown 语法，可直接粘贴/上传图片"
@@ -272,6 +275,11 @@ const categories = ref([])
 const tags = ref([])
 
 const mdEditorId = `md-editor-${articleId.value || 'new'}`
+
+// CodeMirror 的可编辑区由子组件挂载，外层表单的 label 无法直接关联。
+function labelMarkdownEditor(editor) {
+  if (editor) nextTick(() => editor.getEditorView?.()?.contentDOM.setAttribute('aria-label', 'Markdown 正文'))
+}
 
 /* ---------- Markdown 图片上传 ---------- */
 async function onMdUploadImg(files, callback) {
@@ -777,9 +785,10 @@ onMounted(async () => {
 }
 .lock-tip {
   margin-left: 12px;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
 }
+.editor-wrap :deep(.cm-placeholder) { color: #606266; }
 .editor-wrap {
   width: 100%;
   min-width: 0;
@@ -800,7 +809,7 @@ onMounted(async () => {
 }
 .autosave-tip {
   margin-right: auto;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
 }
 .schedule-box {
@@ -808,7 +817,7 @@ onMounted(async () => {
 }
 .schedule-tip {
   margin-top: 8px;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
 }
 .working-state, .editor-alert { padding: 12px 16px; margin-bottom: 16px; background: #f0f7ff; border-radius: 6px; }

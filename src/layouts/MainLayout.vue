@@ -11,12 +11,15 @@
           <router-link v-if="auth.isLoggedIn" to="/feed" class="nav-link">动态</router-link>
         </nav>
         <div class="spacer" />
-        <!-- P0 全文搜索入口：回车跳 /search?keyword=（窄屏隐藏） -->
+        <router-link class="mobile-search" to="/search" aria-label="全站搜索">
+          <el-icon><Search /></el-icon>
+        </router-link>
         <el-input
           v-model="searchKeyword"
           class="search-input"
           size="small"
           placeholder="搜索文章"
+          aria-label="全站搜索"
           clearable
           @keyup.enter="onSearch"
         >
@@ -35,17 +38,20 @@
             :max="99"
             class="notify-badge"
           >
-            <el-icon class="bell" @click="router.push('/notifications')"><Bell /></el-icon>
+            <button type="button" class="bell" :aria-label="unreadCount ? `通知中心，${unreadCount} 条未读` : '通知中心'"
+                    @click="router.push('/notifications')">
+              <el-icon><Bell /></el-icon>
+            </button>
           </el-badge>
           <el-dropdown trigger="click" @command="onCommand">
-            <span class="user-entry">
+            <button type="button" class="user-entry">
               <el-avatar
                 :size="28"
                 :src="auth.user?.avatar ? resolveUploadUrl(auth.user.avatar) : ''"
               >{{ (auth.user?.nickname || auth.user?.username || '用').slice(0, 1) }}</el-avatar>
               {{ auth.user?.nickname || auth.user?.username || '用户' }}
               <el-icon><ArrowDown /></el-icon>
-            </span>
+            </button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item v-if="auth.isAdmin" command="admin">管理后台</el-dropdown-item>
@@ -249,7 +255,20 @@ async function onCommand(cmd) {
 .notify-badge {
   margin-left: 4px;
 }
+.user-entry, .bell {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+.mobile-search { display: none; }
+.mobile-search, .bell {
+  min-width: 32px;
+  min-height: 32px;
+  place-items: center;
+}
 .bell {
+  display: inline-grid;
   font-size: 20px;
   color: #606266;
   cursor: pointer;
@@ -282,6 +301,11 @@ async function onCommand(cmd) {
 @media (max-width: 768px) {
   .topbar-inner { height: auto; min-height: 56px; flex-wrap: wrap; padding-top: 8px; }
   .nav { order: 3; flex-basis: 100%; max-width: 100%; padding-bottom: 10px; }
+  .content { width: 100%; box-sizing: border-box; }
+  .mobile-search { display: inline-grid; color: #2865a4; font-size: 20px; }
+  .topbar-inner { gap: 8px; }
+  .user-entry { margin-left: 0; max-width: 140px; overflow-wrap: anywhere; }
+  .brand { overflow-wrap: anywhere; }
   .search-input {
     display: none;
   }
