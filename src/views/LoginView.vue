@@ -166,7 +166,10 @@ onMounted(() => {
 
 // GitHub OAuth：默认走同源网关，也可在构建时指定后端地址。
 function onGithubLogin() {
-  const origin = import.meta.env.VITE_API_ORIGIN?.trim().replace(/\/+$/, '') || '/api'
+  const configured = import.meta.env.VITE_API_ORIGIN?.trim() || ''
+  let end = configured.length
+  while (end && configured[end - 1] === '/') end--
+  const origin = configured.slice(0, end) || '/api'
   window.location.href = `${origin}/oauth2/authorization/github`
 }
 

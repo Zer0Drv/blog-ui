@@ -46,6 +46,7 @@ describe('LoginView', () => {
 
   it.each([
     [undefined, '/api/oauth2/authorization/github'],
+    ['https://api.example.com///', 'https://api.example.com/oauth2/authorization/github'],
     ['https://api.example.com/', 'https://api.example.com/oauth2/authorization/github']
   ])('GitHub 登录按配置 %s 跳转，缺省走同源网关', async (origin, expected) => {
     vi.stubEnv('VITE_API_ORIGIN', origin)

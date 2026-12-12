@@ -28,7 +28,7 @@ export function useStatusPage(fetchPage) {
   function onFilter() {
     page.value = 1
     rows.value = []
-    load()
+    void load()
   }
 
   onMounted(load)
