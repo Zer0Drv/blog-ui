@@ -14,6 +14,8 @@
             >
               <el-option label="正常" value="NORMAL" />
               <el-option label="已折叠" value="FOLDED" />
+              <el-option label="待审核" value="PENDING" />
+              <el-option label="回收站" value="TRASH" />
             </el-select>
             <el-input
               v-model="keyword"
@@ -51,7 +53,7 @@
         </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
-            <el-tag v-if="status === 'TRASH'" type="info" size="small">已删除</el-tag>
+            <el-tag v-if="row.status === 'TRASH'" type="info" size="small">已删除</el-tag>
             <el-tag v-else-if="row.status === 'PENDING'" type="warning" size="small">待审核</el-tag>
             <el-tag v-else :type="row.status === 'FOLDED' ? 'warning' : 'success'" size="small">
               {{ row.status === 'FOLDED' ? '已折叠' : '正常' }}
@@ -70,7 +72,7 @@
               <el-button size="small" link type="danger" @click="onReject(row)">拒绝</el-button>
             </template>
             <!-- 回收站：恢复 / 彻底删除 -->
-            <template v-else-if="row.status === 'TRASH' || status === 'TRASH'">
+            <template v-else-if="row.status === 'TRASH'">
               <el-button size="small" link type="success" @click="onRestore(row)">恢复</el-button>
               <el-button size="small" link type="danger" @click="onForceDelete(row)">彻底删除</el-button>
             </template>
@@ -124,7 +126,8 @@
 
 <script setup>
 import { adminCommentNotifications, retractNotification } from '../../api/notification'
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
+import { useStatusPage } from '../../composables/useStatusPage'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -140,34 +143,10 @@ import {
 
 const router = useRouter()
 
-const rows = ref([])
-const total = ref(0)
-const page = ref(1)
-const size = ref(10)
-const status = ref('')
 const keyword = ref('')
-const loading = ref(false)
-
-async function load() {
-  loading.value = true
-  try {
-    const data = await pageAdminComments({
-      page: page.value,
-      size: size.value,
-      status: status.value || undefined,
-      keyword: keyword.value || undefined
-    })
-    rows.value = data.records || []
-    total.value = Number(data.total) || 0
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
-  }
-}
-
-function onFilter() {
-  page.value = 1
-  load()
-}
+const { rows, total, page, size, status, loading, load, onFilter } = useStatusPage(params =>
+  pageAdminComments({ ...params, keyword: keyword.value || undefined })
+)
 
 async function onFold(row) {
   try {
@@ -250,7 +229,6 @@ function formatTime(t) {
   return t ? String(t).replace('T', ' ').slice(0, 16) : ''
 }
 
-onMounted(load)
 const notificationsOpen = ref(false), notifications = ref([])
 async function showNotifications(row) {
   try {

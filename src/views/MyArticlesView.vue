@@ -15,6 +15,7 @@
               <el-option label="草稿" value="DRAFT" />
               <el-option label="已发布" value="PUBLISHED" />
               <el-option label="已下架" value="OFFLINE" />
+              <el-option label="回收站" value="TRASH" />
             </el-select>
             <el-button :loading="importing" @click="triggerImport">导入文章</el-button>
             <el-button type="primary" @click="router.push('/editor/new')">写文章</el-button>
@@ -33,7 +34,8 @@
       <el-table v-loading="loading" :data="rows" stripe>
         <el-table-column prop="title" label="标题" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-link type="primary" @click="goView(row)">{{ row.title }}</el-link>
+            <span v-if="row.status === 'TRASH'">{{ row.title }}</span>
+            <el-link v-else type="primary" @click="goView(row)">{{ row.title }}</el-link>
             <el-tag v-if="row.hasWorkingCopy" type="warning" size="small">有修改草稿</el-tag>
           </template>
         </el-table-column>
@@ -106,7 +108,8 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
+import { useStatusPage } from '../composables/useStatusPage'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { deleteArticle, exportArticle, forceDeleteArticle, pageMyArticles, restoreArticle, updateArticleStatus } from '../api/article'
@@ -114,32 +117,7 @@ import { IMPORT_ACCEPT, useArticleImport } from '../composables/useArticleImport
 
 const router = useRouter()
 
-const rows = ref([])
-const total = ref(0)
-const page = ref(1)
-const size = ref(10)
-const status = ref('')
-const loading = ref(false)
-
-async function load() {
-  loading.value = true
-  try {
-    const data = await pageMyArticles({
-      page: page.value,
-      size: size.value,
-      status: status.value || undefined
-    })
-    rows.value = data.records || []
-    total.value = Number(data.total) || 0
-  } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
-  }
-}
-
-function onFilter() {
-  page.value = 1
-  load()
-}
+const { rows, total, page, size, status, loading, load, onFilter } = useStatusPage(pageMyArticles)
 
 function goView(row) {
   // 作者本人/ADMIN 可在详情页查看任意状态（契约）
@@ -243,18 +221,17 @@ function isScheduled(row) {
 }
 
 function statusText(s) {
-  return { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下架' }[s] || s
+  return { DRAFT: '草稿', PUBLISHED: '已发布', OFFLINE: '已下架', TRASH: '回收站' }[s] || s
 }
 
 function statusType(s) {
-  return { DRAFT: 'info', PUBLISHED: 'success', OFFLINE: 'warning' }[s] || 'info'
+  return { DRAFT: 'info', PUBLISHED: 'success', OFFLINE: 'warning', TRASH: 'danger' }[s] || 'info'
 }
 
 function formatTime(t) {
   return t ? String(t).replace('T', ' ').slice(0, 16) : ''
 }
 
-onMounted(load)
 </script>
 
 <style scoped>

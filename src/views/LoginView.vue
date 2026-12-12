@@ -164,9 +164,9 @@ onMounted(() => {
   }
 })
 
-// GitHub OAuth：直连后端授权端点（不走 vite 代理，避免 redirect_uri 被算成前端域名）
+// GitHub OAuth：默认走同源网关，也可在构建时指定后端地址。
 function onGithubLogin() {
-  const origin = import.meta.env.VITE_API_ORIGIN || 'http://localhost:8082'
+  const origin = import.meta.env.VITE_API_ORIGIN?.trim().replace(/\/+$/, '') || '/api'
   window.location.href = `${origin}/oauth2/authorization/github`
 }
 

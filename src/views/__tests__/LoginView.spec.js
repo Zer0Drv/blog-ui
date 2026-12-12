@@ -44,12 +44,17 @@ describe('LoginView', () => {
     expect(wrapper.find('.github-btn').exists()).toBe(true)
   })
 
-  it('点击 GitHub 按钮跳转到后端授权端点', async () => {
+  it.each([
+    [undefined, '/api/oauth2/authorization/github'],
+    ['https://api.example.com/', 'https://api.example.com/oauth2/authorization/github']
+  ])('GitHub 登录按配置 %s 跳转，缺省走同源网关', async (origin, expected) => {
+    vi.stubEnv('VITE_API_ORIGIN', origin)
     const { wrapper } = mountView()
 
     await wrapper.find('.github-btn').trigger('click')
 
-    expect(locationMock.href).toBe('http://localhost:8082/oauth2/authorization/github')
+    vi.unstubAllEnvs()
+    expect(locationMock.href).toBe(expected)
   })
 
   it('「忘记密码？」切到重置密码 tab', async () => {
