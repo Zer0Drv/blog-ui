@@ -81,6 +81,7 @@ const router = useRouter()
 
 const titles = {
   '/admin': '仪表盘',
+  '/admin/taxonomy': '标签分类',
   '/admin/articles': '文章管理',
   '/admin/pages': '页面管理',
   '/admin/subscriptions': '订阅推送',

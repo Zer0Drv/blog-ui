@@ -153,3 +153,14 @@ describe('MainLayout', () => {
     wrapper.unmount()
   })
 })
+
+it('保存站点配置后即时更新 Logo 与纯文本页脚', async () => {
+  const { publishSiteConfig } = await import('../../composables/useSiteConfig')
+  const { wrapper } = mountLayout()
+  await flushPromises()
+  publishSiteConfig({ 'site.logo': '/uploads/brand.svg', 'site.footer': '<b>新的页脚</b>' })
+  await flushPromises()
+  expect(wrapper.get('.brand img').attributes('src')).toBe('/api/uploads/brand.svg')
+  expect(wrapper.get('footer').text()).toContain('<b>新的页脚</b>')
+  wrapper.unmount()
+})

@@ -4,6 +4,8 @@ import { getSiteConfig } from '../api/site'
 export const DEFAULT_SITE_NAME = 'Blog'
 const siteName = ref(DEFAULT_SITE_NAME)
 const siteDescription = ref('')
+const siteLogo = ref('')
+const siteFooter = ref('')
 const siteIcp = ref('')
 const friendLinksEnabled = ref(true)
 const siteConfigReady = ref(false)
@@ -18,6 +20,9 @@ function apply(config) {
   const values = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
   siteName.value = readText(values['site.name'], DEFAULT_SITE_NAME)
   siteDescription.value = readText(values['site.description'])
+  const logo = readText(values['site.logo'])
+  siteLogo.value = /^(https?:\/\/|\/uploads\/)/i.test(logo) ? logo : ''
+  siteFooter.value = readText(values['site.footer'])
   siteIcp.value = readText(values['site.icp'])
   friendLinksEnabled.value = values['site.friend_links_enabled'] !== 'false'
   siteConfigReady.value = true
@@ -53,5 +58,5 @@ if (typeof window !== 'undefined') {
 }
 
 export function useSiteConfig() {
-  return { siteName, siteDescription, siteIcp, friendLinksEnabled, siteConfigReady }
+  return { siteName, siteDescription, siteLogo, siteFooter, siteIcp, friendLinksEnabled, siteConfigReady }
 }

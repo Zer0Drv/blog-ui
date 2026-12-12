@@ -17,6 +17,7 @@
               <el-option label="已下架" value="OFFLINE" />
             </el-select>
             <el-button :loading="importing" @click="triggerImport">导入文章</el-button>
+            <el-button @click="router.push('/my/attachments')">附件库</el-button>
             <el-button type="primary" @click="router.push('/editor/new')">写文章</el-button>
             <!-- 导入：隐藏 file input，前端先校验扩展名与大小（zip ≤5MB，其他 ≤2MB） -->
             <input

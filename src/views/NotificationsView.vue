@@ -64,12 +64,10 @@ import { ElMessage } from 'element-plus'
 import { pageNotifications, markRead, markAllRead } from '../api/notification'
 import { resolveUploadUrl } from '../api/upload'
 import { useRealtimeTopic } from '../composables/useRealtimeTopic'
-import { useRealtimeStore } from '../stores/realtime'
 import { onProfileUpdated } from '../utils/profileSync'
 import { notifyUnreadChanged } from '../utils/unreadSync'
 
 const router = useRouter()
-const realtime = useRealtimeStore()
 
 const typeTabs = [
   { label: '全部', value: '' },
@@ -108,9 +106,9 @@ function formatTime(t) {
 }
 
 let loadGeneration = 0
-async function load() {
+async function load(silent = false) {
   const generation = ++loadGeneration
-  loading.value = true
+  if (silent !== true) loading.value = true
   try {
     const data = await pageNotifications(activeType.value, page.value, size)
     if (generation !== loadGeneration) return
@@ -164,25 +162,17 @@ async function onMarkAllRead() {
 // Always reload from the authoritative API; late frames must not resurrect withdrawn content.
 function onRealtimeNotification(n) {
   if (!n) return
-  void load()
+  void load(true)
 }
 
 // WS 订阅 + 断线 5s 轮询兜底（与私信页对齐：WS 断开才轮询、连上即停，内收于惯用法）
-useRealtimeTopic('notification', onRealtimeNotification, { poll: load, interval: 5000 })
+useRealtimeTopic('notification', onRealtimeNotification, { poll: () => load(true), interval: 5000, pauseWhenHidden: true })
 
 // 资料变更（头像/昵称等）时重新拉取通知列表，actor 头像即时刷新
-const offProfileUpdated = onProfileUpdated(load)
-let refreshTimer
+const offProfileUpdated = onProfileUpdated(() => load(true))
 
-onMounted(() => {
-  load()
-  refreshTimer = setInterval(() => { if (realtime.connected) void load(); notifyUnreadChanged() }, 15000)
-})
-
-onUnmounted(() => {
-  offProfileUpdated()
-  clearInterval(refreshTimer)
-})
+onMounted(() => load())
+onUnmounted(offProfileUpdated)
 </script>
 
 <style scoped>

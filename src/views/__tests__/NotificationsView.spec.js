@@ -179,3 +179,18 @@ describe('NotificationsView ARTICLE_FORCE_DELETED 与断线轮询兜底', () => 
     vi.useRealTimers()
   })
 })
+
+it('推送静默刷新时仍保留当前列表', async () => {
+  const pending = Promise.withResolvers()
+  pageNotifications.mockResolvedValueOnce({ records: [{ id: 1, summary: '已有通知' }], total: 1 })
+    .mockReturnValueOnce(pending.promise)
+  const { wrapper } = mountView()
+  await flushPromises()
+  listeners.notification({ id: 2 })
+  await flushPromises()
+  expect(wrapper.get('.notify-item').text()).toContain('已有通知')
+  pending.resolve({ records: [], total: 0 })
+  await flushPromises()
+  expect(wrapper.find('.notify-item').exists()).toBe(false)
+  wrapper.unmount()
+})

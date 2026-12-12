@@ -106,3 +106,10 @@ describe('路由守卫分支（Cookie 会话，#22）', () => {
     expect(router.currentRoute.value.name).toBe('series-edit')
   })
 })
+
+it.each([['USER', 'home'], ['AUTHOR', 'my-attachments']])('附件库按角色 %s 限制访问', async (role, expected) => {
+  setActivePinia(createPinia())
+  http.get.mockResolvedValue({ id: 1, role })
+  await router.push('/my/attachments')
+  expect(router.currentRoute.value.name).toBe(expected)
+})

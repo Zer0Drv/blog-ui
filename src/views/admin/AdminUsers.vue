@@ -15,6 +15,7 @@
               <el-option label="用户" value="USER" />
               <el-option label="作者" value="AUTHOR" />
               <el-option label="管理员" value="ADMIN" />
+              <el-option label="超级管理员" value="SUPER_ADMIN" />
             </el-select>
             <el-select
               v-model="status"
@@ -219,7 +220,7 @@ function roleText(r) {
 }
 
 function roleType(r) {
-  return { USER: 'info', AUTHOR: 'primary', ADMIN: 'danger' }[r] || 'info'
+  return { USER: 'info', AUTHOR: 'primary', ADMIN: 'danger', SUPER_ADMIN: 'warning' }[r] || 'info'
 }
 
 function formatTime(t) {
