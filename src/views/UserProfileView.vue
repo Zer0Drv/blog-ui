@@ -100,14 +100,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getUserProfile, follow, unfollow, pageUserArticles, listFollowers, listFollowing } from '../api/social'
 import { resolveUploadUrl } from '../api/upload'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import { onProfileUpdated } from '../utils/profileSync'
 import { articlePath } from '../utils/articleLink'
 import { useDocumentTitle } from '../composables/useDocumentTitle'
 
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthStore()
+const { isLoggedIn, user: currentUser } = useCurrentUser()
 
 // 页签标题：主页加载完成后覆盖为用户昵称，离开页面自动恢复路由标题
 const { setTitle } = useDocumentTitle()
@@ -123,7 +123,7 @@ const page = ref(1)
 const size = ref(10)
 const articlesLoading = ref(false)
 
-const isSelf = computed(() => auth.user && profile.value && String(auth.user.id) === String(profile.value.id))
+const isSelf = computed(() => currentUser.value && profile.value && String(currentUser.value.id) === String(profile.value.id))
 
 function formatTime(t) {
   return t ? String(t).replace('T', ' ').slice(0, 16) : ''
@@ -156,7 +156,7 @@ function onSizeChange() {
 }
 
 async function toggleFollow() {
-  if (!auth.isLoggedIn) {
+  if (!isLoggedIn.value) {
     ElMessage.info('请先登录')
     router.push('/login')
     return
@@ -203,7 +203,7 @@ async function loadFollowList() {
 
 // 发私信：跳到私信页并带上 peerId，由 MessagesView 打开/新建会话
 function onSendMessage() {
-  if (!auth.isLoggedIn) {
+  if (!isLoggedIn.value) {
     ElMessage.info('请先登录')
     router.push('/login')
     return

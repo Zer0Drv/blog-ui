@@ -1,7 +1,7 @@
 <template>
   <section class="restart-panel">
     <p v-if="!capability.available">{{ capability.reason || '正在检查应用重启能力…' }}</p>
-    <el-button v-else-if="auth.user?.role === 'SUPER_ADMIN'" type="warning" :disabled="dirty || busy" @click="open = true">重启后端应用</el-button>
+    <el-button v-else-if="currentUser?.role === 'SUPER_ADMIN'" type="warning" :disabled="dirty || busy" @click="open = true">重启后端应用</el-button>
     <p v-if="dirty">请先保存或撤销当前修改，再执行重启。</p>
     <p v-if="message" role="status">{{ message }}</p>
     <el-dialog v-model="open" title="确认重启后端应用" width="540px">
@@ -19,10 +19,10 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import http from '../api/http'
 import { getSysConfig } from '../api/sysConfig'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 const props = defineProps({ dirty: Boolean, rows: { type: Array, default: () => [] } })
 const emit = defineEmits(['recovered'])
-const auth = useAuthStore()
+const { user: currentUser } = useCurrentUser()
 const capability = ref({}), busy = ref(false), open = ref(false), password = ref(''), code = ref(''), confirmation = ref(''), message = ref('')
 const pending = computed(() => props.rows.filter(row => row.restartRequired))
 let timer, job, polling = false, disposed = false

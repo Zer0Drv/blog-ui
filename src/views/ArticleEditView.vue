@@ -198,7 +198,7 @@ import {
 import { listCategories } from '../api/category'
 import { listTags } from '../api/tag'
 import { resolveUploadUrl, uploadAndResolveUrl, uploadImage } from '../api/upload'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import AttachmentPicker from '../components/AttachmentPicker.vue'
 import RichEditor from '../components/RichEditor.vue'
 import VersionHistoryDrawer from '../components/VersionHistoryDrawer.vue'
@@ -223,7 +223,7 @@ import { useArticleAutosave } from '../composables/useArticleAutosave'
 
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthStore()
+const { user: currentUser } = useCurrentUser()
 
 // MainLayout 按编辑路径重建组件；ID 固定属于本次表单，卸载时不能读取目标路由的 ID。
 const articleId = ref(route.params.id || null)
@@ -684,7 +684,7 @@ async function loadExisting() {
   try {
     const a = await getArticleEditing(context.id)
     if (!ownsContext(context)) return
-    if (!canEditArticle(auth.user, a)) {
+    if (!canEditArticle(currentUser.value, a)) {
       ElMessage.warning('只能编辑自己的文章')
       router.replace({ name: 'my-articles' })
       return

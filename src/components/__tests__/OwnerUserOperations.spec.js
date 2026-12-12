@@ -5,7 +5,7 @@ import OwnerUserOperations from '../OwnerUserOperations.vue'
 import http from '../../api/http'
 const mock = vi.hoisted(() => ({ role: 'SUPER_ADMIN' }))
 vi.mock('../../api/http', () => ({ default: { post: vi.fn() } }))
-vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ user: { role: mock.role }, fetchMe: vi.fn() }) }))
+vi.mock('../../stores/auth', () => ({ useAuthStore: () => ({ user: { role: mock.role }, refreshProfile: vi.fn() }) }))
 beforeEach(() => { vi.clearAllMocks(); mock.role = 'SUPER_ADMIN' })
 it('ordinary admins and peer super admins have no operation entry', () => {
   for (const [operator,target] of [['ADMIN','ADMIN'],['SUPER_ADMIN','SUPER_ADMIN']]) {

@@ -91,6 +91,7 @@
           @get-catalog="onGetCatalog"
         />
         <!-- RICHTEXT 模式渲染消毒后的 HTML（<script>/on* 事件等已被移除） -->
+        <!-- eslint-disable-next-line vue/no-v-html -- 仅渲染经 sanitizeHtml 清洗的正文 -->
         <div v-else ref="richtextRef" class="richtext" v-html="sanitizedContent" />
         </div>
 
@@ -166,7 +167,7 @@ import { likeArticle, unlikeArticle, favoriteArticle, unfavoriteArticle } from '
 import { follow, unfollow, getUserProfile } from '../api/social'
 import { resolveUploadUrl } from '../api/upload'
 import { sanitizeHtml } from '../utils/sanitize'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import { useDocumentTitle } from '../composables/useDocumentTitle'
 import { readingMinutes, useArticleReading } from '../composables/useArticleReading'
 import { loadArticleMetadata } from '../utils/articleMetadata'
@@ -178,7 +179,7 @@ import ArticleSeriesNavigation from '../components/ArticleSeriesNavigation.vue'
 
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthStore()
+const { canWrite, isAdmin, isLoggedIn, user: currentUser } = useCurrentUser()
 
 // 页签标题：文章加载完成后覆盖为文章标题，离开页面自动恢复路由标题
 const { setTitle } = useDocumentTitle()
@@ -220,7 +221,7 @@ async function unlockArticle() {
 const sanitizedContent = computed(() => sanitizeHtml(article.value?.content || ''))
 const minutes = computed(() => {
   if (article.value?.editorType === 'MARKDOWN') {
-    return readingMinutes((article.value?.content || '').replace(/\[([^\[\]\r\n]*)\]\([^)\r\n]*\)/g, '$1'))
+    return readingMinutes((article.value?.content || '').replace(/\[([^[\]\r\n]*)\]\([^)\r\n]*\)/g, '$1'))
   }
   const template = document.createElement('template')
   template.innerHTML = sanitizedContent.value
@@ -228,9 +229,9 @@ const minutes = computed(() => {
 })
 
 const canManage = computed(() => {
-  if (!auth.user || !article.value) return false
-  return auth.isAdmin ||
-    (auth.canWrite && auth.user.id === article.value.author?.id)
+  if (!currentUser.value || !article.value) return false
+  return isAdmin.value ||
+    (canWrite.value && currentUser.value.id === article.value.author?.id)
 })
 
 function formatTime(t) {
@@ -312,7 +313,7 @@ const liking = ref(false)
 const favoriting = ref(false)
 
 function requireLogin() {
-  if (auth.isLoggedIn) return true
+  if (isLoggedIn.value) return true
   ElMessage.info('请先登录')
   router.push('/login')
   return false
@@ -366,7 +367,7 @@ function onCommentChange(delta) {
 const authorFollowed = ref(false)
 const followLoading = ref(false)
 const showFollow = computed(() =>
-  auth.isLoggedIn && article.value?.author?.id && auth.user?.id !== article.value.author.id)
+  isLoggedIn.value && article.value?.author?.id && currentUser.value?.id !== article.value.author.id)
 
 async function loadAuthorFollowState() {
   if (!showFollow.value) return
@@ -412,7 +413,7 @@ async function loadArticle() {
     loadAuthorFollowState()
     // 富文本：等 v-html 渲染完成后再提取目录（MARKDOWN 由 MdCatalog 自动联动）
     loading.value = false
-    if (!auth.isAdmin && loaded?.id && loaded.visible === true && !loaded.passwordRequired &&
+    if (!isAdmin.value && loaded?.id && loaded.visible === true && !loaded.passwordRequired &&
         (!loaded.visibility || loaded.visibility === 'PUBLIC')) {
       void recordPublicArticleRead(loaded.id)
     }

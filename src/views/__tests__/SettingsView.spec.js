@@ -37,7 +37,7 @@ function mountView() {
   setActivePinia(pinia)
   const auth = useAuthStore()
   auth.user = { id: 1, username: 'tester', nickname: '测试', avatar: '/uploads/old.png', bio: '' }
-  auth.fetchMe = vi.fn().mockResolvedValue()
+  auth.refreshProfile = vi.fn().mockResolvedValue()
   const wrapper = mount(SettingsView, {
     global: { plugins: [pinia, ElementPlus] },
     attachTo: document.body
@@ -52,7 +52,7 @@ describe('SettingsView 保存资料', () => {
   })
 
   it('保存成功后调用 notifyProfileUpdated 通知各展示点刷新', async () => {
-    const { wrapper } = mountView()
+    const { wrapper, auth } = mountView()
     await flushPromises()
 
     const saveBtn = wrapper.findAll('button').find(b => b.text().includes('保存资料'))
@@ -61,6 +61,7 @@ describe('SettingsView 保存资料', () => {
 
     expect(updateMyProfile).toHaveBeenCalledWith({ nickname: '测试', avatar: '/uploads/old.png', bio: '' })
     expect(notifyProfileUpdated).toHaveBeenCalledTimes(1)
+    expect(auth.refreshProfile).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
