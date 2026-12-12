@@ -4,6 +4,7 @@ import { readFile, mkdtemp, appendFile, rm } from 'node:fs/promises'
 import { join, resolve, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
+import { verifyAttestation } from './release-attestation.mjs'
 import { verifyManifest } from './release-manifest.mjs'
 import { collectDeploymentEvidence } from './deployment-evidence.mjs'
 
@@ -51,19 +52,26 @@ export async function certifyRollback(dist, tag, matrixPath, gateway, {
   const jobPage = await github(`actions/runs/${runId}/jobs?per_page=100`)
   if (jobPage.total_count !== jobPage.jobs.length) throw new Error('Incomplete historical job inventory')
   requireCertifiedRun(original, jobPage.jobs, candidate.sha)
-  // Trust the Actions artifact, not a self-consistent but modified MinIO manifest.
-  const trusted = await mkdtemp(join(tmpdir(), 'blog-certified-release-'))
-  try {
-    await run('gh', ['run', 'download', runId, '--repo', repository,
-      '--name', `frontend-dist-${candidate.sha}`, '--dir', trusted],
-    { timeout: 120000, maxBuffer: 262144 })
-    const originalManifest = await verifyManifest(trusted, candidate.sha)
-    if (JSON.stringify(originalManifest) !== JSON.stringify(candidate)) {
-      throw new Error('Archive differs from the original CI artifact')
-    }
-  } finally {
+  // Whether a bundle is required comes from GitHub's job record, never the archive itself.
+  const signingJob = jobPage.jobs.find(job => job.name === 'attest')
+  if (signingJob) {
+    if (signingJob.conclusion !== 'success') throw new Error('Historical CD did not sign this release')
+    await verifyAttestation(dist, candidate.sha, join(dirname(dist), 'release.sigstore.json'), run)
+  } else {
+    // Pre-attestation releases still require the original CI artifact. Never fall back on verification failure.
+    const trusted = await mkdtemp(join(tmpdir(), 'blog-certified-release-'))
     if (dirname(resolve(trusted)) !== resolve(tmpdir())) throw new Error('Unsafe temporary cleanup path')
-    await rm(trusted, { recursive: true, force: true })
+    try {
+      await run('gh', ['run', 'download', runId, '--repo', repository,
+        '--name', `frontend-dist-${candidate.sha}`, '--dir', trusted],
+      { timeout: 120000, maxBuffer: 262144 })
+      const originalManifest = await verifyManifest(trusted, candidate.sha)
+      if (JSON.stringify(originalManifest) !== JSON.stringify(candidate)) {
+        throw new Error('Archive differs from the original CI artifact')
+      }
+    } finally {
+      await rm(trusted, { recursive: true, force: true })
+    }
   }
   const currentResponse = await fetcher(new URL('/release.json', gateway), { signal: AbortSignal.timeout(10000), cache: 'no-store' })
   if (!currentResponse.ok) throw new Error('Cannot identify the current frontend')

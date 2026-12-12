@@ -79,14 +79,66 @@ jobs:
     if: needs.gate.outputs.deploy == 'true' && needs.gate.outputs.rollback == 'false'
     uses: ./.github/workflows/ci.yml
 
-  # ---- 阶段 2：自托管 runner（部署机）推送到 MinIO ----
-  deploy:
+  # 只在 main 的完整 CI 成功后，由 GitHub 托管 runner 签署该次构建的清单。
+  attest:
     needs: [gate, ci]
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && needs.gate.outputs.deploy == 'true' &&
+          needs.gate.outputs.rollback == 'false' && needs.ci.result == 'success' &&
+          needs.ci.outputs.sha == github.sha && needs.ci.outputs.artifact != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      artifact: ${{ steps.proof.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.ci.outputs.artifact }}
+          digest-mismatch: error
+          path: dist
+      - name: 检查签名对象
+        run: node .github/scripts/release-attestation.mjs dist "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - name: 签署文件清单
+        id: sign
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/release.json
+          create-storage-record: false
+      - name: 固定证明文件名
+        id: proof
+        env:
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" release.sigstore.json
+          echo "artifact=frontend-proof-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.proof.outputs.artifact }}
+          path: release.sigstore.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # ---- 自托管 runner（部署机）推送到 MinIO ----
+  deploy:
+    needs: [gate, ci, attest]
     # 回滚显式允许 CI 跳过；正常发布要求整个 CI 成功、产物提交与调用提交一致。
     if: >-
       ${{ always() && !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.deploy == 'true' &&
-          ((needs.gate.outputs.rollback == 'true' && needs.ci.result == 'skipped') ||
-           (needs.gate.outputs.rollback == 'false' && needs.ci.result == 'success' && needs.ci.outputs.sha == github.sha && needs.ci.outputs.artifact != '')) }}
+          ((needs.gate.outputs.rollback == 'true' && needs.ci.result == 'skipped' && needs.attest.result == 'skipped') ||
+           (needs.gate.outputs.rollback == 'false' && needs.ci.result == 'success' && needs.ci.outputs.sha == github.sha && needs.ci.outputs.artifact != '' &&
+            needs.attest.result == 'success' && needs.attest.outputs.artifact != '')) }}
     runs-on: self-hosted
     environment: production
     permissions:
@@ -113,6 +165,8 @@ jobs:
 
       - name: 串行化现场发布与备份
         id: deployment_lock
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node "$GITHUB_WORKSPACE/release-tools/.github/scripts/deployment-lock.mjs" acquire "blog-ui-${{ github.run_id }}-${{ github.run_attempt }}"
 
       - name: 下载同一次工作流的构建产物（回滚模式不需要）
@@ -136,10 +190,20 @@ jobs:
           digest-mismatch: error
           path: ${{ runner.temp }}/frontend-${{ github.run_id }}-${{ github.run_attempt }}-retry/dist
 
+      - name: 下载本次签名证明
+        if: needs.gate.outputs.rollback == 'false'
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.attest.outputs.artifact }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/proof-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: 校验并发布已通过 CI 的产物
         if: needs.gate.outputs.rollback == 'false'
         working-directory: ${{ runner.temp }}/frontend-${{ github.run_id }}-${{ github.run_attempt }}${{ steps.download_artifact.outcome == 'failure' && '-retry' || '' }}
         env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ runner.temp }}/proof-${{ github.run_id }}-${{ github.run_attempt }}/release.sigstore.json
           MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
           MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
           FRONTEND_TAG: ${{ needs.ci.outputs.tag }}
@@ -160,13 +224,14 @@ jobs:
           GATEWAY_URL: ${{ vars.GATEWAY_URL || 'http://localhost' }}
         run: |
           stage="$RUNNER_TEMP/rollback-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          mkdir -p "$stage"
+          mkdir "$stage"
           mc alias set deploy http://localhost:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
-          mc cp --recursive "deploy/blog-frontend-releases/$FRONTEND_TAG/dist/" "$stage/"
+          mc cp --recursive "deploy/blog-frontend-releases/$FRONTEND_TAG/" "$stage/"
+          if [[ -d "$stage/$FRONTEND_TAG" ]]; then stage="$stage/$FRONTEND_TAG"; fi
           node "$GITHUB_WORKSPACE/release-tools/.github/scripts/certify-rollback.mjs" \
             "$stage/dist" "$FRONTEND_TAG" "$GITHUB_WORKSPACE/release-tools/.github/release-compatibility.json" "$GATEWAY_URL"
           # 认证完成前不删除、不写入线上桶；认证后的本地副本是唯一发布来源。
-          mc mirror --overwrite --remove "$stage/dist/" deploy/blog-frontend/
+          "$BASH" "$GITHUB_WORKSPACE/release-tools/.github/scripts/activate-frontend.sh" "$stage/dist"
 
       - name: 实际网关业务冒烟
         id: gateway_smoke
@@ -190,6 +255,12 @@ jobs:
           test -s "$report"
           encoded=$(node -p 'require("node:fs").readFileSync(process.argv[1]).toString("base64")' "$report")
           printf 'report=%s\n' "$encoded" >> "$GITHUB_OUTPUT"
+
+      - name: 冒烟成功后清理超过保留期的旧资源
+        if: success() && steps.gateway_smoke.outcome == 'success'
+        env:
+          RELEASE_SHA: ${{ steps.rollback.outputs.sha || github.sha }}
+        run: node "$GITHUB_WORKSPACE/release-tools/.github/scripts/frontend-assets.mjs" clean "$RELEASE_SHA"
 
       - name: 释放现场操作锁
         if: always() && steps.deployment_lock.outcome == 'success'
