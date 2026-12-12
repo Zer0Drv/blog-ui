@@ -12,9 +12,15 @@ function pad2(n) {
   return String(n).padStart(2, '0')
 }
 
-// 去 HTML 标签（不 trim，是否去空白由调用方决定）
-export function stripHtml(s) {
-  return String(s ?? '').replace(/<[^>]+>/g, '')
+// Markdown 保留尖括号原文；富文本在惰性模板里读取文字和媒体，不挂入页面。
+export function hasEditorContent(editorType, content) {
+  const source = String(content ?? '').trim()
+  if (editorType !== 'RICHTEXT' || !source) return Boolean(source)
+  const template = document.createElement('template')
+  template.innerHTML = source
+  const fragment = template.content
+  fragment.querySelectorAll('script, style').forEach(node => node.remove())
+  return Boolean(fragment.textContent.trim() || fragment.querySelector('img, video, audio, iframe'))
 }
 
 // 本地时间 yyyy-MM-ddTHH:mm:ss（后端 Jackson 默认 ISO 格式）
@@ -46,7 +52,7 @@ export function buildAutosaveBody(form, content) {
 // 保存/发布前校验：不发 ElMessage，由调用方按 message 提示
 export function validateArticle(form, content) {
   if (!form.title.trim()) return { ok: false, message: '请填写标题' }
-  if (!stripHtml(content).trim()) return { ok: false, message: '正文不能为空' }
+  if (!hasEditorContent(form.editorType, content)) return { ok: false, message: '正文不能为空' }
   // slug 固定链接（Zer0Drv/blog#14）：留空合法（后端自动生成/保持现状），
   // 非空先按格式拦截一轮，唯一性冲突由后端业务码提示
   const slug = (form.slug || '').trim()
@@ -64,10 +70,8 @@ export function validateArticle(form, content) {
 }
 
 // 模式切换是否需确认：看「切出方」编辑器是否有内容。
-// Markdown 侧只 trim 文本；富文本侧去标签后再 trim（<p><br></p> 视为空）。
 export function needsSwitchConfirm(prevType, md, html) {
-  if (prevType === 'MARKDOWN') return Boolean(String(md ?? '').trim())
-  return Boolean(stripHtml(html).trim())
+  return hasEditorContent(prevType, prevType === 'RICHTEXT' ? html : md)
 }
 
 // 服务端草稿恢复冲突「谁新」判定：savedAt(ms) 严格晚于文章 updateTime 才提示恢复。
@@ -127,10 +131,9 @@ export function draftToFormPatch(draft) {
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 // 文章 → 表单状态。editorType 缺省兜底 'MARKDOWN'；
-// 正文槽位沿用现状对原始值 a.editorType 的判断（仅严格等于 'MARKDOWN' 进 md 槽，
-// 其余——包括 editorType 缺失——进 html 槽），未命中的槽位为 null 表示不动。
 export function articleToFormState(a) {
-  const toMd = a.editorType === 'MARKDOWN'
+  const editorType = a.editorType || 'MARKDOWN'
+  const toMd = editorType === 'MARKDOWN'
   return {
     title: a.title || '',
     summary: a.summary || '',
@@ -138,7 +141,7 @@ export function articleToFormState(a) {
     cover: a.cover || '',
     categoryId: a.categoryId || null,
     tagIds: (a.tags || []).map(t => t.id),
-    editorType: a.editorType || 'MARKDOWN',
+    editorType,
     visibility: a.visibility || 'PUBLIC',
     hasAccessPassword: a.passwordConfigured ?? a.hasAccessPassword ?? a.visibility === 'PASSWORD',
     accessPassword: '',

@@ -110,14 +110,14 @@ pnpm preview    # 预览构建产物
 ## 架构要点（#22 / #23 深化后）
 
 ### 会话体系
-- 角色常量收口于 `src/constants/roles.js`：`ROLES`（`ADMIN` / `AUTHOR` / `USER`，取值与后端
+- 角色常量收口于 `src/constants/roles.js`：`ROLES`（`SUPER_ADMIN` / `ADMIN` / `AUTHOR` / `USER`，取值与后端
   `User.role` 一致，普通用户是 `USER`）+ `ROLE_GROUPS.WRITERS`（写作者组）；router `meta.roles`
   与 auth store getter 共用同一来源。
 - auth store 的 `status` 是唯一会话状态机：`anonymous`（初始/未登录/登出）→ `pending`（探测中）→
   `authenticated` / `expired`；`_applyUser` 是唯一会话迁移点——`null→user` 建 WS、`user→null` 断 WS，
-  幂等；`fetchMe` 已降为纯取数（无任何副作用），login / logout / expireSession / ensureSession
-  全部经 `_applyUser`。
-- 路由守卫首次导航 `await ensureSession()` 恢复会话（幂等，401 视为未登录）。
+  `fetchMe`、`logout`、`expireSession` 和 `ensureSession` 都通过 `_applyUser` 更新会话。
+- 路由守卫首次导航通过 `await ensureSession()` 恢复会话。并发导航共享请求，401 视为未登录，网络故障后会在下次导航重试。
+- 同页并发 401 共享刷新请求，支持 Web Locks 和本地存储时，跨标签页也会在获锁后检查是否已刷新。主动登出不触发刷新。
 - 视图层经 `src/composables/useCurrentUser.js` 零样板读取当前用户（全部 computed 转发）；
   契约：仅在守卫 resolve 后使用，禁止视图自行 `fetchMe` 补齐会话。
 - 401 反向注册：`http.js` 不 import store/router（防循环依赖），导出 `setUnauthorizedHandler`，
@@ -129,8 +129,8 @@ pnpm preview    # 预览构建产物
   - `mode: 'always'`：始终轮询；`pauseWhenHidden` 页面隐藏时暂停、恢复可见立即补一次；
   - `poll: null` = 显式不要轮询兜底。
 - 现状：私信 / 通知中心走 5s fallback；顶栏未读角标走 30s `always` + `pauseWhenHidden`。
-- realtime store：同源 Cookie 握手（URL 不带 token）、指数退避重连（1s→2s→…→16s，上限 5 次）、
-  主动断开不重连。
+- 同一订阅的轮询未完成时跳过后续轮次和可见性补拉。
+- realtime store 使用同源 Cookie 握手（URL 不带 token），断线后指数退避重连（1s→2s→…→16s）。五次重试耗尽后，重新联网或切回可见标签页可恢复连接。主动断开不重连。
 
 ### 编辑器页拆分
 - `src/utils/articleEdit.js`：编辑器页纯逻辑下沉（不依赖 Vue / Element Plus，全部可直测）——
@@ -139,7 +139,7 @@ pnpm preview    # 预览构建产物
   快照按文章 ID / 清场代次 / 编辑版本归属，只有仍对应当前编辑版本的成功响应才能清脏。
   保存失败驻留 `dirtyIdle` 不重试（等下次编辑）；临时空标题/正文仍可自动保存，初始化与版本恢复回填不自动保存。
   编辑路由按文章重建组件，固定本次表单 ID；切换前 `flush()` 等待原稿落轨，失败可继续编辑或明确放弃后离开；
-  正式保存先等待自动保存完成再清场；回执仅更新修订及持久状态，不回填正在输入的内容。放弃修改或重载只等待已发送请求，不提交即将放弃的本地内容。卸载兜底捕获原稿快照并排在旧请求之后补存（新文章落 `localStorage`）。
+  已有文章正式保存先等待自动保存成功，新文章可在本地存储不可用时直接提交。回执仅更新修订及持久状态，不回填正在输入的内容。放弃修改或重载只等待已发送请求，不提交即将放弃的本地内容。卸载兜底捕获原稿快照并排在旧请求之后补存（新文章落 `localStorage`）。
 - `src/components/RichEditor.vue`：wangeditor 生命周期的唯一主人（Editor/Toolbar 组件、官方 CSS、
   实例销毁全部收口），页面只通过 `v-model` 收发 HTML 字符串，拿不到编辑器实例。
 - `src/components/MdContentPreview.vue`：**sanitize 唯一挂载点**——任何 Markdown 正文渲染都必须

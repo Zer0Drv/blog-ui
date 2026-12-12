@@ -72,6 +72,7 @@ describe('MessagesView 实时推送与轮询兜底', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     document.body.innerHTML = ''
   })
 
@@ -113,6 +114,46 @@ describe('MessagesView 实时推送与轮询兜底', () => {
 
     expect(listConversations).toHaveBeenCalled()
     expect(pageMessages).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('轮询会等待列表与标记已读完成，不堆积慢请求', async () => {
+    vi.useFakeTimers()
+    const { wrapper } = mountView()
+    await flushPromises()
+    const list = Promise.withResolvers()
+    const read = Promise.withResolvers()
+    listConversations.mockClear().mockReturnValueOnce(list.promise)
+    markConversationRead.mockClear().mockReturnValueOnce(read.promise)
+
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(listConversations).toHaveBeenCalledTimes(1)
+    list.resolve([])
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(markConversationRead).toHaveBeenCalledTimes(1)
+    expect(listConversations).toHaveBeenCalledTimes(1)
+    read.resolve()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(listConversations).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('切换会话后迟到的消息不覆盖新会话，也不重复标记已读', async () => {
+    listConversations.mockResolvedValue([
+      { peer: { id: 2, username: 'bob' } },
+      { peer: { id: 3, username: 'alice' } }
+    ])
+    const old = Promise.withResolvers()
+    pageMessages.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ records: [msg(22, 3)], total: 1 })
+    const { wrapper } = mountView()
+    await flushPromises()
+    await wrapper.findAll('.conv-item')[1].trigger('click')
+    await flushPromises()
+    old.resolve({ records: [msg(11)], total: 1 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('msg-22')
+    expect(wrapper.text()).not.toContain('msg-11')
+    expect(markConversationRead).toHaveBeenCalledExactlyOnceWith(3)
     wrapper.unmount()
   })
 

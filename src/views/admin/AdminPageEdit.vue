@@ -36,7 +36,7 @@ import 'md-editor-v3/lib/style.css'
 import RichEditor from '../../components/RichEditor.vue'
 import { createPage, getAdminPage, notifyPageNavigationChanged, updatePage } from '../../api/page'
 import { uploadAndResolveUrl } from '../../api/upload'
-import { SLUG_PATTERN, stripHtml } from '../../utils/articleEdit'
+import { SLUG_PATTERN, hasEditorContent } from '../../utils/articleEdit'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,13 +48,13 @@ const form = reactive({ title: '', slug: '', content: '', editorType: 'MARKDOWN'
 let cleanState = JSON.stringify(form)
 let previousMode = 'MARKDOWN'
 async function changeMode(mode) {
-  if (form.content.trim()) {
+  if (hasEditorContent(previousMode, form.content)) {
     form.editorType = previousMode
     try { await ElMessageBox.confirm('切换编辑模式会清空当前正文，是否继续？', '切换模式') }
     catch { return }
-    form.content = ''
     form.editorType = mode
   }
+  form.content = ''
   previousMode = mode
 }
 async function uploadImages(files, callback) {
@@ -62,7 +62,7 @@ async function uploadImages(files, callback) {
   catch { /* 拦截器已提示 */ }
 }
 async function save(status) {
-  if (!form.title.trim() || !stripHtml(form.content).trim()) { ElMessage.warning('标题和正文不能为空'); return }
+  if (!form.title.trim() || !hasEditorContent(form.editorType, form.content)) { ElMessage.warning('标题和正文不能为空'); return }
   if (!SLUG_PATTERN.test(form.slug.trim())) { ElMessage.warning('slug 仅允许小写字母、数字和连字符'); return }
   saving.value = true
   try {
@@ -81,6 +81,7 @@ onMounted(async () => {
   try {
     const data = await getAdminPage(pageId.value)
     for (const key of Object.keys(form)) form[key] = data[key] || ''
+    form.editorType ||= 'MARKDOWN'
     previousMode = form.editorType
     savedStatus.value = data.status
     cleanState = JSON.stringify(form)

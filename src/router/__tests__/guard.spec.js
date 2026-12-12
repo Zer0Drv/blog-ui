@@ -3,7 +3,11 @@ import { setActivePinia, createPinia } from 'pinia'
 import { ElMessage } from 'element-plus'
 
 // 守卫必经 auth.ensureSession() → GET /auth/me：mock http 层按用例控制登录态，
-// 避免 jsdom 真实网络请求（realtime.connect 在无 WebSocket 环境下静默跳过）
+// 隔离登录后的 WebSocket 生命周期，避免 jsdom 启动真实的重连计时器。
+vi.mock('../../stores/realtime', () => ({
+  useRealtimeStore: () => ({ connect: vi.fn(), disconnect: vi.fn() })
+}))
+
 vi.mock('../../api/http', () => ({
   default: {
     get: vi.fn(),
@@ -48,9 +52,18 @@ describe('路由守卫分支（Cookie 会话，#22）', () => {
   it('未登录访问需登录页跳登录页', async () => {
     http.get.mockRejectedValue(Object.assign(new Error('Unauthorized'), { response: { status: 401 } }))
 
-    await router.push('/settings')
+    await router.push('/settings?tab=profile#name')
 
     expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/settings?tab=profile#name')
+  })
+
+  it('首轮 502 后守卫重新探测成功，回到原深链', async () => {
+    http.get.mockRejectedValueOnce({ response: { status: 502 } })
+      .mockResolvedValueOnce({ id: 2, role: 'USER' })
+    await router.push('/messages?peerId=7#last')
+    expect(router.currentRoute.value.fullPath).toBe('/messages?peerId=7#last')
+    expect(http.get).toHaveBeenCalledTimes(2)
   })
 
   it('meta.roles 拒绝：非写作者访问 /my/articles 回首页并提示', async () => {

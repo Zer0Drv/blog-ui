@@ -17,11 +17,24 @@ export function useRealtimeTopic(type, onPush, opts = {}) {
   const realtime = useRealtimeStore()
 
   let timer = null
+  let polling = false
+
+  // 定时轮询和恢复可见时的补拉共用同一把锁。同步回调不需要等待微任务。
+  async function runPoll() {
+    if (polling || !shouldPoll()) return
+    polling = true
+    try {
+      const pending = poll()
+      if (pending) await pending
+    } catch { /* 请求错误由调用方处理，下个周期仍可继续 */ } finally {
+      polling = false
+    }
+  }
 
   function startPolling() {
     if (!poll || timer) return
     if (pauseWhenHidden && document.visibilityState === 'hidden') return
-    timer = setInterval(() => { poll() }, interval)
+    timer = setInterval(runPoll, interval)
   }
 
   function stopPolling() {
@@ -46,7 +59,7 @@ export function useRealtimeTopic(type, onPush, opts = {}) {
     if (document.visibilityState === 'hidden') {
       stopPolling()
     } else if (shouldPoll()) {
-      poll()
+      runPoll()
       startPolling()
     }
   }

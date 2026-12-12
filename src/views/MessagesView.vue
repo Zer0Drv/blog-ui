@@ -114,6 +114,9 @@ const msgBoxRef = ref(null)
 
 const draft = ref('')
 const sending = ref(false)
+let listSequence = 0
+let messageSequence = 0
+let disposed = false
 
 function isMine(m) {
   return String(m.senderId) === String(auth.user?.id)
@@ -124,26 +127,34 @@ function formatTime(t) {
 }
 
 async function loadConversations() {
+  const sequence = ++listSequence
   try {
-    conversations.value = await listConversations() || []
+    const data = await listConversations()
+    if (sequence === listSequence) conversations.value = data || []
   } catch { /* 拦截器已提示 */ } finally {
-    convsLoading.value = false
+    if (sequence === listSequence) convsLoading.value = false
   }
 }
 
 // 消息分页返回 create_time 倒序，前端倒转为正序展示
 async function loadMessages(silent = false) {
   if (!activePeer.value) return
+  const sequence = ++messageSequence
+  loadingMore.value = false
   if (!silent) msgsLoading.value = true
   try {
     const data = await pageMessages(activePeer.value.id, 1, MSG_SIZE)
+    if (sequence !== messageSequence) return
     msgPage.value = 1
     msgTotal.value = Number(data.total) || 0
     messages.value = (data.records || []).slice().reverse()
-    if (!silent) await nextTick()
-    scrollToBottom()
-  } catch { /* 拦截器已提示 */ } finally {
     msgsLoading.value = false
+    await nextTick()
+    if (sequence !== messageSequence) return
+    scrollToBottom()
+    return true
+  } catch { /* 拦截器已提示 */ } finally {
+    if (sequence === messageSequence) msgsLoading.value = false
   }
 }
 
@@ -156,47 +167,46 @@ function scrollToBottom() {
 async function loadMoreMessages() {
   if (!activePeer.value || loadingMore.value) return
   if (messages.value.length >= msgTotal.value) return
+  const sequence = messageSequence
   loadingMore.value = true
   const el = msgBoxRef.value
   const prevHeight = el ? el.scrollHeight : 0
   const prevTop = el ? el.scrollTop : 0
   try {
     const data = await pageMessages(activePeer.value.id, msgPage.value + 1, MSG_SIZE)
+    if (sequence !== messageSequence) return
     const older = (data.records || []).slice().reverse()
     if (!older.length) return
     msgPage.value += 1
     messages.value = older.concat(messages.value)
     await nextTick()
-    if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight)
+    if (sequence === messageSequence && el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight)
   } catch { /* 拦截器已提示 */ } finally {
-    loadingMore.value = false
+    if (sequence === messageSequence) loadingMore.value = false
   }
 }
 
 // 切换会话：拉消息 + 清未读 + 刷新会话列表未读数
 async function selectConversation(peer) {
-  if (!peer || activePeer.value?.id === peer.id) return
+  if (disposed || !peer || activePeer.value?.id === peer.id) return
   activePeer.value = peer
   draft.value = ''
-  await loadMessages()
-  markConversationRead(peer.id)
-    .then(() => {
-      const c = conversations.value.find(x => x.peer?.id === peer.id)
-      if (c) c.unreadCount = 0
-      notifyUnreadChanged() // 通知导航栏立即刷新未读徽标
-    })
-    .catch(() => {})
+  messages.value = []
+  msgTotal.value = 0
+  if (await loadMessages()) await markActiveRead(peer.id)
 }
 
 async function send() {
   const content = draft.value.trim()
   if (!content || !activePeer.value || sending.value) return
+  const peer = activePeer.value
   sending.value = true
   try {
-    await sendMessage(activePeer.value.id, content)
-    draft.value = ''
-    await loadMessages(true)
-    scrollToBottom()
+    await sendMessage(peer.id, content)
+    if (activePeer.value === peer) {
+      if (draft.value.trim() === content) draft.value = ''
+      await loadMessages(true)
+    }
     loadConversations()
   } catch { /* 拦截器已提示 */ } finally {
     sending.value = false
@@ -204,10 +214,9 @@ async function send() {
 }
 
 // 把当前会话中发给我的未读消息标记已读，并清零会话列表里的未读角标
-function markActiveRead() {
-  if (!activePeer.value) return
-  const peerId = activePeer.value.id
-  markConversationRead(peerId)
+function markActiveRead(peerId) {
+  if (activePeer.value?.id !== peerId) return
+  return markConversationRead(peerId)
     .then(() => {
       const c = conversations.value.find(x => x.peer?.id === peerId)
       if (c) c.unreadCount = 0
@@ -218,18 +227,20 @@ function markActiveRead() {
 
 // 5s 轮询：会话列表始终刷新（无会话时别人来第一条也能看到）；有活跃会话则拉新消息并顺手已读
 async function poll() {
-  loadConversations()
-  if (!activePeer.value) return
-  await loadMessages(true)
-  markActiveRead()
+  if (convsLoading.value) return
+  const peer = activePeer.value
+  await loadConversations()
+  if (peer && activePeer.value === peer && !msgsLoading.value && !loadingMore.value) {
+    if (await loadMessages(true)) await markActiveRead(peer.id)
+  }
 }
 
 // WS 推送的私信：当前会话则刷新消息并标记已读，否则只刷新会话列表（未读角标/最后一条）
-function onRealtimeMessage(msg) {
+async function onRealtimeMessage(msg) {
   if (!msg) return
-  if (activePeer.value && String(msg.senderId) === String(activePeer.value.id)) {
-    loadMessages(true)
-    markActiveRead()
+  const peer = activePeer.value
+  if (peer && String(msg.senderId) === String(peer.id)) {
+    if (await loadMessages(true)) await markActiveRead(peer.id)
   } else {
     loadConversations()
   }
@@ -260,6 +271,7 @@ const offProfileUpdated = onProfileUpdated(loadConversations)
 
 onMounted(async () => {
   await loadConversations()
+  if (disposed) return
   if (route.query.peerId) {
     await openPeerFromQuery()
   } else if (conversations.value.length) {
@@ -268,6 +280,10 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  disposed = true
+  listSequence++
+  messageSequence++
+  activePeer.value = null
   offProfileUpdated()
 })
 </script>

@@ -75,6 +75,7 @@ describe('useRealtimeTopic', () => {
   })
 
   afterEach(() => {
+    useRealtimeStore().disconnect()
     vi.useRealTimers()
     vi.unstubAllGlobals()
     document.body.innerHTML = ''
@@ -185,6 +186,23 @@ describe('useRealtimeTopic', () => {
     expect(poll).toHaveBeenCalledTimes(2)
     vi.advanceTimersByTime(10000)
     expect(poll).toHaveBeenCalledTimes(4)
+    wrapper.unmount()
+  })
+
+  it('慢请求期间跳过定时与恢复可见时的补拉，失败后下个周期恢复', async () => {
+    vi.useFakeTimers()
+    const { promise, reject } = Promise.withResolvers()
+    const poll = vi.fn().mockReturnValueOnce(promise)
+    const { wrapper } = mountTopic({ poll, interval: 5000, pauseWhenHidden: true })
+
+    vi.advanceTimersByTime(15000)
+    setPageHidden(true)
+    setPageHidden(false)
+    expect(poll).toHaveBeenCalledTimes(1)
+    reject(new Error('timeout'))
+    await flushPromises()
+    vi.advanceTimersByTime(5000)
+    expect(poll).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
 

@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { refreshSession } from '../api/http'
 
@@ -13,7 +13,8 @@ export const useRealtimeStore = defineStore('realtime', () => {
   let ws = null
   let reconnectAttempts = 0
   let reconnectTimer = null
-  let manualClose = false
+  let active = false
+  let refreshing = null
   let needsRefresh = false
   const listeners = new Map() // type -> Set<cb>
 
@@ -33,11 +34,27 @@ export const useRealtimeStore = defineStore('realtime', () => {
   }
 
   function connect() {
-    // 已连接/连接中不重复连
-    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
+    // 仅 auth 的登录态迁移会启用恢复监听，定时器和浏览器事件不能自行开启会话。
+    if (!active) {
+      active = true
+      window.addEventListener('online', resume)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
+    reconnect()
+  }
+
+  async function reconnect() {
+    if (!active || ws || refreshing) return
     clearTimeout(reconnectTimer)
     reconnectTimer = null
-    manualClose = false
+    if (needsRefresh) {
+      const attempt = Symbol()
+      refreshing = attempt
+      try { await refreshSession() } catch { /* 过期由轮询处理 */ }
+      if (refreshing !== attempt) return // 等待期间已登出
+      refreshing = null
+      needsRefresh = false
+    }
     // 同源：http(s)://host -> ws(s)://host，开发环境经 vite 代理转发到后端；
     // 浏览器握手自动携带同源 Cookie 完成鉴权，不再拼 ?token=（#13）
     const url = location.origin.replace(/^http/, 'ws') + '/ws'
@@ -49,20 +66,22 @@ export const useRealtimeStore = defineStore('realtime', () => {
     }
     ws = socket
     socket.onopen = () => {
+      if (ws !== socket) return
       connected.value = true
       reconnectAttempts = 0
     }
     socket.onmessage = e => {
+      if (ws !== socket) return
       let msg
       try { msg = JSON.parse(e.data) } catch { return }
       if (msg && msg.type) dispatch(msg.type, msg.data)
     }
     socket.onerror = () => { /* 错误后必有 onclose，统一在 onclose 里处理重连 */ }
     socket.onclose = event => {
+      if (ws !== socket) return
+      ws = null
       needsRefresh = event?.code === 1008 || event?.code === 1006
       connected.value = false
-      if (ws === socket) ws = null
-      if (manualClose) return // 主动断开不重连
       scheduleReconnect()
     }
   }
@@ -71,19 +90,24 @@ export const useRealtimeStore = defineStore('realtime', () => {
     if (reconnectAttempts >= MAX_RECONNECT || reconnectTimer) return
     const delay = 1000 * 2 ** reconnectAttempts // 1s→2s→4s→8s→16s
     reconnectAttempts += 1
-    reconnectTimer = setTimeout(async () => {
-      reconnectTimer = null
-      if (needsRefresh) {
-        try { await refreshSession() } catch { /* polling will handle expired sessions */ }
-        needsRefresh = false
-      }
-      if (manualClose) return
-      connect()
-    }, delay)
+    reconnectTimer = setTimeout(reconnect, delay)
+  }
+
+  function resume() {
+    reconnectAttempts = 0
+    reconnect()
+  }
+
+  function onVisibilityChange() {
+    if (document.visibilityState === 'visible') resume()
   }
 
   function disconnect() {
-    manualClose = true
+    active = false
+    window.removeEventListener('online', resume)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    refreshing = null
+    needsRefresh = false
     clearTimeout(reconnectTimer)
     reconnectTimer = null
     reconnectAttempts = 0
@@ -95,5 +119,6 @@ export const useRealtimeStore = defineStore('realtime', () => {
     connected.value = false
   }
 
+  onScopeDispose(disconnect)
   return { connected, connect, disconnect, on, off }
 })

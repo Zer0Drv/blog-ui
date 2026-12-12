@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useRealtimeStore } from '../realtime'
+import { refreshSession } from '../../api/http'
+
+vi.mock('../../api/http', () => ({ refreshSession: vi.fn() }))
 
 // 假 WebSocket：记录实例，测试手动触发 open/message/close
 class FakeWebSocket {
@@ -50,6 +53,8 @@ describe('realtime store', () => {
   })
 
   afterEach(() => {
+    useRealtimeStore().disconnect()
+    vi.restoreAllMocks()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -164,6 +169,50 @@ describe('realtime store', () => {
     lastSocket().serverClose()
     vi.advanceTimersByTime(60000)
     expect(FakeWebSocket.instances).toHaveLength(6)
+  })
+
+  it.each(['online', 'visibilitychange'])('耗尽重试后 %s 事件重新启用退避，登出后不再建连', event => {
+    vi.useFakeTimers()
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const realtime = useRealtimeStore()
+    realtime.connect()
+    for (const delay of [1, 2, 4, 8, 16]) {
+      lastSocket().serverClose()
+      vi.advanceTimersByTime(delay * 1000)
+    }
+    lastSocket().serverClose()
+    vi.advanceTimersByTime(60000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(FakeWebSocket.instances).toHaveLength(6)
+
+    visibility.mockReturnValue('visible')
+    const target = event === 'online' ? window : document
+    target.dispatchEvent(new Event(event))
+    target.dispatchEvent(new Event(event))
+    expect(FakeWebSocket.instances).toHaveLength(7)
+    lastSocket().serverClose()
+    vi.advanceTimersByTime(1000)
+    expect(FakeWebSocket.instances).toHaveLength(8)
+
+    realtime.disconnect()
+    target.dispatchEvent(new Event(event))
+    expect(FakeWebSocket.instances).toHaveLength(8)
+  })
+
+  it('浏览器恢复与退避刷新不能并发，等待期间登出不再重连', async () => {
+    vi.useFakeTimers()
+    const { promise, resolve } = Promise.withResolvers()
+    refreshSession.mockReturnValueOnce(promise)
+    const realtime = useRealtimeStore()
+    realtime.connect()
+    lastSocket().onclose({ code: 1006 })
+    vi.advanceTimersByTime(1000)
+    window.dispatchEvent(new Event('online'))
+    expect(refreshSession).toHaveBeenCalledTimes(1)
+    realtime.disconnect()
+    resolve()
+    await promise
+    expect(FakeWebSocket.instances).toHaveLength(1)
   })
 
   it('重连成功后重置退避计数', () => {

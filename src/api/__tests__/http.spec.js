@@ -29,7 +29,8 @@ const { setUnauthorizedHandler } = httpModule
 describe('http 拦截器', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    refreshMocks.post.mockRejectedValue(new Error('No refresh session'))
+    localStorage.clear()
+    refreshMocks.post.mockRejectedValue({ response: { status: 401 } })
     setUnauthorizedHandler(null)
   })
 
@@ -53,6 +54,73 @@ describe('http 拦截器', () => {
     const login = { response: { status: 401 }, config: { url: '/auth/login' } }
     await expect(handlers.bad(login)).rejects.toBe(login)
     expect(refreshMocks.post).not.toHaveBeenCalled()
+  })
+
+  it('跨标签页等待锁时已有成功轮换，直接重试；后续新的过期仍可刷新', async () => {
+    const { promise, resolve } = Promise.withResolvers()
+    const request = vi.fn((_name, execute) => promise.then(execute))
+    vi.stubGlobal('navigator', { locks: { request } })
+    try {
+      refreshMocks.post.mockResolvedValue({ data: { code: '200' } })
+      refreshMocks.request.mockResolvedValue({ ok: true })
+      const makeError = () => ({
+        response: { status: 401 }, config: handlers.request({ url: '/messages' })
+      })
+      const pending = handlers.bad(makeError())
+      expect(request).toHaveBeenCalledWith('blog-session-refresh', expect.any(Function))
+      localStorage.setItem('blog:refresh-generation', '1')
+      resolve()
+      await expect(pending).resolves.toEqual({ ok: true })
+      expect(refreshMocks.post).not.toHaveBeenCalled()
+      await handlers.bad(makeError())
+      expect(refreshMocks.post).toHaveBeenCalledTimes(1)
+      expect(localStorage.getItem('blog:refresh-generation')).toBe('2')
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('存储受限时仍可刷新并重试', async () => {
+    const storageError = () => { throw new Error('blocked') }
+    vi.stubGlobal('localStorage', { getItem: storageError, setItem: storageError })
+    try {
+      refreshMocks.post.mockResolvedValue({ data: { code: '200' } })
+      refreshMocks.request.mockResolvedValue({ ok: true })
+      const error = { response: { status: 401 }, config: handlers.request({ url: '/messages' }) }
+      await expect(handlers.bad(error)).resolves.toEqual({ ok: true })
+      expect(refreshMocks.post).toHaveBeenCalledTimes(1)
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('探测期间刷新暂时不可用时保留瞬时错误，允许下次重试', async () => {
+    const error = { response: { status: 502 } }
+    refreshMocks.post.mockRejectedValueOnce(error)
+    const probe = { response: { status: 401 }, config: { url: '/auth/me' } }
+    await expect(handlers.bad(probe)).rejects.toBe(error)
+    expect(localStorage.getItem('blog:refresh-generation')).toBeNull()
+  })
+
+  it('并发失败和跳转中的 401 只导航一次，过期提示交给登录页', async () => {
+    const { ElMessage } = await import('element-plus')
+    const { promise, resolve } = Promise.withResolvers()
+    const handler = vi.fn(() => promise)
+    setUnauthorizedHandler(handler)
+    const fail = url => handlers.bad({ response: { status: 401 }, config: { url } })
+    const results = await Promise.allSettled([fail('/messages'), fail('/notifications')])
+    expect(results.map(result => result.status)).toEqual(['rejected', 'rejected'])
+    await expect(fail('/users/me')).rejects.toMatchObject({ response: { status: 401 } })
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(ElMessage.error).not.toHaveBeenCalled()
+    resolve()
+  })
+
+  it('主动登出即使 401 也不刷新、不导航、不弹过期提示', async () => {
+    const { ElMessage } = await import('element-plus')
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+    const error = { response: { status: 401 }, config: { url: '/auth/logout' } }
+    await expect(handlers.bad(error)).rejects.toBe(error)
+    expect(refreshMocks.post).not.toHaveBeenCalled()
+    expect(handler).not.toHaveBeenCalled()
+    expect(ElMessage.error).not.toHaveBeenCalled()
   })
 
   it('导出 axios 实例', () => {

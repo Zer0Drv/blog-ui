@@ -206,7 +206,6 @@ import MdContentPreview from '../components/MdContentPreview.vue'
 import { sanitizeHtml } from '../utils/sanitize'
 import { IMPORT_ACCEPT, useArticleImport } from '../composables/useArticleImport'
 import {
-  DRAFT_NEW_KEY,
   articleToFormState,
   buildAutosaveBody,
   canEditArticle,
@@ -214,12 +213,11 @@ import {
   formatClock,
   formatLocalDateTime,
   needsSwitchConfirm,
-  parseLocalDraft,
   shouldOfferServerDraft,
   validateArticle,
   validatePublishTime
 } from '../utils/articleEdit'
-import { useArticleAutosave } from '../composables/useArticleAutosave'
+import { readLocalDraft, useArticleAutosave } from '../composables/useArticleAutosave'
 
 const route = useRoute()
 const router = useRouter()
@@ -394,6 +392,7 @@ function fillDraft(draft) {
   invalidateUploads()
   const { content, ...formPatch } = draftToFormPatch(draft)
   Object.assign(form, formPatch)
+  prevEditorType.value = form.editorType
   if (content !== undefined) {
     if (form.editorType === 'MARKDOWN') mdContent.value = content
     else htmlContent.value = content
@@ -417,7 +416,9 @@ async function onSave(status, publishTime) {
   saving.value = true
   try {
     // 正式保存必须排在自动保存之后，防止旧草稿在服务端清场后才写入。
-    if (!await autosave.flush()) return
+    // 新文章的本地备份失败时仍可提交，既有文章必须等服务端工作稿落轨。
+    const flushed = await autosave.flush()
+    if (!flushed && context.id) return
     if (!ownsContext(context)) return
     const body = {
       title: form.title.trim(),
@@ -720,14 +721,14 @@ onMounted(async () => {
 
   if (!articleId.value) {
     // 新文章：检测 localStorage 草稿（缺失/损坏直接忽略）
-    const draft = parseLocalDraft(localStorage.getItem(DRAFT_NEW_KEY))
+    const draft = readLocalDraft()
     if (draft) {
       await ElMessageBox.confirm(
         `检测到本地草稿（${draft.savedAt ? formatClock(draft.savedAt) : '未知时间'}），恢复？`,
         '恢复草稿',
         { type: 'info', confirmButtonText: '恢复', cancelButtonText: '不恢复' }
       ).then(() => { if (active) fillDraft(draft) }).catch(() => {
-        if (active) localStorage.removeItem(DRAFT_NEW_KEY)
+        if (active) autosave.clearDraft()
       })
     }
     await nextTick()

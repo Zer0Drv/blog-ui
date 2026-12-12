@@ -1,7 +1,14 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { autosaveArticle } from '../api/article'
-import { AUTOSAVE_DELAY, DRAFT_NEW_KEY, formatClock } from '../utils/articleEdit'
+import { AUTOSAVE_DELAY, DRAFT_NEW_KEY, formatClock, parseLocalDraft } from '../utils/articleEdit'
 
+export function readLocalDraft() {
+  try {
+    return parseLocalDraft(localStorage.getItem(DRAFT_NEW_KEY))
+  } catch { return null }
+}
+
+// 写入失败交给 persist 处理，保留脏状态和离开页面时的提示。
 function defaultSaveLocal(body) {
   const { accessPassword, ...safeBody } = body
   localStorage.setItem(DRAFT_NEW_KEY, JSON.stringify({ ...safeBody, savedAt: Date.now() }))
@@ -140,7 +147,9 @@ export function useArticleAutosave({
 
   function clearDraft() {
     markClean()
-    localStorage.removeItem(DRAFT_NEW_KEY)
+    try {
+      localStorage.removeItem(DRAFT_NEW_KEY)
+    } catch { /* 存储不可用不影响已完成的远端保存或放弃本地草稿 */ }
   }
 
   onBeforeUnmount(() => {

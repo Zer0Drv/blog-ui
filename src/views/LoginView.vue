@@ -88,6 +88,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../stores/auth'
 import CaptchaInput from '../components/CaptchaInput.vue'
+import { rememberOAuthRedirect } from '../utils/oauthRedirect'
 
 const router = useRouter()
 const route = useRoute()
@@ -166,6 +167,7 @@ onMounted(() => {
 
 // GitHub OAuth：直连后端授权端点（不走 vite 代理，避免 redirect_uri 被算成前端域名）
 function onGithubLogin() {
+  rememberOAuthRedirect(route.query.redirect)
   const origin = import.meta.env.VITE_API_ORIGIN || 'http://localhost:8082'
   window.location.href = `${origin}/oauth2/authorization/github`
 }

@@ -69,6 +69,20 @@ describe('独立页面阅读和编辑', () => {
     wrapper.unmount()
   })
 
+  it.each([
+    ['RICHTEXT', '<p><img src="/photo"></p>', 'RICHTEXT'],
+    [undefined, '<T>', 'MARKDOWN']
+  ])('独立页面按 %s 模式判空并保存原文', async (editorType, content, expectedType) => {
+    params.id = '7'
+    getAdminPage.mockResolvedValue({ title: '关于', slug: 'about', content, editorType, status: 'DRAFT' })
+    const wrapper = mountView(AdminPageEdit)
+    await flushPromises()
+    await button(wrapper, '保存草稿').trigger('click')
+    await flushPromises()
+    expect(updatePage).toHaveBeenCalledWith('7', expect.objectContaining({ content, editorType: expectedType }))
+    wrapper.unmount()
+  })
+
   it('管理员加载草稿使用管理接口，发布页面可下架；未保存修改离开需确认', async () => {
     params.id = '7'
     getAdminPage.mockResolvedValue({ title: '关于', slug: 'about', content: '# 正文', editorType: 'MARKDOWN', status: 'PUBLISHED' })

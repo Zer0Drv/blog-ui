@@ -139,8 +139,51 @@ describe('auth store（Cookie 会话，#13）', () => {
     expect(auth.status).toBe('authenticated')
   })
 
+  it('并发探测共用请求，所有导航都等到会话就绪', async () => {
+    const { promise, resolve } = Promise.withResolvers()
+    http.get.mockReturnValueOnce(promise)
+    const auth = useAuthStore()
+    const first = auth.ensureSession()
+    const done = vi.fn()
+    const second = auth.ensureSession().then(done)
+    await Promise.resolve()
+    expect(auth.status).toBe('pending')
+    expect(auth.sessionChecked).toBe(false)
+    expect(http.get).toHaveBeenCalledTimes(1)
+    expect(done).not.toHaveBeenCalled()
+    resolve({ id: 9 })
+    await Promise.all([first, second])
+    expect(auth.user.id).toBe(9)
+    expect(auth.sessionChecked).toBe(true)
+    expect(realtimeMock.connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('探测中登出后，旧响应不能重新建立会话', async () => {
+    const { promise, resolve } = Promise.withResolvers()
+    http.get.mockReturnValueOnce(promise)
+    http.post.mockResolvedValueOnce({})
+    const auth = useAuthStore()
+    const pending = auth.ensureSession()
+    await auth.logout()
+    resolve({ id: 1 })
+    await pending
+    expect(auth.user).toBeNull()
+    expect(realtimeMock.connect).not.toHaveBeenCalled()
+  })
+
+  it.each([new Error('timeout'), { response: { status: 502 } }])('瞬时探测失败后可重试 %o', async error => {
+    http.get.mockRejectedValueOnce(error).mockResolvedValueOnce({ id: 3 })
+    const auth = useAuthStore()
+    await auth.ensureSession()
+    expect(auth.sessionChecked).toBe(false)
+    expect(auth.status).toBe('anonymous')
+    await auth.ensureSession()
+    expect(auth.isLoggedIn).toBe(true)
+    expect(http.get).toHaveBeenCalledTimes(2)
+  })
+
   it('ensureSession 遇到 401 视为未登录且不抛错', async () => {
-    http.get.mockRejectedValue(new Error('401'))
+    http.get.mockRejectedValue({ response: { status: 401 } })
     const auth = useAuthStore()
 
     await expect(auth.ensureSession()).resolves.toBeUndefined()
@@ -278,6 +321,11 @@ describe('auth store 角色 getter（#22）', () => {
     expect(auth.canWrite).toBe(true)
     expect(auth.hasRole('ADMIN')).toBe(true)
     expect(auth.hasAnyRole('ADMIN', 'AUTHOR')).toBe(true)
+
+    auth.user = { id: 4, role: 'SUPER_ADMIN' }
+    expect(auth.hasRole('ADMIN')).toBe(true)
+    expect(auth.hasAnyRole('ADMIN')).toBe(true)
+    expect(auth.hasRole('AUTHOR')).toBe(false)
 
     auth.user = { id: 2, role: 'AUTHOR' }
     expect(auth.isAdmin).toBe(false)
