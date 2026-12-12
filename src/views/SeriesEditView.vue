@@ -107,23 +107,13 @@
               </button>
             </div>
             <nav v-if="candidates?.total > 10 || candidatePage > 1" class="pager" aria-label="候选文章分页">
-              <button
-                type="button"
-                :disabled="candidatePage <= 1"
-                @click="
-                  candidatePage--
-                  loadCandidates()
-                "
-              >
+              <button type="button" :disabled="candidatePage <= 1" @click="changeCandidatePage(-1)">
                 上一页文章</button
               ><span>第 {{ candidatePage }} 页</span>
               <button
                 type="button"
                 :disabled="candidatePage * 10 >= Number(candidates?.total || 0)"
-                @click="
-                  candidatePage++
-                  loadCandidates()
-                "
+                @click="changeCandidatePage(1)"
               >
                 下一页文章
               </button>
@@ -243,10 +233,14 @@ function loadCandidates() {
     size: 10
   })
 }
+function changeCandidatePage(step) {
+  candidatePage.value += step
+  return loadCandidates()
+}
 function findCandidates() {
   searchedCandidateKeyword = candidateKeyword.value.trim()
   candidatePage.value = 1
-  loadCandidates()
+  return loadCandidates()
 }
 const hasChapter = (id) => selected.value.some((chapter) => String(chapter.id) === String(id))
 function add(chapter) {
@@ -317,7 +311,7 @@ async function confirmLeave() {
 }
 async function reload() {
   const current = sequence
-  if ((await confirmLeave()) && active && current === sequence) load()
+  if ((await confirmLeave()) && active && current === sequence) await load()
 }
 async function remove() {
   if (busy.value || !seriesId.value) return

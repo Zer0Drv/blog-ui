@@ -178,7 +178,7 @@ onBeforeRouteLeave(() => {
   return true
 })
 onMounted(() => {
-  load()
+  void load()
   window.addEventListener('beforeunload', protect)
 })
 onBeforeUnmount(() => {

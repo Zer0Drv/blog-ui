@@ -2,7 +2,15 @@
   <div class="actions">
     <span v-if="autosaveTip" class="autosave-tip">{{ autosaveTip }}</span>
     <el-button :loading="importing" @click="importInput.click()">导入</el-button>
-    <input ref="importInput" type="file" :accept="IMPORT_ACCEPT" hidden @change="onImportFile" />
+    <label hidden for="article-import-file">导入文章文件</label>
+    <input
+      id="article-import-file"
+      ref="importInput"
+      type="file"
+      :accept="IMPORT_ACCEPT"
+      hidden
+      @change="onImportFile"
+    />
     <template v-if="existing">
       <el-button :loading="exporting" @click="emit('export')">导出</el-button>
       <el-button :disabled="disabled" @click="emit('history')">历史版本</el-button>
