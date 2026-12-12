@@ -13,14 +13,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
+import { takeOAuthRedirect } from '../utils/oauthRedirect'
 
-// GitHub OAuth 回跳页：取后端 302 带回的一次性 code → POST /auth/oauth/exchange 换 Cookie 会话 → 回首页（#13）
+// GitHub OAuth 回跳页：取后端 302 带回的一次性 code → POST /auth/oauth/exchange 换 Cookie 会话 → 回原页面或首页（#13）
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const pending = ref(true)
 
 onMounted(async () => {
+  const redirect = takeOAuthRedirect()
   const code = route.query.code
   if (!code) {
     pending.value = false
@@ -31,11 +33,11 @@ onMounted(async () => {
   try {
     const result = await auth.exchangeOAuthCode(String(code))
     if (result?.mfaRequired) {
-      await router.replace({ name: 'totp-login' })
+      await router.replace({ name: 'totp-login', query: { redirect } })
       return
     }
     ElMessage.success('GitHub 登录成功')
-    router.replace('/')
+    router.replace(redirect)
   } catch {
     // code 缺失/过期/已使用（后端 400/401）：提示并回登录页重试
     pending.value = false

@@ -13,19 +13,53 @@ const http = axios.create({
 
 // 401 出口（#22）：http 层不 import store/router（防循环依赖），由装配层（main.js）反向注册回调
 let unauthorizedHandler = null
+let redirecting = false
 let refreshPromise = null
-export function refreshSession() {
+const generationKey = 'blog:refresh-generation'
+
+// 只共享刷新代次，凭据始终留在 HttpOnly Cookie 内。存储不可用时退回本页合并。
+function refreshGeneration() {
+  try { return Number(localStorage.getItem(generationKey)) || 0 } catch { return null }
+}
+
+http.interceptors.request.use(config => {
+  config._refreshGeneration = refreshGeneration()
+  return config
+})
+
+export function refreshSession(generation = refreshGeneration()) {
   if (!refreshPromise) {
-    const execute = () => axios.post('/api/auth/refresh', null, {
-      withCredentials: true, timeout: 15000, headers: { 'X-Requested-With': 'XMLHttpRequest' }
-    })
-    // Serialize rotations across tabs when Web Locks is supported.
-    refreshPromise = (globalThis.navigator?.locks?.request
-      ? navigator.locks.request('blog-session-refresh', execute) : execute())
+    const execute = async () => {
+      // 请求发出至获得跨标签页锁之间，其他页面可能已成功刷新。
+      const current = refreshGeneration()
+      if (current !== null && generation !== null && current !== generation) return
+      const response = await axios.post('/api/auth/refresh', null, {
+        withCredentials: true, timeout: 15000, headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      })
+      if (response.data?.code != null && String(response.data.code) !== '200') {
+        throw new Error(response.data.message || '刷新会话失败')
+      }
+      if (current !== null) {
+        try { localStorage.setItem(generationKey, String(current + 1)) } catch { /* 存储不可用 */ }
+      }
+    }
+    let locks
+    try { locks = globalThis.navigator?.locks } catch { /* 隐私模式可能禁止使用锁 */ }
+    refreshPromise = (locks?.request ? locks.request('blog-session-refresh', execute) : execute())
       .finally(() => { refreshPromise = null })
   }
   return refreshPromise
 }
+
+function notifyExpired() {
+  if (!unauthorizedHandler || redirecting || location.pathname === '/login') return
+  redirecting = true
+  // 不让失败请求等待导航完成，编辑页离开守卫可能正在等待该请求。
+  Promise.resolve().then(() => unauthorizedHandler?.())
+    .catch(error => console.error('会话过期跳转失败', error))
+    .finally(() => { redirecting = false })
+}
+
 export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn
 }
@@ -60,13 +94,20 @@ http.interceptors.response.use(
   },
   async err => {
     const config = err.config
-    if (err.response?.status === 401 && config && !config._refreshed &&
-        !/\/auth\/(login|register|refresh|totp\/login|oauth\/exchange)$/.test(config.url || '')) {
+    const url = (config?.url || '').split('?')[0]
+    const isSessionProbe = /\/auth\/me$/.test(url)
+    const isLogout = /\/auth\/logout$/.test(url)
+    const isAuthAction = /\/auth\/(login|register|refresh|totp\/login|oauth\/exchange)$/.test(url)
+    const isUnauthorized = err.response?.status === 401
+    if (isUnauthorized && config && !config._refreshed && !isLogout && !isAuthAction) {
       config._refreshed = true
       try {
-        await refreshSession()
+        await refreshSession(config._refreshGeneration)
         return http.request(config)
-      } catch { /* standard session-expired handling below */ }
+      } catch (refreshError) {
+        // 探测时刷新服务短暂不可用，不能把原请求的 401 当成最终结果。
+        if (isSessionProbe && refreshError?.response?.status !== 401) return Promise.reject(refreshError)
+      }
     }
     // 文件流（blob）错误体：后端统一错误也是 JSON，转出来读业务码/消息
     if (err.response?.data instanceof Blob) {
@@ -74,13 +115,10 @@ http.interceptors.response.use(
         err.response.data = await readBlobAsJson(err.response.data)
       } catch { /* 非 JSON 错误体，保持原样 */ }
     }
-    if (err.response?.status === 401) {
-      // Cookie 会话失效（过期/被踢）：触发装配层注册的回调（expireSession + SPA 内跳登录页），
-      // 不再 location.href 整页刷新（保住内存草稿）；/auth/me 探测 401 属预期结果，静默放行
-      const isSessionProbe = /\/auth\/me$/.test(err.config?.url || '')
-      if (!isSessionProbe && location.pathname !== '/login') unauthorizedHandler?.()
-    }
-    if (!err.config?.silent && (err.response?.status !== 401 || !/\/auth\/me$/.test(err.config?.url || ''))) {
+    if (isUnauthorized && !isAuthAction) {
+      // 探测和主动登出无需提示。其他请求仅由登录页显示一次过期警告。
+      if (!isSessionProbe && !isLogout) notifyExpired()
+    } else if (!config?.silent) {
       ElMessage.error(err.response?.data?.message || err.message || '网络错误')
     }
     // HTTP 层错误：同样透传后端 code（限流/参数错误等也走 HTTP 状态码时可用）

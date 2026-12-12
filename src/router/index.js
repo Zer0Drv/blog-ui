@@ -87,9 +87,12 @@ router.beforeEach(async to => {
   // Cookie 会话：无本地 token 可判，首次导航经 GET /auth/me 恢复登录态（ensureSession 幂等）
   await auth.ensureSession()
 
-  if (to.name === 'login' && auth.isLoggedIn) return { name: 'home' }
+  if (to.name === 'login' && auth.isLoggedIn) {
+    // 跳转登录页期间若重试探测成功，恢复本次被拦截的深链。
+    return to.redirectedFrom?.fullPath || { name: 'home' }
+  }
   if (to.meta.public) return true
-  if (!auth.isLoggedIn) return { name: 'login' }
+  if (!auth.isLoggedIn) return { name: 'login', query: { redirect: to.fullPath } }
 
   if (to.meta.roles && !auth.hasAnyRole(...to.meta.roles)) {
     ElMessage.warning('无权限访问该页面')

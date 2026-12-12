@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  stripHtml,
+  hasEditorContent,
   formatLocalDateTime,
   formatClock,
   buildAutosaveBody,
@@ -15,18 +15,23 @@ import {
   PUBLISH_LEAD_MS
 } from '../articleEdit'
 
-describe('stripHtml', () => {
-  it('去除标签保留文本', () => {
-    expect(stripHtml('<p>你好<b>世界</b></p>')).toBe('你好世界')
+describe('hasEditorContent', () => {
+  it('Markdown 只去掉空白，尖括号文本可提交', () => {
+    expect(validateArticle({ title: 't', editorType: 'MARKDOWN' }, '<T>').ok).toBe(true)
+    expect(hasEditorContent('MARKDOWN', '   ')).toBe(false)
   })
 
-  it('纯标签内容去后为空串', () => {
-    expect(stripHtml('<p><br></p>')).toBe('')
+  it('富文本能区分排版占位和实际文字', () => {
+    expect(hasEditorContent('RICHTEXT', '<p>你好<b>世界</b></p>')).toBe(true)
+    for (const empty of [null, undefined, '<p><br></p>', '<p>&nbsp;</p>', '<!-- <img> -->']) {
+      expect(hasEditorContent('RICHTEXT', empty)).toBe(false)
+    }
   })
 
-  it('非字符串输入兜底为空串', () => {
-    expect(stripHtml(null)).toBe('')
-    expect(stripHtml(undefined)).toBe('')
+  it.each(['img', 'video', 'audio', 'iframe'])('富文本只有 %s 也可提交且切换需要确认', tag => {
+    const content = `<p><${tag} src="/media"></${tag}></p>`
+    expect(validateArticle({ title: 't', editorType: 'RICHTEXT' }, content).ok).toBe(true)
+    expect(needsSwitchConfirm('RICHTEXT', '', content)).toBe(true)
   })
 })
 
@@ -93,7 +98,7 @@ describe('validateArticle', () => {
 
   it('正文为空（含纯标签） → not ok + 提示语', () => {
     expect(validateArticle({ title: 't' }, '')).toEqual({ ok: false, message: '正文不能为空' })
-    expect(validateArticle({ title: 't' }, '<p><br></p>')).toEqual({ ok: false, message: '正文不能为空' })
+    expect(validateArticle({ title: 't', editorType: 'RICHTEXT' }, '<p><br></p>')).toEqual({ ok: false, message: '正文不能为空' })
   })
 
   it('标题正文齐全 → ok', () => {
@@ -269,11 +274,11 @@ describe('articleToFormState', () => {
       categoryId: null,
       tagIds: [],
       editorType: 'MARKDOWN',
-      mdContent: null,
+      mdContent: '',
       visibility: 'PUBLIC',
       hasAccessPassword: false,
       accessPassword: '',
-      htmlContent: ''
+      htmlContent: null
     })
     const withTags = articleToFormState({ tags: [{ id: 1 }, { id: 2 }], editorType: 'MARKDOWN', content: '# x' })
     expect(withTags.tagIds).toEqual([1, 2])
@@ -296,10 +301,10 @@ describe('articleToFormState', () => {
     expect(s.htmlContent).toBe('<p>hi</p>')
   })
 
-  it('editorType 缺失：表单兜底 MARKDOWN，但正文沿用现状进 html 槽位', () => {
+  it('editorType 缺失：表单和正文槽位均兜底 MARKDOWN', () => {
     const s = articleToFormState({ content: 'raw' })
     expect(s.editorType).toBe('MARKDOWN')
-    expect(s.mdContent).toBeNull()
-    expect(s.htmlContent).toBe('raw')
+    expect(s.mdContent).toBe('raw')
+    expect(s.htmlContent).toBeNull()
   })
 })

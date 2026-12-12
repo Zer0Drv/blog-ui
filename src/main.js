@@ -21,7 +21,7 @@ app.use(ElementPlus)
 setUnauthorizedHandler(() => {
   const auth = useAuthStore()
   auth.expireSession()
-  router.push({
+  return router.push({
     name: 'login',
     query: { reason: 'expired', redirect: router.currentRoute.value.fullPath }
   })

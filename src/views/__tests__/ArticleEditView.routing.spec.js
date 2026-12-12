@@ -226,6 +226,37 @@ describe('编辑器文章生命周期（真实 Vue Router，#51 / #52 / #93）',
     expectArticle(2)
   })
 
+  it('本地存储不可用仍可新建并跳转，远端保存前保留未保存提示与离开确认', async () => {
+    for (const method of ['getItem', 'setItem', 'removeItem']) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => { throw new Error('存储不可用') })
+    }
+    const router = await open('/editor/new')
+    await wrapper.get('input[placeholder="请输入文章标题"]').setValue('新文章')
+    await wrapper.get('[data-editor="md"]').setValue('<T>')
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(wrapper.get('.autosave-tip').text()).toBe('有未保存的修改')
+    await router.push('/my/articles')
+    expect(router.currentRoute.value.path).toBe('/editor/new')
+    expect(ElMessageBox.confirm).toHaveBeenCalledTimes(1)
+    createArticle.mockResolvedValue(1)
+    await button('保存草稿').trigger('click')
+    await flushPromises()
+    expect(createArticle).toHaveBeenCalledWith(expect.objectContaining({ title: '新文章', content: '<T>' }))
+    expect(router.currentRoute.value.path).toBe('/editor/1')
+    expect(ElMessageBox.confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('恢复本地纯图片富文本后，取消切换模式仍保留原正文', async () => {
+    const content = '<p><img src="/photo"></p>'
+    localStorage.setItem(DRAFT_NEW_KEY, JSON.stringify({ content, editorType: 'RICHTEXT' }))
+    ElMessageBox.confirm.mockResolvedValueOnce('confirm')
+    await open('/editor/new')
+    await wrapper.get('input[value="MARKDOWN"]').setValue()
+    await flushPromises()
+    expect(ElMessageBox.confirm).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-editor="html"]').element.value).toBe(content)
+  })
+
   it('新建首次保存：等待自动保存后清本地草稿，再跳转新 ID 加载服务端文章', async () => {
     const router = await open('/editor/new')
     await wrapper.find('input[placeholder="请输入文章标题"]').setValue('新文章')

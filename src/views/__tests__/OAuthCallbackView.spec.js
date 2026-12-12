@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import OAuthCallbackView from '../OAuthCallbackView.vue'
+import { rememberOAuthRedirect, takeOAuthRedirect } from '../../utils/oauthRedirect'
 
 const route = { query: {} }
 const replaceMock = vi.fn()
@@ -45,6 +46,29 @@ describe('OAuthCallbackView（一次性 code 换 Cookie 会话，#13）', () => 
 
     expect(authMock.exchangeOAuthCode).toHaveBeenCalledWith('oauth-code-123')
     expect(replaceMock).toHaveBeenCalledWith('/')
+  })
+
+  it('回调消费一次深链并保留查询与锚点', async () => {
+    route.query = { code: 'valid' }
+    rememberOAuthRedirect('/messages?peerId=7#last')
+    mountView()
+    await flushPromises()
+    expect(replaceMock).toHaveBeenCalledWith('/messages?peerId=7#last')
+    expect(takeOAuthRedirect()).toBe('/')
+  })
+
+  it('回调需要两步验证时把深链传给验证页', async () => {
+    route.query = { code: 'valid' }
+    rememberOAuthRedirect('/settings')
+    authMock.exchangeOAuthCode.mockResolvedValueOnce({ mfaRequired: true })
+    mountView()
+    await flushPromises()
+    expect(replaceMock).toHaveBeenCalledWith({ name: 'totp-login', query: { redirect: '/settings' } })
+  })
+
+  it('外部回跳地址回退到首页', () => {
+    rememberOAuthRedirect('//example.org')
+    expect(takeOAuthRedirect()).toBe('/')
   })
 
   it('code 无效/过期（exchange 400/401）：提示并跳回登录页', async () => {
