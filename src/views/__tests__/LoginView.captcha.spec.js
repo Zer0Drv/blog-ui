@@ -108,3 +108,80 @@ describe('LoginView 验证码链路（CAPTCHA_REQUIRED）', () => {
     expect(wrapper.find('.captcha-input').exists()).toBe(false)
   })
 })
+
+describe('注册与重置密码的独立图形验证码', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    document.body.innerHTML = ''
+    getCaptcha.mockResolvedValue({ captchaId: 'cid-2', imageBase64: 'data:image/png;base64,AAA' })
+  })
+
+  it.each([
+    ['注册', '发送验证码', 'email-code', 'email-code'],
+    ['注册', '注册并登录', 'register', 'register'],
+    ['重置密码', '发送验证码', 'password-reset-code', 'password-reset'],
+    ['重置密码', '重置密码', 'password-reset', 'password-reset']
+  ])('%s 中的 %s 收到 40066 时显示、刷新、带码重试并清除', async (tab, action, endpoint, scene) => {
+    const { wrapper, auth } = mountView()
+    auth.fetchMe = vi.fn()
+    await wrapper.findAll('.el-tabs__item').find(item => item.text() === tab).trigger('click')
+    const pane = wrapper.findAll('.el-tab-pane')[tab === '注册' ? 1 : 2]
+    const fields = tab === '注册'
+      ? ['alice', 'abc12345', 'Alice', 'alice@example.com', '123456']
+      : ['alice@example.com', '123456', 'abc12345', 'abc12345']
+    for (const [i, input] of pane.findAll('input').entries()) await input.setValue(fields[i])
+
+    const button = pane.findAll('button').find(item => item.text() === action)
+    http.post.mockRejectedValueOnce(captchaError()).mockRejectedValueOnce(captchaError()).mockResolvedValueOnce({})
+    getCaptcha.mockResolvedValueOnce({ captchaId: 'cid-1' })
+    await button.trigger('click')
+    await flushPromises()
+    expect(http.post.mock.calls[0][1]).not.toHaveProperty('captchaId')
+    expect(getCaptcha).toHaveBeenCalledWith(scene)
+    await pane.get('.captcha-input input').setValue('bad')
+    await button.trigger('click')
+    await flushPromises()
+    expect(getCaptcha).toHaveBeenCalledTimes(2)
+    expect(pane.get('.captcha-input input').element.value).toBe('')
+    await pane.get('.captcha-input input').setValue('abcd')
+    await button.trigger('click')
+    await flushPromises()
+    expect(http.post).toHaveBeenLastCalledWith('/auth/' + endpoint, expect.objectContaining({
+      email: 'alice@example.com', captchaId: 'cid-2', captchaCode: 'abcd'
+    }))
+    expect(pane.find('.captcha-input').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('卸载时同时停止两个发码倒计时', async () => {
+    const { wrapper } = mountView()
+    http.post.mockResolvedValue({})
+    const timers = vi.spyOn(globalThis, 'setInterval')
+    const clear = vi.spyOn(globalThis, 'clearInterval')
+    try {
+      for (const pane of wrapper.findAll('.el-tab-pane').slice(1)) {
+        await pane.get('.code-row input').setValue('alice@example.com')
+        await pane.get('.code-row button').trigger('click')
+        await flushPromises()
+        expect(pane.get('.code-row button').text()).toBe('60s')
+      }
+      wrapper.unmount()
+      const countdowns = timers.mock.results.filter((_, i) => timers.mock.calls[i][1] === 1000)
+      expect(countdowns).toHaveLength(2)
+      for (const timer of countdowns) expect(clear).toHaveBeenCalledWith(timer.value)
+    } finally {
+      timers.mockRestore()
+      clear.mockRestore()
+    }
+  })
+
+  it('注册密码缺少数字时阻止提交', async () => {
+    const { wrapper } = mountView()
+    const pane = wrapper.findAll('.el-tab-pane')[1]
+    await pane.get('input[type="password"]').setValue('password')
+    await pane.findAll('button').find(item => item.text() === '注册并登录').trigger('click')
+    await flushPromises()
+    expect(http.post).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessage } from 'element-plus'
 import CommentSection from '../CommentSection.vue'
 import { useAuthStore } from '../../stores/auth'
 import { listComments, createComment } from '../../api/comment'
@@ -101,5 +101,51 @@ describe('CommentSection 评论验证码链路（CAPTCHA_REQUIRED）', () => {
     expect(wrapper.find('.captcha-input').exists()).toBe(false)
     expect(listComments).toHaveBeenCalled()
     wrapper.unmount()
+  })
+
+  it.each([
+    [false, 'success', true],
+    [true, '评论已提交，审核通过后展示', false],
+    [false, '评论已折叠', false]
+  ])('回复二级评论=%s，完成验证码后按可见状态处理 %s', async (nested, message, visible) => {
+    const root = {
+      id: 11, user: { id: 2, username: 'alice' }, replyCount: 1,
+      replies: [{ id: 12, user: { id: 3, username: 'bob' } }]
+    }
+    listComments.mockResolvedValue({ records: [root], total: 1 })
+    const { wrapper } = mountSection()
+    await flushPromises()
+    const warning = vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
+    try {
+      createComment.mockRejectedValueOnce(captchaError()).mockResolvedValueOnce({ message })
+      const target = wrapper.get(nested ? '.reply' : '.comment')
+      await target.findAll('button').find(item => item.text() === '回复').trigger('click')
+      await wrapper.get('.reply-box textarea').setValue('我的回复')
+      const submit = wrapper.get('.reply-box .el-button--primary')
+      await submit.trigger('click')
+      await flushPromises()
+      expect(getCaptcha).toHaveBeenCalledWith('comment')
+      expect(wrapper.find('.editor-row .captcha-input').exists()).toBe(false)
+      await wrapper.get('.reply-box .captcha-input input').setValue('abcd')
+      await submit.trigger('click')
+      await flushPromises()
+      expect(createComment).toHaveBeenLastCalledWith({
+        articleId: 10, content: '我的回复', parentId: 11, replyToUserId: nested ? 3 : 2,
+        captchaId: 'cid-c', captchaCode: 'abcd'
+      })
+      expect(wrapper.find('.reply-box').exists()).toBe(false)
+      if (visible) {
+        expect(wrapper.emitted('change')).toEqual([[1]])
+        expect(root.replyCount).toBe(2)
+      } else {
+        expect(warning).toHaveBeenCalledWith(message)
+        expect(root.replyCount).toBe(1)
+        expect(wrapper.emitted('change')).toBeUndefined()
+        expect(listComments).toHaveBeenCalledTimes(1)
+      }
+    } finally {
+      warning.mockRestore()
+      wrapper.unmount()
+    }
   })
 })

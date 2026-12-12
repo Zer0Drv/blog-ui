@@ -7,7 +7,7 @@ vi.mock('../../components/SubscriptionSettings.vue', () => ({ default: { templat
 vi.mock('../../components/TotpSettings.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../../components/SessionDevices.vue', () => ({ default: { template: '<div />' } }))
 import { useAuthStore } from '../../stores/auth'
-import { updateMyProfile } from '../../api/user'
+import { updateMyProfile, changeMyPassword } from '../../api/user'
 import { notifyProfileUpdated } from '../../utils/profileSync'
 
 vi.mock('vue-router', () => ({
@@ -76,4 +76,21 @@ describe('SettingsView 保存资料', () => {
     expect(notifyProfileUpdated).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+})
+
+it('账号安全按新密码规则阻止无字母的密码，允许有效的 64 位密码', async () => {
+  const { wrapper, auth } = mountView()
+  auth.logout = vi.fn()
+  const inputs = wrapper.findAll('input[type="password"]')
+  const submit = wrapper.findAll('button').find(item => item.text() === '修改密码')
+  await inputs[0].setValue('old')
+  for (const password of ['12345678', 'a1'.repeat(32)]) {
+    await inputs[1].setValue(password)
+    await inputs[2].setValue(password)
+    await submit.trigger('click')
+    await flushPromises()
+    if (password === '12345678') expect(changeMyPassword).not.toHaveBeenCalled()
+  }
+  expect(changeMyPassword).toHaveBeenCalledWith({ oldPassword: 'old', newPassword: 'a1'.repeat(32) })
+  wrapper.unmount()
 })

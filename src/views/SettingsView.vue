@@ -53,7 +53,7 @@
         </el-form-item>
         <el-form-item label="新密码" prop="newPassword">
           <el-input v-model="pwdForm.newPassword" type="password" show-password autocomplete="new-password"
-                    placeholder="6~64 位" />
+                    :placeholder="passwordHint" />
         </el-form-item>
         <el-form-item label="确认密码" prop="confirmPassword">
           <el-input v-model="pwdForm.confirmPassword" type="password" show-password autocomplete="new-password"
@@ -90,6 +90,7 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/auth'
 import { updateMyProfile, changeMyPassword, getMyPreferences, updateMyPreferences } from '../api/user'
 import { uploadImage, resolveUploadUrl } from '../api/upload'
+import { passwordHint, passwordRules } from '../utils/password'
 import { notifyProfileUpdated } from '../utils/profileSync'
 import SubscriptionSettings from '../components/SubscriptionSettings.vue'
 import TotpSettings from '../components/TotpSettings.vue'
@@ -145,10 +146,7 @@ const pwdSaving = ref(false)
 const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
 const pwdRules = {
   oldPassword: [{ required: true, message: '请输入旧密码', trigger: 'blur' }],
-  newPassword: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, max: 64, message: '密码长度 6~64 位', trigger: 'blur' }
-  ],
+  newPassword: passwordRules,
   confirmPassword: [
     { required: true, message: '请再次输入新密码', trigger: 'blur' },
     {
