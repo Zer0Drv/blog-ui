@@ -83,9 +83,9 @@
 </template>
 
 <script setup>
-import { safeRedirect } from '../utils/safeRedirect'
 import { reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { safeRedirect } from '../utils/safeRedirect'
 import { ElMessage } from 'element-plus'
 import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../stores/auth'
 import CaptchaInput from '../components/CaptchaInput.vue'
