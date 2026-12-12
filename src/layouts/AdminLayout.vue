@@ -135,8 +135,8 @@ const pageTitle = computed(() => titles[route.path] || '管理后台')
   border-bottom: 1px solid #e4e7ed;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 20px;
+  gap: var(--blog-space-lg);
+  padding: 0 var(--blog-space-xl);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -150,7 +150,7 @@ const pageTitle = computed(() => titles[route.path] || '管理后台')
   flex: 1;
 }
 .content {
-  padding: 20px;
+  padding: var(--blog-space-xl);
 }
 
 @media (max-width: 600px) {

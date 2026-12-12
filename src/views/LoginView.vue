@@ -272,8 +272,6 @@ async function onResetPassword() {
 
 <style scoped>
 .login-wrap {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
   min-height: 100vh;
   display: flex;
   justify-content: center;

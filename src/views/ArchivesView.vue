@@ -74,7 +74,7 @@ onMounted(async () => {
   padding-left: 4px;
 }
 .dot-icon {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .month-title {
   margin: 0 0 10px;
@@ -96,7 +96,7 @@ onMounted(async () => {
   background: #f5f7fa;
 }
 .archive-item:hover .name {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .date {
   flex-shrink: 0;

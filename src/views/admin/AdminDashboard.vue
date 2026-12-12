@@ -89,11 +89,11 @@ const cards = ref([])
 
 function buildCards(o) {
   return [
-    { label: '用户数', value: Number(o.userCount) || 0, icon: User, color: '#409eff' },
+    { label: '用户数', value: Number(o.userCount) || 0, icon: User, color: 'var(--el-color-primary)' },
     { label: '文章数', value: Number(o.articleCount) || 0, icon: Document, color: '#67c23a' },
     { label: '评论数', value: Number(o.commentCount) || 0, icon: ChatDotSquare, color: '#e6a23c' },
     { label: '总浏览量', value: Number(o.totalViews) || 0, icon: View, color: '#909399' },
-    { label: '今日新增用户', value: Number(o.todayNewUsers) || 0, icon: UserFilled, color: '#409eff' },
+    { label: '今日新增用户', value: Number(o.todayNewUsers) || 0, icon: UserFilled, color: 'var(--el-color-primary)' },
     { label: '今日新增文章', value: Number(o.todayNewArticles) || 0, icon: Plus, color: '#67c23a' },
     { label: '今日新增评论', value: Number(o.todayNewComments) || 0, icon: ChatDotSquare, color: '#e6a23c' }
   ]

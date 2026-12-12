@@ -237,7 +237,7 @@ onUnmounted(offProfileUpdated)
   cursor: pointer;
 }
 .clickable:hover {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .follow-item {
   display: flex;

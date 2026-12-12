@@ -447,8 +447,6 @@ onUnmounted(offProfileUpdated)
 
 <style scoped>
 .comment-section {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
   --el-text-color-secondary: #606266;
   margin-top: 20px;
 }
@@ -513,7 +511,7 @@ onUnmounted(offProfileUpdated)
   font-size: 12px;
 }
 .reply-to {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 13px;
 }
 .time {

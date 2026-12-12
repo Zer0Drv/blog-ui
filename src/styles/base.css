@@ -1,0 +1,21 @@
+:root {
+  --blog-primary: #2865a4;
+  --blog-primary-hover: #2d6daf;
+  --blog-space-xs: 4px;
+  --blog-space-sm: 8px;
+  --blog-space-md: 12px;
+  --blog-space-lg: 16px;
+  --blog-space-xl: 20px;
+  --el-color-primary: var(--blog-primary);
+  --el-color-primary-light-3: var(--blog-primary-hover);
+  --el-color-primary-dark-2: #205184;
+}
+
+body {
+  margin: 0;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 3px;
+}

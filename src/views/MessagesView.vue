@@ -371,7 +371,7 @@ onUnmounted(() => {
   max-width: 70%;
 }
 .msg-row.mine .msg-content {
-  background: #409eff;
+  background: var(--el-color-primary);
   color: #fff;
   border-radius: 10px 2px 10px 10px;
 }

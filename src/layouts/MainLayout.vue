@@ -199,8 +199,6 @@ async function onCommand(cmd) {
   flex-direction: column;
 }
 .topbar {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
   background: #fff;
   border-bottom: 1px solid #e4e7ed;
   position: sticky;
@@ -213,8 +211,8 @@ async function onCommand(cmd) {
   height: 56px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 16px;
+  gap: var(--blog-space-lg);
+  padding: 0 var(--blog-space-lg);
 }
 .brand {
   font-size: 20px;
@@ -224,7 +222,7 @@ async function onCommand(cmd) {
 }
 .nav {
   display: flex;
-  gap: 16px;
+  gap: var(--blog-space-lg);
   min-width: 0;
   max-width: 45%;
   overflow-x: auto;
@@ -256,12 +254,12 @@ async function onCommand(cmd) {
   vertical-align: middle;
 }
 .bell:hover {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .user-entry {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--blog-space-xs);
   cursor: pointer;
   color: #303133;
   margin-left: 12px;
@@ -269,7 +267,7 @@ async function onCommand(cmd) {
 .content {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 20px 16px 40px;
+  padding: var(--blog-space-xl) var(--blog-space-lg) 40px;
 }
 .content.editor-content {
   width: 100%;
@@ -294,21 +292,21 @@ async function onCommand(cmd) {
 .footer-inner {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 16px 0;
+  padding: var(--blog-space-lg) 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 16px;
+  gap: var(--blog-space-sm) var(--blog-space-lg);
   font-size: 13px;
   color: #606266;
 }
 .footer-links {
   display: inline-flex;
-  gap: 12px;
+  gap: var(--blog-space-md);
 }
 .footer-links a {
-  color: #2865a4;
+  color: var(--el-color-primary);
   text-decoration: none;
 }
 .footer-links a:hover {

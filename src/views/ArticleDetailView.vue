@@ -494,7 +494,7 @@ watch(() => [route.params.id, route.params.slug], () => {
   line-height: 1.4;
 }
 .toc-link:hover {
-  color: #2865a4;
+  color: var(--el-color-primary);
 }
 .toc-box:not(.reading-dark) :deep(.md-editor-catalog-active > span),
 .toc-box:not(.reading-dark) :deep(.md-editor-catalog-link span:hover) { color: #2e7d32; }

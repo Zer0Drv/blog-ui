@@ -321,7 +321,7 @@ onMounted(() => {
 }
 .group-item.active {
   background: #ecf5ff;
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .group-name {
   flex: 1;
