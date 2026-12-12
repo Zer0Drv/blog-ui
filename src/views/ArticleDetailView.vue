@@ -128,7 +128,7 @@
       </el-card>
 
           <ArticleSeriesNavigation v-if="article.visible === true" :key="article.id" :article-id="article.id" />
-          <CommentSection v-if="!article.visibility || article.visibility === 'PUBLIC'" :article-id="article.id" @change="onCommentChange" />
+          <CommentSection v-if="!article.visibility || article.visibility === 'PUBLIC'" :key="article.id" :article-id="article.id" :anchor="route.hash" @change="onCommentChange" />
         </div>
 
         <!-- P0 目录：宽屏（≥1100px）右侧 sticky，窄屏由 CSS order 收起到正文上方；无标题不渲染 -->
@@ -295,7 +295,7 @@ let appliedAnchor = null
 watch([() => route.hash, article], () => { appliedAnchor = null }, { flush: 'sync' })
 watch([() => route.hash, readingBody, mdCatalogList, tocItems], async () => {
   const hash = route.hash
-  if (!hash || appliedAnchor === hash || !readingBody.value) return
+  if (!hash || /^#comment-\d+$/.test(hash) || appliedAnchor === hash || !readingBody.value) return
   await nextTick()
   if (hash !== route.hash || appliedAnchor === hash || !readingBody.value) return
   let id

@@ -2,7 +2,10 @@
   <div class="layout">
     <header class="topbar">
       <div class="topbar-inner">
-        <router-link to="/" class="brand">{{ siteName }}</router-link>
+        <router-link to="/" class="brand">
+          <img v-if="siteLogo" :src="resolveUploadUrl(siteLogo)" alt="" width="32" height="32" />
+          {{ siteName }}
+        </router-link>
         <nav class="nav">
           <router-link to="/" class="nav-link">首页</router-link>
           <router-link to="/archives" class="nav-link">归档</router-link>
@@ -51,6 +54,7 @@
                 <el-dropdown-item v-if="auth.isAdmin" command="admin">管理后台</el-dropdown-item>
                 <el-dropdown-item v-if="auth.canWrite" command="mine">我的文章</el-dropdown-item>
                 <el-dropdown-item v-if="auth.canWrite" command="series">我的系列</el-dropdown-item>
+                <el-dropdown-item v-if="auth.canWrite" command="attachments">附件库</el-dropdown-item>
                 <el-dropdown-item command="favorites">我的收藏</el-dropdown-item>
                 <el-dropdown-item command="messages">私信</el-dropdown-item>
                 <el-dropdown-item command="settings">个人设置</el-dropdown-item>
@@ -69,6 +73,7 @@
     <!-- P0 页脚：站点描述 / ICP / RSS / Atom -->
     <footer class="footer">
       <div class="footer-inner">
+        <span v-if="siteFooter">{{ siteFooter }}</span>
         <span v-if="siteDescription" class="footer-desc">{{ siteDescription }}</span>
         <span class="footer-links">
           <a href="/api/rss.xml" target="_blank" rel="noopener">RSS</a>
@@ -113,7 +118,6 @@ onMounted(() => {
   window.addEventListener('page-navigation-changed', refreshPageNavigation)
 })
 onUnmounted(() => window.removeEventListener('page-navigation-changed', refreshPageNavigation))
-watch(() => route.path, refreshPageNavigation)
 
 // P0 搜索框：回车跳搜索页
 const searchKeyword = ref('')
@@ -125,7 +129,7 @@ function onSearch() {
 }
 
 // 品牌名和页脚共享站点配置，加载失败时保留当前值。
-const { siteName, siteDescription, siteIcp, friendLinksEnabled } = useSiteConfig()
+const { siteName, siteDescription, siteLogo, siteFooter, siteIcp, friendLinksEnabled } = useSiteConfig()
 
 onMounted(ensureSiteConfig)
 
@@ -176,6 +180,8 @@ async function onCommand(cmd) {
     router.push('/my/articles')
   } else if (cmd === 'series') {
     router.push('/my/series')
+  } else if (cmd === 'attachments') {
+    router.push('/my/attachments')
   } else if (cmd === 'favorites') {
     router.push('/my/favorites')
   } else if (cmd === 'messages') {
@@ -217,6 +223,9 @@ async function onCommand(cmd) {
   padding: 0 16px;
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 20px;
   font-weight: 700;
   color: #303133;

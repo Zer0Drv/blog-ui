@@ -135,7 +135,7 @@ async function onSave() {
     for (const key of KEYS) {
       form[key] = data?.[key] ?? values[key]
     }
-    publishSiteConfig(Object.fromEntries(['site.name', 'site.description', 'site.icp', 'site.friend_links_enabled'].map(k => [k, form[k]])))
+    publishSiteConfig(Object.fromEntries(['site.name', 'site.description', 'site.logo', 'site.footer', 'site.icp', 'site.friend_links_enabled'].map(k => [k, form[k]])))
     ElMessage.success('站点设置已保存')
     notifyPageNavigationChanged()
   } catch { /* 拦截器已提示 */ } finally {

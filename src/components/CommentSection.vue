@@ -35,10 +35,18 @@
       <span>后参与评论</span>
     </div>
 
+    <div v-if="anchorState" class="anchor-progress" role="status">
+      <template v-if="anchorState === 'searching'">正在查找评论…</template>
+      <el-button v-else-if="anchorState === 'paused'" @click="resume">继续查找评论</el-button>
+      <el-button v-else-if="anchorState === 'error'" @click="locate">查找失败，重试</el-button>
+      <span v-else>未找到目标评论，可能已删除或不可见</span>
+      <el-button text @click="cancel">{{ anchorState === 'missing' ? '关闭' : '取消' }}</el-button>
+    </div>
     <el-skeleton v-if="loading" :rows="4" animated />
     <template v-else>
       <el-empty v-if="!comments.length" description="暂无评论，来抢沙发" :image-size="80" />
-      <div v-for="c in comments" :key="c.id" class="comment">
+      <div v-for="c in comments" :key="c.id" class="comment" :id="'comment-' + c.id"
+           tabindex="-1" :class="{ targeted: target === String(c.id) }">
         <el-avatar :size="36" :src="avatarUrl(c.user)" class="avatar">
           {{ (c.user?.nickname || c.user?.username || '匿').slice(0, 1) }}
         </el-avatar>
@@ -91,7 +99,8 @@
 
           <!-- 楼中楼回复 -->
           <div v-if="replyList(c).length" class="replies">
-            <div v-for="r in replyList(c)" :key="r.id" class="reply">
+            <div v-for="r in replyList(c)" :key="r.id" class="reply" :id="'comment-' + r.id"
+                 tabindex="-1" :class="{ targeted: target === String(r.id) }">
               <el-avatar :size="24" :src="avatarUrl(r.user)" class="avatar">
                 {{ (r.user?.nickname || r.user?.username || '匿').slice(0, 1) }}
               </el-avatar>
@@ -190,6 +199,7 @@
 </template>
 
 <script setup>
+import { useCommentAnchor } from '../composables/useCommentAnchor'
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -204,6 +214,7 @@ import { notifyCommentResult } from './comment-notify'
 import { onProfileUpdated } from '../utils/profileSync'
 
 const props = defineProps({
+  anchor: { type: String, default: '' },
   articleId: { type: [String, Number], required: true }
 })
 // 评论数变化时通知父组件（delta 可为负数）
@@ -227,6 +238,9 @@ const replyTarget = ref(null) // {rootId, reply|null, placeholder}
 const replySize = 10
 // 已展开的主评论：rootId -> {list, page, total}
 const expanded = reactive({})
+const { state: anchorState, target, cancel, resume, locate } = useCommentAnchor({
+  props, page, size, sort, total, comments, expanded, replySize, loading
+})
 
 // 评论限流（CAPTCHA_REQUIRED）后才显示的图形验证码，正常使用零打扰
 const commentCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
@@ -273,14 +287,19 @@ function goLogin() {
 
 // notifyCommentResult 抽至 ./comment-notify.js（便于单测；返回评论是否直接可见）
 
+let request = 0
 async function load() {
+  cancel()
+  const version = ++request
   loading.value = true
   try {
     const data = await listComments(props.articleId, sort.value, page.value, size.value)
+    if (version !== request) return false
     comments.value = data.records || []
     total.value = Number(data.total) || 0
+    return true
   } catch { /* 拦截器已提示 */ } finally {
-    loading.value = false
+    if (version === request) loading.value = false
   }
 }
 
@@ -432,8 +451,8 @@ async function onDelete(c, root) {
   } catch { /* 拦截器已提示 */ }
 }
 
-onMounted(() => {
-  load()
+onMounted(async () => {
+  if (await load()) locate()
 })
 
 // 资料变更（头像/昵称等）时重置到第一页重新拉取评论，评论区头像即时刷新
@@ -442,10 +461,12 @@ const offProfileUpdated = onProfileUpdated(() => {
   Object.keys(expanded).forEach(k => delete expanded[k])
   load()
 })
-onUnmounted(offProfileUpdated)
+onUnmounted(() => { request++; offProfileUpdated() })
 </script>
 
 <style scoped>
+.targeted { background: #fff4ce; outline: 2px solid #2865a4; outline-offset: 2px; }
+.anchor-progress { padding: 8px 0; }
 .comment-section {
   --el-color-primary: #2865a4;
   --el-color-primary-light-3: #2d6daf;
