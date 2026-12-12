@@ -11,7 +11,7 @@
       </el-form-item>
       <el-form-item label="正文" required>
         <div class="editor-wrap">
-          <MdEditor v-if="form.editorType === 'MARKDOWN'" v-model="form.content" :on-upload-img="uploadImages" style="height: 500px" />
+          <MdEditor v-if="form.editorType === 'MARKDOWN'" v-model="form.content" :sanitize="sanitizeHtml" :on-upload-img="uploadImages" style="height: 500px" />
           <RichEditor v-else v-model="form.content" />
         </div>
       </el-form-item>
@@ -27,6 +27,7 @@
 </template>
 
 <script setup>
+import { sanitizeHtml } from '../../utils/sanitize'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

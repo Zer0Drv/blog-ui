@@ -8,11 +8,11 @@
         v-for="link in links"
         :key="link.id"
         class="link-card"
-        :href="link.url"
+        :href="safeHttpUrl(link.url) || undefined"
         target="_blank"
         rel="noopener noreferrer"
       >
-        <el-avatar v-if="link.logo" :src="link.logo" :size="44" shape="square" class="link-logo" />
+        <el-avatar v-if="safeHttpUrl(link.logo)" :src="safeHttpUrl(link.logo)" :size="44" shape="square" class="link-logo" />
         <div v-else class="link-logo placeholder">{{ link.name?.charAt(0) || '链' }}</div>
         <div class="link-info">
           <span class="link-name">{{ link.name }}</span>
@@ -25,6 +25,7 @@
 </template>
 
 <script setup>
+import { safeHttpUrl } from '../utils/safeHttpUrl'
 import { onMounted, ref, watch } from 'vue'
 import { getFriendLinks } from '../api/friendlink'
 import { ensureSiteConfig, useSiteConfig } from '../composables/useSiteConfig'

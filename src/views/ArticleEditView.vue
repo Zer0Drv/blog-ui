@@ -98,6 +98,7 @@
               v-if="form.editorType === 'MARKDOWN'"
               v-model="mdContent"
               :editor-id="mdEditorId"
+              :sanitize="sanitizeHtml"
               :on-upload-img="onMdUploadImg"
               placeholder="支持 Markdown 语法，可直接粘贴/上传图片"
               style="height: 520px"
@@ -179,6 +180,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { sanitizeHtml } from '../utils/sanitize'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MdEditor } from 'md-editor-v3'
@@ -203,7 +205,6 @@ import AttachmentPicker from '../components/AttachmentPicker.vue'
 import RichEditor from '../components/RichEditor.vue'
 import VersionHistoryDrawer from '../components/VersionHistoryDrawer.vue'
 import MdContentPreview from '../components/MdContentPreview.vue'
-import { sanitizeHtml } from '../utils/sanitize'
 import { IMPORT_ACCEPT, useArticleImport } from '../composables/useArticleImport'
 import {
   DRAFT_NEW_KEY,

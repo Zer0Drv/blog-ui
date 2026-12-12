@@ -85,6 +85,7 @@
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { safeRedirect } from '../utils/safeRedirect'
 import { ElMessage } from 'element-plus'
 import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../stores/auth'
 import CaptchaInput from '../components/CaptchaInput.vue'
@@ -183,12 +184,12 @@ async function onLogin() {
     clearCaptcha(loginCaptcha)
     loginForm.password = ''
     if (result?.mfaRequired) {
-      await router.push({ name: 'totp-login', query: route.query.redirect ? { redirect: route.query.redirect } : {} })
+      await router.push({ name: 'totp-login', query: route.query.redirect ? { redirect: safeRedirect(route.query.redirect) } : {} })
       return
     }
     ElMessage.success('登录成功')
     // 401 过期跳来的（?redirect=）回原页面，其余回首页
-    router.push(route.query.redirect ? String(route.query.redirect) : { name: 'home' })
+    router.push(safeRedirect(route.query.redirect))
   } catch (err) {
     if (isCaptchaRequired(err)) showCaptcha(loginCaptcha, loginCaptchaRef)
   } finally {

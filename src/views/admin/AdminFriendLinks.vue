@@ -26,14 +26,15 @@
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column label="Logo" width="70">
           <template #default="{ row }">
-            <el-avatar v-if="row.logo" :src="row.logo" :size="32" shape="square" />
+            <el-avatar v-if="safeHttpUrl(row.logo)" :src="safeHttpUrl(row.logo)" :size="32" shape="square" />
             <span v-else class="muted">—</span>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
         <el-table-column label="URL" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-link :href="row.url" target="_blank" type="primary">{{ row.url }}</el-link>
+            <el-link v-if="safeHttpUrl(row.url)" :href="safeHttpUrl(row.url)" target="_blank" rel="noopener noreferrer" type="primary">{{ row.url }}</el-link>
+            <span v-else>{{ row.url }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="description" label="描述" min-width="160" show-overflow-tooltip />
@@ -101,6 +102,7 @@
 </template>
 
 <script setup>
+import { safeHttpUrl } from '../../utils/safeHttpUrl'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {

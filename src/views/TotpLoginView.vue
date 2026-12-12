@@ -15,6 +15,7 @@
   </main>
 </template>
 <script setup>
+import { safeRedirect } from '../utils/safeRedirect'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -31,8 +32,7 @@ async function submit() {
   busy.value = true
   try {
     await auth.completeMfa(code.value.trim())
-    const target = String(route.query.redirect || '/')
-    await router.replace(target.startsWith('/') && !target.startsWith('//') ? target : '/')
+    await router.replace(safeRedirect(route.query.redirect))
   } catch { code.value = '' } finally { busy.value = false }
 }
 </script>
