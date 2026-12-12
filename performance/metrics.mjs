@@ -72,3 +72,24 @@ export function median(values) {
   const middle = Math.floor(sorted.length / 2)
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
+
+// 以归档的 1,148,504 B 首页 JS 为基准。包含发起但尚未完成的同源请求。
+export function performanceFailures({ name, network, requestedAssets, cls }) {
+  const failures = []
+  const external = network.filter(request => !request.sameOrigin)
+  if (external.length) failures.push(`external requests: ${external.length}`)
+  if (name === 'home') {
+    const bytes = requestedAssets.filter(asset => asset.kind === 'js').reduce((sum, asset) => sum + asset.raw, 0)
+    if (!bytes || bytes > 574252) failures.push(`home JS: ${bytes} B`)
+  }
+  if (name === 'article' && !(Number.isFinite(cls) && cls < 0.1)) failures.push(`article CLS: ${cls}`)
+  // 检查生产构建的两个动态入口。正向检查也可防止文件改名后互斥断言静默失效。
+  if (name === 'editor' || name === 'rich-editor') {
+    const markdown = network.some(asset => /\/markdownEditor-[\w-]+\.js$/.test(asset.path))
+    const rich = network.some(asset => /\/RichEditor-[\w-]+\.js$/.test(asset.path))
+    if (markdown !== (name === 'editor') || rich !== (name === 'rich-editor')) {
+      failures.push(`${name} chunks: markdown=${markdown}, rich=${rich}`)
+    }
+  }
+  return failures
+}

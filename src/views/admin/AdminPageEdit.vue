@@ -10,7 +10,7 @@
         </el-radio-group>
       </el-form-item>
       <el-form-item label="正文" required>
-        <div class="editor-wrap">
+        <div v-if="!loading" class="editor-wrap">
           <MdEditor v-if="form.editorType === 'MARKDOWN'" v-model="form.content" :on-upload-img="uploadImages" style="height: 500px" />
           <RichEditor v-else v-model="form.content" />
         </div>
@@ -30,10 +30,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { MdEditor } from 'md-editor-v3'
-import '../../lib/mdEditorConfig'
-import 'md-editor-v3/lib/style.css'
-import RichEditor from '../../components/RichEditor.vue'
+import { MdEditor, RichEditor } from '../../lib/asyncEditors'
 import { createPage, getAdminPage, notifyPageNavigationChanged, updatePage } from '../../api/page'
 import { uploadAndResolveUrl } from '../../api/upload'
 import { SLUG_PATTERN, stripHtml } from '../../utils/articleEdit'
@@ -41,7 +38,7 @@ import { SLUG_PATTERN, stripHtml } from '../../utils/articleEdit'
 const route = useRoute()
 const router = useRouter()
 const pageId = computed(() => route.params.id || null)
-const loading = ref(false)
+const loading = ref(!!pageId.value)
 const saving = ref(false)
 const savedStatus = ref('DRAFT')
 const form = reactive({ title: '', slug: '', content: '', editorType: 'MARKDOWN' })
@@ -77,7 +74,6 @@ async function save(status) {
 }
 onMounted(async () => {
   if (!pageId.value) return
-  loading.value = true
   try {
     const data = await getAdminPage(pageId.value)
     for (const key of Object.keys(form)) form[key] = data[key] || ''

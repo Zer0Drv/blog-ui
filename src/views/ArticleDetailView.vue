@@ -48,7 +48,7 @@
           <!-- 导出：公开文章任何人可导出（契约同详情可见性），格式按编辑器类型 -->
           <el-button v-if="canManage || article.visibility === 'PUBLIC' || !article.visibility" size="small" link :loading="exporting" @click="onExport">导出</el-button>
         </div>
-        <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" alt="cover" />
+        <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" alt="" />
         <el-divider />
         <div class="reading-tools">
           <span>预计阅读 {{ minutes }} 分钟</span>
@@ -131,9 +131,12 @@
           <CommentSection v-if="!article.visibility || article.visibility === 'PUBLIC'" :article-id="article.id" @change="onCommentChange" />
         </div>
 
-        <!-- P0 目录：宽屏（≥1100px）右侧 sticky，窄屏由 CSS order 收起到正文上方；无标题不渲染 -->
-        <aside v-if="hasToc" class="toc-aside">
-          <div class="toc-box" :class="{ 'reading-dark': readingTheme === 'dark' }">
+        <!-- 宽屏侧栏，窄屏浮层。目录生成时不在正文前插入内容。 -->
+        <aside v-if="hasToc" class="toc-aside" @keydown.esc="closeToc">
+          <button ref="tocTrigger" type="button" class="toc-trigger" aria-controls="article-toc"
+            :aria-expanded="tocOpen" @click="tocOpen = !tocOpen">{{ tocOpen ? '收起目录' : '目录' }}</button>
+          <div id="article-toc" class="toc-box" :class="{ 'reading-dark': readingTheme === 'dark', 'toc-open': tocOpen }"
+            @click="tocOpen = false">
             <div class="toc-title">目录</div>
             <!-- MARKDOWN：MdCatalog 通过 editorId 与页内 MdContentPreview 联动，默认文档滚动 -->
             <MdCatalog v-if="isMarkdown" :editor-id="previewId" :theme="readingTheme" :scroll-element-offset-top="70" />
@@ -262,6 +265,12 @@ async function onExport() {
 const isMarkdown = computed(() => article.value?.editorType === 'MARKDOWN')
 const mdCatalogList = ref([])
 const tocItems = ref([])
+const tocOpen = ref(false)
+const tocTrigger = ref(null)
+function closeToc() {
+  tocOpen.value = false
+  tocTrigger.value?.focus()
+}
 const richtextRef = ref(null)
 const hasToc = computed(() =>
   isMarkdown.value ? mdCatalogList.value.length > 0 : tocItems.value.length > 0)
@@ -401,6 +410,7 @@ async function loadArticle() {
   article.value = null
   mdCatalogList.value = []
   tocItems.value = []
+  tocOpen.value = false
   setTitle('文章详情')
   try {
     const loaded = route.params.slug
@@ -443,7 +453,12 @@ watch(() => [route.params.id, route.params.slug], () => {
   max-width: 860px;
   margin: 0 auto;
 }
+.detail > .el-skeleton {
+  min-height: calc(100vh - 90px);
+}
+.toc-trigger { display: none; }
 /* 有目录时放宽整页宽度，给右侧目录留位 */
+.detail:has(> .el-skeleton),
 .detail.with-toc {
   max-width: 1120px;
 }
@@ -498,21 +513,41 @@ watch(() => [route.params.id, route.params.slug], () => {
 }
 .toc-box:not(.reading-dark) :deep(.md-editor-catalog-active > span),
 .toc-box:not(.reading-dark) :deep(.md-editor-catalog-link span:hover) { color: #2e7d32; }
-/* 窄屏：目录收起到正文上方，取消 sticky */
+/* 窄屏按钮固定在右下角，展开目录不会推动正文。 */
 @media (max-width: 1099px) {
   .content-wrap {
     flex-direction: column;
   }
   .toc-aside {
-    order: -1;
-    width: 100%;
-    position: static;
+    position: fixed;
+    inset: auto 16px calc(16px + env(safe-area-inset-bottom)) auto;
+    z-index: 10;
+    width: auto;
+  }
+  .toc-trigger {
+    display: block;
+    margin-left: auto;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 22px;
+    color: white;
+    background: #2865a4;
+    cursor: pointer;
+  }
+  .toc-box:not(.toc-open) {
+    display: none;
   }
   .main-col {
     width: 100%;
   }
   .toc-box {
-    max-height: 300px;
+    position: absolute;
+    inset: auto 0 calc(100% + 8px) auto;
+    width: min(320px, calc(100vw - 32px));
+    box-sizing: border-box;
+    max-height: 60vh;
+    box-shadow: 0 4px 18px rgb(0 0 0 / 15%);
   }
 }
 .title {
@@ -532,9 +567,17 @@ watch(() => [route.params.id, route.params.slug], () => {
   font-weight: 600;
 }
 .cover {
-  max-width: 100%;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
   margin-top: 16px;
   border-radius: 4px;
+}
+.reading-body :deep(.md-editor-mermaid) {
+  min-height: 10rem;
+  display: grid;
+  place-items: center;
 }
 .richtext :deep(img) {
   max-width: 100%;

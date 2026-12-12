@@ -26,6 +26,20 @@ describe('mdEditorConfig', () => {
     expect(katex.renderToString('x^2')).toContain('katex')
   })
 
+  it('ECharts 由 Vite 提供同源脚本，编辑器独有扩展使用本地实例', async () => {
+    const url = new URL(globalConfig.editorExtensions.echarts.js, location.href)
+    expect(url.origin).toBe(location.origin)
+    expect(url.pathname).toContain('echarts')
+    await import('../markdownEditor')
+    const { prettier, cropper, screenfull } = globalConfig.editorExtensions
+    expect(cropper.instance).toBeTypeOf('function')
+    expect(screenfull.instance).toBeTruthy()
+    const formatted = await prettier.prettierInstance.format('# 标题', {
+      parser: 'markdown', plugins: [prettier.parserMarkdownInstance]
+    })
+    expect(formatted).toBe('# 标题\n')
+  })
+
   it('注入 mermaid 打包实例', () => {
     const mermaid = globalConfig.editorExtensions.mermaid.instance
     expect(mermaid).toBeTruthy()

@@ -42,6 +42,13 @@ Linux 使用 `BACKEND_E2E_DIR=/path/to/blog pnpm test:performance`。端口被�
 
 比较优化时，使用相同脚本/硬件/夹具/节流条件，保留优化前后原始数据。优先比较确定性的资源体积与加载范围，再讨论时间变化；不得调高 chunk warning 阈值代替优化，也不得移除消毒、公式、代码或图表功能。
 
+## 回归预算（#146）
+
+- 保留三页各三次冷启动与节流速率校验。首页已拆成小文件，使用实际下载的最大 JS/CSS（压缩后至少 16 KiB）核对速率。
+- 每次首页同源 JS 已请求原始体积最多 574,252 B，即历史 1,148,504 B 的一半。包含已发起但尚未完成的资源。每次文章页 CLS 必须低于 0.1，且检查真实 Mermaid 图、公式和代码。
+- 所有测量页面禁止跨域请求，包括失败和在途请求。Markdown 编辑页必须加载 Markdown 编辑器，不能加载富文本编辑器。增加一次独立的富文本草稿冷启动，检查相反的资源边界，记录 `richEditorNetwork`，不计入九次节流样本。
+- `complete` 仅表示九次采样是否齐全。预算、加载范围、功能验证仍以 Playwright 退出状态为准。
+
 ## 2026-10-20 首次对照
 
 [已归档摘要](verification/performance-2026-10-20.json) 对应优化前 [CI 39384024794](https://github.com/Zer0Drv/blog-ui/actions/runs/39384024794) 与优化后 [CI 39384321417](https://github.com/Zer0Drv/blog-ui/actions/runs/39384321417)。两轮完整 CI 均通过，生产源码差异为把 `mdEditorConfig` 从 main 移到 Markdown 预览、文章编辑和独立页面编辑入口；模块单例在挂载前配置，保留原实例、样式和消毒函数。

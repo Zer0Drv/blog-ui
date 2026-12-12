@@ -2,9 +2,14 @@ import { test, expect } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import os from 'node:os'
-import { observeMetrics, interactionSummary, assetSizes, median } from './metrics.mjs'
+import { observeMetrics, interactionSummary, assetSizes, median, performanceFailures } from './metrics.mjs'
 
 const origin = 'http://127.0.0.1:25173'
+function requestInfo(request) {
+  const url = new URL(request.url())
+  return { path: url.pathname, sameOrigin: url.origin === origin, type: request.resourceType() }
+}
+
 const title = 'Performance fixture: Markdown, formula and diagram'
 const content = [
   '# Fixed performance fixture', '',
@@ -64,9 +69,7 @@ test('production home, article and editor: three cold samples', async ({ browser
           const requests = new Map()
           page.on('pageerror', error => errors.push(error.message))
           page.on('request', request => {
-            const url = new URL(request.url())
-            requests.set(request, { path: url.pathname, sameOrigin: url.origin === origin,
-              type: request.resourceType(), state: 'pending' })
+            requests.set(request, { ...requestInfo(request), state: 'pending' })
           })
           page.on('requestfinished', request => { requests.get(request).state = 'finished' })
           page.on('requestfailed', request => { requests.get(request).state = 'failed' })
@@ -86,9 +89,13 @@ test('production home, article and editor: three cold samples', async ({ browser
           else if (name === 'article') {
             await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
             await expect(page.locator('.md-editor-preview .katex').first()).toBeVisible()
-            await expect(page.locator('.md-editor-preview svg').first()).toBeVisible()
+            await expect(page.locator('.md-editor-mermaid svg[id]').first()).toBeVisible()
             await expect(page.locator('.md-editor-preview pre code').first()).toContainText('const answer')
-          } else await expect(page.getByPlaceholder('请输入文章标题')).toHaveValue(title)
+          } else {
+            await expect(page.getByPlaceholder('请输入文章标题')).toHaveValue(title)
+            await expect(page.locator('.md-editor .cm-content')).toBeVisible()
+            await expect(page.locator('.md-editor-mermaid svg[id]').first()).toBeVisible()
+          }
           // Fixed observation window, not networkidle (authenticated pages use WebSocket).
           await page.waitForTimeout(2000)
           const input = name === 'home' ? page.getByPlaceholder('搜索标题 / 摘要')
@@ -103,7 +110,10 @@ test('production home, article and editor: three cold samples', async ({ browser
           expect(errors).toEqual([])
           // Detect a no-op CDP throttling rule rather than publishing an incorrectly
           // labelled baseline. Allow scheduling/timing tolerance but not LAN throughput.
-          const largeResponse = raw.resources.find(resource => resource.encodedBodyBytes > 100000 && resource.transferBytes > 0)
+          // 按需引入后首页不存在单个 100 KB 的文件。取最大静态资源验证节流速率。
+          const largeResponse = raw.resources.filter(resource => resource.sameOrigin &&
+            resource.encodedBodyBytes >= 16384 && resource.transferBytes > 0 && /\.(js|css)$/.test(resource.path))
+            .sort((a, b) => b.encodedBodyBytes - a.encodedBodyBytes)[0]
           expect(largeResponse).toBeTruthy()
           expect(largeResponse.durationMs).toBeGreaterThan(largeResponse.encodedBodyBytes / 200000 * 1000 * 0.7)
           const network = [...requests.values()].map(request => ({ ...request }))
@@ -115,10 +125,24 @@ test('production home, article and editor: three cold samples', async ({ browser
               Object.fromEntries(['raw', 'gzip', 'brotli'].map(size =>
                 [size, assets.filter(asset => asset.kind === kind).reduce((sum, asset) => sum + asset[size], 0)]))])) }
           samples.push(sample)
+          expect.soft(performanceFailures(sample), `${name} #${iteration}`).toEqual([])
           if (iteration === 1) await page.screenshot({ path: `e2e-artifacts/performance-${name}.png` })
         } finally { await context.close() }
       }
     }
+    // 额外的冷启动仅断言富文本编辑器的资源边界，不改变九次节流采样的统计口径。
+    const richId = await data(await request.post('/api/articles', {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      data: { title: 'Rich text fixture', content: '<p>Rich content</p>', editorType: 'RICHTEXT', status: 'DRAFT' }
+    }))
+    const richPage = await browser.newPage({ storageState: state, serviceWorkers: 'block' })
+    try {
+      report.richEditorNetwork = []
+      richPage.on('request', request => report.richEditorNetwork.push(requestInfo(request)))
+      await richPage.goto(origin + '/editor/' + richId)
+      await expect(richPage.locator('.rich-editor [contenteditable="true"]')).toContainText('Rich content')
+      expect(performanceFailures({ name: 'rich-editor', network: report.richEditorNetwork })).toEqual([])
+    } finally { await richPage.close() }
     report.medians = Object.fromEntries(['home', 'article', 'editor'].map(name => {
       const group = samples.filter(sample => sample.name === name)
       return [name, Object.fromEntries(['lcpMs', 'fcpMs', 'cls', 'longTaskMs', 'labInteractionMaxMs'].map(key =>

@@ -10,9 +10,11 @@ import 'highlight.js/styles/atom-one-dark.css'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import mermaid from 'mermaid'
+import echartsJs from 'echarts/dist/echarts.min.js?url'
 
 config({
   editorExtensions: {
+    echarts: { js: echartsJs },
     highlight: {
       instance: hljs
     },

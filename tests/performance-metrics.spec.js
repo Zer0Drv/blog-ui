@@ -2,9 +2,32 @@ import { describe, it, expect } from 'vitest'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assetSizes, interactionSummary, median } from '../performance/metrics.mjs'
+import { assetSizes, interactionSummary, median, performanceFailures } from '../performance/metrics.mjs'
 
 describe('performance evidence', () => {
+  it('enforces the requested JS and CLS budgets, including boundary values', () => {
+    const home = raw => performanceFailures({ name: 'home', network: [], requestedAssets: [{ kind: 'js', raw }] })
+    expect(home(574252)).toEqual([])
+    expect(home(574253)).toHaveLength(1)
+    expect(home(0)).toHaveLength(1)
+    const article = cls => performanceFailures({ name: 'article', network: [], cls })
+    expect(article(0.099)).toEqual([])
+    expect(article(0.1)).toHaveLength(1)
+    expect(article(null)).toHaveLength(1)
+  })
+
+  it('rejects external requests even if failed, and checks both lazy editor entry points', () => {
+    const markdown = { path: '/assets/markdownEditor-C9_i.js', sameOrigin: true }
+    const rich = { path: '/assets/RichEditor-x-y.js', sameOrigin: true }
+    const external = { path: '/extension.js', sameOrigin: false, state: 'failed' }
+    for (const [name, own] of [['editor', markdown], ['rich-editor', rich]]) {
+      expect(performanceFailures({ name, network: [own] })).toEqual([])
+      expect(performanceFailures({ name, network: [own, external] })).toHaveLength(1)
+      expect(performanceFailures({ name, network: [markdown, rich] })).toHaveLength(1)
+      expect(performanceFailures({ name, network: [] })).toHaveLength(1)
+    }
+  })
+
   it('counts an interaction once even when keydown and keyup both report it', () => {
     expect(interactionSummary([{ id: 7, duration: 24 }, { id: 7, duration: 40 }, { id: 14, duration: 16 }]))
       .toEqual({ observedInteractions: 2, labInteractionMaxMs: 40 })

@@ -63,12 +63,12 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { getArticleEditing, getArticleVersion, listArticleVersions } from '../api/article'
 import { sanitizeHtml } from '../utils/sanitize'
-import MdContentPreview from './MdContentPreview.vue'
 import ArticleVersionComparison from './ArticleVersionComparison.vue'
 
+const MdContentPreview = defineAsyncComponent(() => import('./MdContentPreview.vue'))
 const props = defineProps({
   visible: { type: Boolean, default: false },
   articleId: { type: [String, Number], required: true },

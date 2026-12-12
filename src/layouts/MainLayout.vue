@@ -271,6 +271,8 @@ async function onCommand(cmd) {
   margin: 0 auto;
   padding: 20px 16px 40px;
 }
+/* 列布局下 auto margin 会把骨架屏宽度收缩到内边距，文章加载后整页横移。 */
+.content:has(> .detail),
 .content.editor-content {
   width: 100%;
   box-sizing: border-box;
