@@ -2,7 +2,7 @@
   <el-card v-loading="loading" class="subscription-settings">
     <template #header>新文章订阅</template>
     <p>订阅后，新公开文章发布时会出现在通知中心。</p>
-    <el-switch v-model="state.enabled" :loading="saving" @change="toggle" />
+    <el-switch aria-label="订阅新文章" v-model="state.enabled" :loading="saving" @change="toggle" />
     <span>{{ state.enabled ? '已订阅站内通知' : '未订阅' }}</span>
     <div v-if="state.enabled" class="email-options">
       <template v-if="state.emailEnabled">

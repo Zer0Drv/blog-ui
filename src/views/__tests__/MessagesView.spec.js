@@ -73,6 +73,28 @@ describe('MessagesView 实时推送与轮询兜底', () => {
 
   afterEach(() => {
     document.body.innerHTML = ''
+    vi.unstubAllGlobals()
+  })
+
+  it('窄屏先显示会话列表，选择后返回恢复焦点且不再标记新消息已读', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    const { wrapper } = mountView()
+    await flushPromises()
+    expect(pageMessages).not.toHaveBeenCalled()
+    expect(markConversationRead).not.toHaveBeenCalled()
+    const conversation = wrapper.get('button.conv-item')
+    await conversation.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.messages-layout').classes()).toContain('chatting')
+    const back = wrapper.get('button.back-button')
+    expect(document.activeElement).toBe(back.element)
+    await back.trigger('click')
+    expect(document.activeElement).toBe(conversation.element)
+    expect(wrapper.get('.messages-layout').classes()).not.toContain('chatting')
+    listeners.private_message({ id: 100, senderId: 2 })
+    await flushPromises()
+    expect(markConversationRead).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 
   it('挂载不崩溃：注册 private_message 监听、加载会话并自动选中首个会话', async () => {

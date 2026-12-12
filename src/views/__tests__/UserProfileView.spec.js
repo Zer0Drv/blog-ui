@@ -29,7 +29,10 @@ function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const wrapper = mount(UserProfileView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: {
+      plugins: [pinia, ElementPlus],
+      stubs: { RouterLink: { template: '<a><slot /></a>' } }
+    },
     attachTo: document.body
   })
   return { wrapper, auth: useAuthStore() }
@@ -58,7 +61,7 @@ describe('UserProfileView 粉丝/关注弹窗与发私信', () => {
     const { wrapper } = mountView()
     await flushPromises()
 
-    const followersStat = wrapper.findAll('.stats .clickable').find(s => s.text().includes('粉丝'))
+    const followersStat = wrapper.findAll('.stats button.clickable').find(s => s.text().includes('粉丝'))
     await followersStat.trigger('click')
     await flushPromises()
 
@@ -74,7 +77,7 @@ describe('UserProfileView 粉丝/关注弹窗与发私信', () => {
     const { wrapper } = mountView()
     await flushPromises()
 
-    const followingStat = wrapper.findAll('.stats .clickable').find(s => s.text().includes('关注'))
+    const followingStat = wrapper.findAll('.stats button.clickable').find(s => s.text().includes('关注'))
     await followingStat.trigger('click')
     await flushPromises()
 

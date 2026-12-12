@@ -53,7 +53,7 @@ describe('CaptchaInput', () => {
     await flushPromises()
 
     getCaptcha.mockResolvedValue({ captchaId: 'id-2', imageBase64: IMG_B })
-    await wrapper.find('img.captcha-img').trigger('click')
+    await wrapper.get('button[aria-label="刷新图形验证码"]').trigger('click')
     await flushPromises()
 
     expect(getCaptcha).toHaveBeenCalledTimes(2)
@@ -78,6 +78,6 @@ describe('CaptchaInput', () => {
     await flushPromises()
 
     expect(wrapper.find('img.captcha-img').exists()).toBe(false)
-    expect(wrapper.find('.captcha-placeholder').exists()).toBe(true)
+    expect(wrapper.get('button[aria-label="刷新图形验证码"] .captcha-placeholder').text()).toBe('点击加载')
   })
 })

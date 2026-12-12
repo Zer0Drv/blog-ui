@@ -8,7 +8,7 @@ export default defineConfig({
   timeout: 600000, expect: { timeout: 90000 },
   globalSetup: './e2e/setup.mjs',
   outputDir: 'e2e-artifacts/performance-results',
-  reporter: [['list']],
+  reporter: [['list'], ...(process.env.GITHUB_ACTIONS ? [['github']] : [])],
   use: { baseURL: 'http://127.0.0.1:25173', browserName: 'chromium',
     viewport: { width: 1365, height: 900 }, deviceScaleFactor: 1,
     locale: 'zh-CN', timezoneId: 'UTC', serviceWorkers: 'block' }

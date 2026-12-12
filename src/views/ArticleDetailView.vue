@@ -48,7 +48,7 @@
           <!-- 导出：公开文章任何人可导出（契约同详情可见性），格式按编辑器类型 -->
           <el-button v-if="canManage || article.visibility === 'PUBLIC' || !article.visibility" size="small" link :loading="exporting" @click="onExport">导出</el-button>
         </div>
-        <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" alt="cover" />
+        <img v-if="article.cover" :src="resolveUploadUrl(article.cover)" class="cover" :alt="`《${article.title}》封面`" />
         <el-divider />
         <div class="reading-tools">
           <span>预计阅读 {{ minutes }} 分钟</span>

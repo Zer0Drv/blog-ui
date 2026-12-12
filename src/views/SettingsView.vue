@@ -1,11 +1,11 @@
 <template>
   <div class="settings-view">
-    <h2 class="page-title">个人设置</h2>
+    <h1 class="page-title">个人设置</h1>
 
     <!-- 资料卡片 -->
     <el-card class="settings-card">
       <template #header>
-        <span class="card-title">个人资料</span>
+        <h2 class="card-title">个人资料</h2>
       </template>
       <el-form label-width="80px" class="profile-form">
         <el-form-item label="头像">
@@ -13,8 +13,8 @@
             <el-avatar :size="64" :src="resolveUploadUrl(profileForm.avatar)">
               {{ (profileForm.nickname || auth.user?.username || '用').slice(0, 1) }}
             </el-avatar>
-            <el-upload :show-file-list="false" accept="image/*" :http-request="onAvatarUpload">
-              <el-button :loading="avatarUploading">更换头像</el-button>
+            <el-upload :disabled="avatarUploading" :show-file-list="false" accept="image/*" :http-request="onAvatarUpload">
+              <span class="upload-label">{{ avatarUploading ? '正在上传…' : '更换头像' }}</span>
             </el-upload>
             <el-button v-if="profileForm.avatar" link type="danger" @click="profileForm.avatar = ''">
               移除
@@ -45,7 +45,7 @@
     <!-- 安全卡片 -->
     <el-card class="settings-card">
       <template #header>
-        <span class="card-title">账号安全</span>
+        <h2 class="card-title">账号安全</h2>
       </template>
       <el-form ref="pwdFormRef" :model="pwdForm" :rules="pwdRules" label-width="80px">
         <el-form-item label="旧密码" prop="oldPassword">
@@ -71,11 +71,11 @@
     <!-- 通知偏好卡片 -->
     <el-card class="settings-card">
       <template #header>
-        <span class="card-title">通知偏好</span>
+        <h2 class="card-title">通知偏好</h2>
       </template>
       <el-form label-width="80px">
         <el-form-item label="评论邮件">
-          <el-switch v-model="emailNotifyEnabled" :loading="prefLoading" @change="onToggleEmailNotify" />
+          <el-switch aria-label="评论邮件" v-model="emailNotifyEnabled" :loading="prefLoading" @change="onToggleEmailNotify" />
           <span class="pref-tip">开启后，新的通知将同步发送到你的邮箱</span>
         </el-form-item>
       </el-form>
@@ -210,6 +210,7 @@ async function onToggleEmailNotify(value) {
 
 <style scoped>
 .page-title {
+  font-size: 24px;
   margin: 0 0 16px;
   color: #303133;
 }
@@ -217,6 +218,8 @@ async function onToggleEmailNotify(value) {
   margin-bottom: 16px;
 }
 .card-title {
+  font-size: 16px;
+  margin: 0;
   font-weight: 600;
   color: #303133;
 }
@@ -232,6 +235,6 @@ async function onToggleEmailNotify(value) {
 .pref-tip {
   margin-left: 12px;
   font-size: 13px;
-  color: #909399;
+  color: #606266;
 }
 </style>

@@ -6,11 +6,11 @@
           {{ (profile.nickname || profile.username || '?')[0] }}
         </el-avatar>
         <div class="profile-info">
-          <h2 class="nickname">{{ profile.nickname || profile.username }}</h2>
+          <h1 class="nickname">{{ profile.nickname || profile.username }}</h1>
           <p class="bio">{{ profile.bio || '这个人很懒，什么都没留下' }}</p>
           <div class="stats">
-            <span class="clickable" @click="openFollowList('followers')">粉丝 {{ profile.followerCount || 0 }}</span>
-            <span class="clickable" @click="openFollowList('following')">关注 {{ profile.followingCount || 0 }}</span>
+            <button type="button" class="clickable" aria-haspopup="dialog" @click="openFollowList('followers')">粉丝 {{ profile.followerCount || 0 }}</button>
+            <button type="button" class="clickable" aria-haspopup="dialog" @click="openFollowList('following')">关注 {{ profile.followingCount || 0 }}</button>
             <span>文章 {{ profile.articleCount || 0 }}</span>
           </div>
         </div>
@@ -28,22 +28,23 @@
     <el-skeleton v-else-if="profileLoading" :rows="3" animated />
 
     <!-- 粉丝/关注列表弹窗 -->
-    <el-dialog v-model="followDialog.visible" :title="followDialog.type === 'followers' ? '粉丝' : '关注'" width="420px">
+    <el-dialog v-model="followDialog.visible" :title="followDialog.type === 'followers' ? '粉丝' : '关注'" width="min(420px, calc(100vw - 32px))">
       <el-skeleton v-if="followDialog.loading" :rows="4" animated />
       <template v-else>
         <el-empty v-if="!followDialog.list.length" description="暂无数据" />
-        <div
+        <router-link
           v-for="u in followDialog.list"
           :key="u.id"
           class="follow-item"
-          @click="followDialog.visible = false; router.push(`/users/${u.id}`)"
+          :to="`/users/${u.id}`"
+          @click="followDialog.visible = false"
         >
           <el-avatar :size="36" :src="resolveUploadUrl(u.avatar) || undefined">{{ (u.nickname || u.username || '?')[0] }}</el-avatar>
           <div class="follow-info">
             <div class="follow-name">{{ u.nickname || u.username }}</div>
             <div class="follow-bio">{{ u.bio || '这个人很懒，什么都没留下' }}</div>
           </div>
-        </div>
+        </router-link>
         <el-pagination
           v-if="followDialog.total > followDialog.size"
           layout="prev, pager, next"
@@ -55,7 +56,7 @@
       </template>
     </el-dialog>
 
-    <h3 class="section-title">TA 的文章</h3>
+    <h2 class="section-title">TA 的文章</h2>
     <el-skeleton v-if="articlesLoading" :rows="6" animated />
     <template v-else>
       <el-empty v-if="!articles.length" description="暂无文章" />
@@ -64,12 +65,11 @@
         :key="a.id"
         class="article-card"
         shadow="hover"
-        @click="router.push(articlePath(a))"
       >
         <div class="card-body">
-          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" alt="cover" />
+          <img v-if="a.cover" :src="resolveUploadUrl(a.cover)" class="cover" :alt="`《${a.title}》封面`" />
           <div class="info">
-            <h3 class="title">{{ a.title }}</h3>
+            <h3 class="title"><router-link :to="articlePath(a)" class="article-link">{{ a.title }}</router-link></h3>
             <p class="summary">{{ a.summary }}</p>
             <div class="meta">
               <span>{{ formatTime(a.publishTime || a.createTime) }}</span>
@@ -234,6 +234,11 @@ onUnmounted(offProfileUpdated)
   gap: 8px;
 }
 .clickable {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #2865a4;
+  font: inherit;
   cursor: pointer;
 }
 .clickable:hover {
@@ -259,7 +264,7 @@ onUnmounted(offProfileUpdated)
 }
 .follow-bio {
   font-size: 12px;
-  color: #909399;
+  color: #606266;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -281,12 +286,13 @@ onUnmounted(offProfileUpdated)
   min-width: 0;
 }
 .nickname {
+  font-size: 24px;
   margin: 0 0 6px;
   color: #303133;
 }
 .bio {
   margin: 0 0 10px;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
 }
 .stats {
@@ -299,6 +305,7 @@ onUnmounted(offProfileUpdated)
   color: #303133;
 }
 .article-card {
+  position: relative;
   margin-bottom: 14px;
   cursor: pointer;
 }
@@ -323,7 +330,7 @@ onUnmounted(offProfileUpdated)
 }
 .summary {
   margin: 0 0 10px;
-  color: #909399;
+  color: #606266;
   font-size: 13px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -334,7 +341,7 @@ onUnmounted(offProfileUpdated)
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #909399;
+  color: #606266;
   font-size: 12px;
   flex-wrap: wrap;
 }

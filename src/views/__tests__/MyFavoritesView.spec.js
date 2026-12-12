@@ -1,16 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import { setActivePinia, createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import ElementPlus, { ElMessage } from 'element-plus'
 import MyFavoritesView from '../MyFavoritesView.vue'
 import { pageMyFavorites } from '../../api/interaction'
-
-const mocks = vi.hoisted(() => ({ push: vi.fn() }))
-
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
-  useRouter: () => ({ push: mocks.push, replace: vi.fn() })
-}))
 
 vi.mock('../../api/interaction', () => ({
   pageMyFavorites: vi.fn()
@@ -32,13 +25,15 @@ function article(id, overrides = {}) {
 }
 
 function mountView() {
-  const pinia = createPinia()
-  setActivePinia(pinia)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: MyFavoritesView }, { path: '/article/:id', component: { template: '<div />' } }]
+  })
   const wrapper = mount(MyFavoritesView, {
-    global: { plugins: [pinia, ElementPlus] },
+    global: { plugins: [router, ElementPlus] },
     attachTo: document.body
   })
-  return { wrapper }
+  return { wrapper, router }
 }
 
 describe('MyFavoritesView 已下架文章置灰', () => {
@@ -78,16 +73,17 @@ describe('MyFavoritesView 已下架文章置灰', () => {
     const { wrapper } = mountView()
     await flushPromises()
 
-    await wrapper.findAll('.article-card')[0].trigger('click')
+    const offline = wrapper.findAll('.article-card')[0]
+    expect(offline.find('a').exists()).toBe(false)
+    await offline.get('button').trigger('click')
 
-    expect(mocks.push).not.toHaveBeenCalled()
     expect(warning).toHaveBeenCalledWith('文章已下架')
     warning.mockRestore()
     wrapper.unmount()
   })
 
   it('visible=true 或无 visible 字段：不置灰无角标，点击正常跳转', async () => {
-    const { wrapper } = mountView()
+    const { wrapper, router } = mountView()
     await flushPromises()
 
     const cards = wrapper.findAll('.article-card')
@@ -96,10 +92,13 @@ describe('MyFavoritesView 已下架文章置灰', () => {
       expect(card.find('.offline-badge').exists()).toBe(false)
     }
 
-    await cards[1].trigger('click')
-    expect(mocks.push).toHaveBeenCalledWith('/article/2')
-    await cards[2].trigger('click')
-    expect(mocks.push).toHaveBeenCalledWith('/article/3')
+    for (const index of [1, 2]) {
+      const link = cards[index].get('h2 a')
+      expect(link.attributes('href')).toBe(`/article/${index + 1}`)
+      await link.trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe(`/article/${index + 1}`)
+    }
     wrapper.unmount()
   })
 })
