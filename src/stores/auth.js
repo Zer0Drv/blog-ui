@@ -59,12 +59,12 @@ export const useAuthStore = defineStore('auth', {
       await http.post('/auth/register', form)
       await this.fetchMe()
     },
-    async sendEmailCode(email) {
-      await http.post('/auth/email-code', { email })
+    async sendEmailCode(email, captcha) {
+      await http.post('/auth/email-code', { email, ...captcha })
     },
     // 密码找回：发码（SCENE_RESET）；邮箱未注册后端返回 EMAIL_NOT_REGISTERED
-    async sendResetCode(email) {
-      await http.post('/auth/password-reset-code', { email })
+    async sendResetCode(email, captcha) {
+      await http.post('/auth/password-reset-code', { email, ...captcha })
     },
     // 密码找回：验码成功后 BCrypt 更新密码；历史 token 不作废（后端 JWT 取舍）
     async resetPassword(form) {

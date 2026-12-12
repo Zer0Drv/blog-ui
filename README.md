@@ -104,7 +104,8 @@ pnpm preview    # 预览构建产物
   **reject 的 Error 上挂 `e.code`**（业务码）——如 `40066` = 触发频率限制需过图形验证码
   （常量见 `api/captcha.js` 的 `CAPTCHA_REQUIRED_CODE`）。
 - 自适应验证码：平时不出现；后端判定频率超限后接口返回 `40066`，前端此时展示
-  `CaptchaInput` 并在重试时携带 `captchaId/captchaCode`（登录/注册/邮箱验证码/评论已接入）。
+  `CaptchaInput` 并在重试时携带 `captchaId/captchaCode`。登录、注册、邮箱发码、重置密码、评论与回复各自管理验证码。
+- 注册、重置密码与设置中修改密码统一要求新密码为 8~64 位，包含英文字母和数字，不含空白字符。
 - WebSocket 推送帧：`{"type":"private_message","data":MessageVO}`、`{"type":"notification","data":NotificationVO}`。
 
 ## 架构要点（#22 / #23 深化后）

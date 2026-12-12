@@ -12,8 +12,8 @@
               <el-input v-model="loginForm.password" type="password" show-password
                         autocomplete="current-password" @keyup.enter="onLogin" />
             </el-form-item>
-            <el-form-item v-if="loginCaptcha.visible" label="图形验证码">
-              <CaptchaInput ref="loginCaptchaRef" v-model="loginCaptcha.value" scene="login" />
+            <el-form-item v-if="loginCaptcha.value" label="图形验证码">
+              <CaptchaInput :key="loginCaptcha.version" v-model="loginCaptcha.value" scene="login" />
             </el-form-item>
             <div class="forgot-row">
               <el-button link type="primary" size="small" class="forgot-link" @click="goReset">忘记密码？</el-button>
@@ -29,12 +29,12 @@
           </el-button>
         </el-tab-pane>
         <el-tab-pane label="注册" name="register">
-          <el-form :model="regForm" label-position="top" @submit.prevent>
+          <el-form ref="regFormRef" :model="regForm" label-position="top" @submit.prevent>
             <el-form-item label="用户名">
               <el-input v-model="regForm.username" placeholder="3~32 位字母/数字/下划线" />
             </el-form-item>
-            <el-form-item label="密码">
-              <el-input v-model="regForm.password" type="password" show-password placeholder="6~64 位" />
+            <el-form-item label="密码" prop="password" :rules="passwordRules">
+              <el-input v-model="regForm.password" type="password" show-password :placeholder="passwordHint" />
             </el-form-item>
             <el-form-item label="昵称（可选）">
               <el-input v-model="regForm.nickname" />
@@ -42,13 +42,19 @@
             <el-form-item label="邮箱">
               <div class="code-row">
                 <el-input v-model="regForm.email" placeholder="用于接收验证码" />
-                <el-button :disabled="countdown > 0" @click="onSendCode">
-                  {{ countdown > 0 ? `${countdown}s` : '发送验证码' }}
+                <el-button :disabled="registrationCode.remaining > 0" :loading="registrationCode.pending" @click="registrationCode.send">
+                  {{ registrationCode.remaining > 0 ? `${registrationCode.remaining}s` : '发送验证码' }}
                 </el-button>
               </div>
             </el-form-item>
+            <el-form-item v-if="emailCaptcha.value" label="发码图形验证码">
+              <CaptchaInput :key="emailCaptcha.version" v-model="emailCaptcha.value" scene="email-code" />
+            </el-form-item>
             <el-form-item label="验证码">
               <el-input v-model="regForm.code" placeholder="6 位数字" maxlength="6" />
+            </el-form-item>
+            <el-form-item v-if="regCaptcha.value" label="图形验证码">
+              <CaptchaInput :key="regCaptcha.version" v-model="regCaptcha.value" scene="register" />
             </el-form-item>
             <el-button type="primary" class="full" :loading="loading" @click="onRegister">注册并登录</el-button>
           </el-form>
@@ -58,21 +64,27 @@
             <el-form-item label="邮箱" prop="email">
               <div class="code-row">
                 <el-input v-model="resetForm.email" placeholder="注册时使用的邮箱" autocomplete="email" />
-                <el-button :disabled="resetCountdown > 0" @click="onSendResetCode">
-                  {{ resetCountdown > 0 ? `${resetCountdown}s` : '发送验证码' }}
+                <el-button :disabled="resetCode.remaining > 0" :loading="resetCode.pending" @click="resetCode.send">
+                  {{ resetCode.remaining > 0 ? `${resetCode.remaining}s` : '发送验证码' }}
                 </el-button>
               </div>
+            </el-form-item>
+            <el-form-item v-if="resetEmailCaptcha.value" label="发码图形验证码">
+              <CaptchaInput :key="resetEmailCaptcha.version" v-model="resetEmailCaptcha.value" scene="password-reset" />
             </el-form-item>
             <el-form-item label="验证码" prop="code">
               <el-input v-model="resetForm.code" placeholder="6 位数字" maxlength="6" />
             </el-form-item>
             <el-form-item label="新密码" prop="newPassword">
               <el-input v-model="resetForm.newPassword" type="password" show-password
-                        placeholder="6~32 位" autocomplete="new-password" />
+                        :placeholder="passwordHint" autocomplete="new-password" />
             </el-form-item>
             <el-form-item label="确认密码" prop="confirmPassword">
               <el-input v-model="resetForm.confirmPassword" type="password" show-password
                         placeholder="再次输入新密码" autocomplete="new-password" />
+            </el-form-item>
+            <el-form-item v-if="resetCaptcha.value" label="图形验证码">
+              <CaptchaInput :key="resetCaptcha.version" v-model="resetCaptcha.value" scene="password-reset" />
             </el-form-item>
             <el-button type="primary" class="full" :loading="loading" @click="onResetPassword">重置密码</el-button>
           </el-form>
@@ -83,53 +95,32 @@
 </template>
 
 <script setup>
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../stores/auth'
+import { useAuthStore } from '../stores/auth'
 import CaptchaInput from '../components/CaptchaInput.vue'
+import { useCaptcha } from '../composables/useCaptcha'
+import { passwordHint, passwordRules } from '../utils/password'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const tab = ref('login')
 const loading = ref(false)
-const countdown = ref(0)
+const regFormRef = ref()
 
 const loginForm = reactive({ username: '', password: '' })
 const regForm = reactive({ username: '', password: '', nickname: '', email: '', code: '' })
 
-// 自适应验证码：三个场景（登录/注册/邮箱验证码）状态互相独立，触发 CAPTCHA_REQUIRED 后才显示
-const loginCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const regCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const emailCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const loginCaptchaRef = ref()
-const regCaptchaRef = ref()
-const emailCaptchaRef = ref()
-
-// 验证码可见时把 captchaId/captchaCode 并入请求体
-function captchaPayload(c) {
-  return c.visible ? { captchaId: c.value.captchaId, captchaCode: c.value.captchaCode } : {}
-}
-
-function isCaptchaRequired(err) {
-  return err?.code === CAPTCHA_REQUIRED_CODE
-}
-
-// 显示验证码；已显示（再次触发）时换新图——验证码一次性，失败即作废
-function showCaptcha(c, captchaRef) {
-  if (c.visible) captchaRef.value?.refresh()
-  c.visible = true
-}
-
-function clearCaptcha(c) {
-  c.visible = false
-  c.value = { captchaId: '', captchaCode: '' }
-}
+const loginCaptcha = useCaptcha()
+const regCaptcha = useCaptcha()
+const emailCaptcha = useCaptcha()
+const resetEmailCaptcha = useCaptcha()
+const resetCaptcha = useCaptcha()
 
 // 密码找回
 const resetFormRef = ref()
-const resetCountdown = ref(0)
 const resetForm = reactive({ email: '', code: '', newPassword: '', confirmPassword: '' })
 const resetRules = {
   email: [
@@ -137,10 +128,7 @@ const resetRules = {
     { type: 'email', message: '邮箱格式不正确', trigger: 'blur' }
   ],
   code: [{ required: true, message: '请输入验证码', trigger: 'blur' }],
-  newPassword: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, max: 32, message: '密码长度 6~32 位', trigger: 'blur' }
-  ],
+  newPassword: passwordRules,
   confirmPassword: [
     { required: true, message: '请再次输入新密码', trigger: 'blur' },
     {
@@ -178,9 +166,9 @@ async function onLogin() {
     const result = await auth.login({
       username: loginForm.username,
       password: loginForm.password,
-      ...captchaPayload(loginCaptcha)
+      ...loginCaptcha.value
     })
-    clearCaptcha(loginCaptcha)
+    loginCaptcha.clear()
     loginForm.password = ''
     if (result?.mfaRequired) {
       await router.push({ name: 'totp-login', query: route.query.redirect ? { redirect: route.query.redirect } : {} })
@@ -190,35 +178,65 @@ async function onLogin() {
     // 401 过期跳来的（?redirect=）回原页面，其余回首页
     router.push(route.query.redirect ? String(route.query.redirect) : { name: 'home' })
   } catch (err) {
-    if (isCaptchaRequired(err)) showCaptcha(loginCaptcha, loginCaptchaRef)
+    loginCaptcha.onError(err)
   } finally {
     loading.value = false
   }
 }
 
-async function onSendCode() {
-  if (!regForm.email) {
-    ElMessage.warning('请先填写邮箱')
-    return
+const registrationCode = useCodeSender(regForm, auth.sendEmailCode, emailCaptcha)
+const resetCode = useCodeSender(resetForm, auth.sendResetCode, resetEmailCaptcha)
+
+function useCodeSender(form, sendCode, captcha) {
+  let timer
+  let disposed = false
+  const state = reactive({ remaining: 0, pending: false, send })
+
+  onBeforeUnmount(() => {
+    disposed = true
+    clearInterval(timer)
+  })
+
+  async function send() {
+    if (state.pending || state.remaining) return
+    if (!form.email) {
+      ElMessage.warning('请先填写邮箱')
+      return
+    }
+    state.pending = true
+    try {
+      await sendCode(form.email, captcha.value)
+      if (disposed) return
+      captcha.clear()
+      ElMessage.success('验证码已发送')
+      state.remaining = 60
+      timer = setInterval(() => {
+        state.remaining -= 1
+        if (!state.remaining) clearInterval(timer)
+      }, 1000)
+    } catch (err) {
+      captcha.onError(err)
+    } finally {
+      state.pending = false
+    }
   }
-  try {
-    await auth.sendEmailCode(regForm.email)
-    ElMessage.success('验证码已发送（dev 模式见后端日志）')
-    countdown.value = 60
-    const timer = setInterval(() => {
-      countdown.value -= 1
-      if (countdown.value <= 0) clearInterval(timer)
-    }, 1000)
-  } catch { /* 拦截器已提示 */ }
+
+  return state
 }
 
 async function onRegister() {
+  try {
+    await regFormRef.value.validate()
+  } catch { return }
   loading.value = true
   try {
-    await auth.register({ ...regForm })
+    await auth.register({ ...regForm, ...regCaptcha.value })
+    regCaptcha.clear()
     ElMessage.success('注册成功')
     router.push({ name: 'home' })
-  } catch { /* 拦截器已提示 */ } finally {
+  } catch (err) {
+    regCaptcha.onError(err)
+  } finally {
     loading.value = false
   }
 }
@@ -227,22 +245,6 @@ async function onRegister() {
 function goReset() {
   resetForm.email = resetForm.email || regForm.email
   tab.value = 'reset'
-}
-
-async function onSendResetCode() {
-  if (!resetForm.email) {
-    ElMessage.warning('请先填写邮箱')
-    return
-  }
-  try {
-    await auth.sendResetCode(resetForm.email)
-    ElMessage.success('验证码已发送（dev 模式见后端日志）')
-    resetCountdown.value = 60
-    const timer = setInterval(() => {
-      resetCountdown.value -= 1
-      if (resetCountdown.value <= 0) clearInterval(timer)
-    }, 1000)
-  } catch { /* 拦截器已提示（含邮箱未注册 EMAIL_NOT_REGISTERED） */ }
 }
 
 async function onResetPassword() {
@@ -256,15 +258,19 @@ async function onResetPassword() {
     await auth.resetPassword({
       email: resetForm.email,
       code: resetForm.code,
-      newPassword: resetForm.newPassword
+      newPassword: resetForm.newPassword,
+      ...resetCaptcha.value
     })
+    resetCaptcha.clear()
     ElMessage.success('密码已重置，请使用新密码登录')
     loginForm.username = resetForm.email
     resetForm.code = ''
     resetForm.newPassword = ''
     resetForm.confirmPassword = ''
     tab.value = 'login'
-  } catch { /* 拦截器已提示 */ } finally {
+  } catch (err) {
+    resetCaptcha.onError(err)
+  } finally {
     loading.value = false
   }
 }

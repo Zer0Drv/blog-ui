@@ -21,8 +21,8 @@
         show-word-limit
         placeholder="写下你的评论..."
       />
-      <div v-if="commentCaptcha.visible" class="captcha-row">
-        <CaptchaInput ref="commentCaptchaRef" v-model="commentCaptcha.value" scene="comment" />
+      <div v-if="commentCaptcha.value" class="captcha-row">
+        <CaptchaInput :key="commentCaptcha.version" v-model="commentCaptcha.value" scene="comment" />
       </div>
       <div class="editor-actions">
         <el-button type="primary" :loading="submitting" :disabled="!newContent.trim()" @click="submitRoot">
@@ -77,6 +77,9 @@
               maxlength="1000"
               :placeholder="replyTarget.placeholder"
             />
+            <div v-if="replyCaptcha.value" class="captcha-row">
+              <CaptchaInput :key="replyCaptcha.version" v-model="replyCaptcha.value" scene="comment" />
+            </div>
             <div class="editor-actions">
               <el-button size="small" @click="replyTarget = null">取消</el-button>
               <el-button
@@ -133,6 +136,9 @@
                     maxlength="1000"
                     :placeholder="replyTarget.placeholder"
                   />
+                  <div v-if="replyCaptcha.value" class="captcha-row">
+                    <CaptchaInput :key="replyCaptcha.version" v-model="replyCaptcha.value" scene="comment" />
+                  </div>
                   <div class="editor-actions">
                     <el-button size="small" @click="replyTarget = null">取消</el-button>
                     <el-button
@@ -197,7 +203,7 @@ import { Pointer } from '@element-plus/icons-vue'
 import { listComments, listReplies, createComment, deleteComment } from '../api/comment'
 import { likeComment, unlikeComment } from '../api/interaction'
 import { resolveUploadUrl } from '../api/upload'
-import { CAPTCHA_REQUIRED_CODE } from '../api/captcha'
+import { useCaptcha } from '../composables/useCaptcha'
 import { useAuthStore } from '../stores/auth'
 import CaptchaInput from './CaptchaInput.vue'
 import { notifyCommentResult } from './comment-notify'
@@ -228,27 +234,8 @@ const replySize = 10
 // 已展开的主评论：rootId -> {list, page, total}
 const expanded = reactive({})
 
-// 评论限流（CAPTCHA_REQUIRED）后才显示的图形验证码，正常使用零打扰
-const commentCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const commentCaptchaRef = ref()
-
-// 验证码可见时把 captchaId/captchaCode 并入请求体
-function captchaPayload() {
-  return commentCaptcha.visible
-    ? { captchaId: commentCaptcha.value.captchaId, captchaCode: commentCaptcha.value.captchaCode }
-    : {}
-}
-
-// 显示验证码；已显示（再次触发）时换新图——验证码一次性，失败即作废
-function showCaptcha() {
-  if (commentCaptcha.visible) commentCaptchaRef.value?.refresh()
-  commentCaptcha.visible = true
-}
-
-function clearCaptcha() {
-  commentCaptcha.visible = false
-  commentCaptcha.value = { captchaId: '', captchaCode: '' }
-}
+const commentCaptcha = useCaptcha()
+const replyCaptcha = useCaptcha()
 
 function avatarUrl(user) {
   return user?.avatar ? resolveUploadUrl(user.avatar) : ''
@@ -315,6 +302,7 @@ function openReply(root, reply) {
     goLogin()
     return
   }
+  replyCaptcha.clear()
   const target = reply || root
   replyTarget.value = {
     rootId: root.id,
@@ -334,11 +322,11 @@ async function submitRoot() {
     const res = await createComment({
       articleId: Number(props.articleId),
       content: newContent.value.trim(),
-      ...captchaPayload()
+      ...commentCaptcha.value
     })
     const visible = notifyCommentResult(res, '评论成功')
     newContent.value = ''
-    clearCaptcha()
+    commentCaptcha.clear()
     if (visible) {
       emit('change', 1)
       page.value = 1
@@ -346,7 +334,7 @@ async function submitRoot() {
     }
   } catch (err) {
     // 触发限流：亮出验证码（再次触发换新图），其余错误拦截器已提示
-    if (err?.code === CAPTCHA_REQUIRED_CODE) showCaptcha()
+    commentCaptcha.onError(err)
   } finally {
     submitting.value = false
   }
@@ -356,15 +344,18 @@ async function submitReply(root) {
   const target = replyTarget.value?.reply || root
   submitting.value = true
   try {
-    await createComment({
+    const res = await createComment({
       articleId: Number(props.articleId),
       content: replyContent.value.trim(),
       parentId: root.id,
-      replyToUserId: target.user?.id
+      replyToUserId: target.user?.id,
+      ...replyCaptcha.value
     })
-    ElMessage.success('回复成功')
+    const visible = notifyCommentResult(res, '回复成功')
+    replyCaptcha.clear()
     replyContent.value = ''
     replyTarget.value = null
+    if (!visible) return
     root.replyCount = (root.replyCount || 0) + 1
     emit('change', 1)
     if (expanded[root.id]) {
@@ -374,7 +365,9 @@ async function submitReply(root) {
       // 前 3 条内直接本地追加，避免整页刷新
       await reloadRootReplies(root)
     }
-  } catch { /* 拦截器已提示 */ } finally {
+  } catch (err) {
+    replyCaptcha.onError(err)
+  } finally {
     submitting.value = false
   }
 }
