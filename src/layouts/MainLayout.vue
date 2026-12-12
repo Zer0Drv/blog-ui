@@ -19,7 +19,7 @@
           class="search-input"
           size="small"
           placeholder="搜索文章"
-          aria-label="全站搜索"
+          aria-label="搜索文章"
           clearable
           @keyup.enter="onSearch"
         >

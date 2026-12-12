@@ -24,6 +24,7 @@ test('home meets automated WCAG 2.1 AA checks', async ({ page }, info) => {
   const fixture = JSON.parse(await readFile('e2e-artifacts/fixture.json', 'utf8'))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: `E2E public ${fixture.runId}` })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '搜索文章', exact: true })).toBeVisible()
   await checkAccessibility(page, info)
 })
 
