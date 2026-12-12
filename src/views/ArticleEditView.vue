@@ -98,6 +98,7 @@
               v-if="form.editorType === 'MARKDOWN'"
               v-model="mdContent"
               :editor-id="mdEditorId"
+              :sanitize="sanitizeHtml"
               :on-upload-img="onMdUploadImg"
               placeholder="支持 Markdown 语法，可直接粘贴/上传图片"
               style="height: 520px"

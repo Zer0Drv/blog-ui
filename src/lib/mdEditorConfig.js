@@ -24,3 +24,5 @@ config({
     }
   }
 })
+
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' })
