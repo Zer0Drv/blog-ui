@@ -85,10 +85,10 @@
 <script setup>
 import { reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { rememberOAuthRedirect } from '../utils/oauthRedirect'
 import { ElMessage } from 'element-plus'
 import { useAuthStore, CAPTCHA_REQUIRED_CODE } from '../stores/auth'
 import CaptchaInput from '../components/CaptchaInput.vue'
-import { rememberOAuthRedirect } from '../utils/oauthRedirect'
 
 const router = useRouter()
 const route = useRoute()

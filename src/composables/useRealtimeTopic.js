@@ -59,7 +59,7 @@ export function useRealtimeTopic(type, onPush, opts = {}) {
     if (document.visibilityState === 'hidden') {
       stopPolling()
     } else if (shouldPoll()) {
-      runPoll()
+      void runPoll()
       startPolling()
     }
   }

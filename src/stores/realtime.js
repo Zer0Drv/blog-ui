@@ -40,7 +40,7 @@ export const useRealtimeStore = defineStore('realtime', () => {
       window.addEventListener('online', resume)
       document.addEventListener('visibilitychange', onVisibilityChange)
     }
-    reconnect()
+    void reconnect()
   }
 
   async function reconnect() {
@@ -95,7 +95,7 @@ export const useRealtimeStore = defineStore('realtime', () => {
 
   function resume() {
     reconnectAttempts = 0
-    reconnect()
+    void reconnect()
   }
 
   function onVisibilityChange() {
