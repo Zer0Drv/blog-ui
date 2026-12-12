@@ -184,8 +184,8 @@ const narrowScreen = () => window.matchMedia?.('(max-width: 768px)').matches
 
 function openConversation(peer, button) {
   selectedButton = button
-  selectConversation(peer)
-  if (narrowScreen()) nextTick(() => backButton.value?.focus())
+  void selectConversation(peer)
+  if (narrowScreen()) void nextTick(() => backButton.value?.focus())
 }
 
 async function backToList() {

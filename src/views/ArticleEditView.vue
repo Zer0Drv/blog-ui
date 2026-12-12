@@ -278,7 +278,7 @@ const mdEditorId = `md-editor-${articleId.value || 'new'}`
 
 // CodeMirror 的可编辑区由子组件挂载，外层表单的 label 无法直接关联。
 function labelMarkdownEditor(editor) {
-  if (editor) nextTick(() => editor.getEditorView?.()?.contentDOM.setAttribute('aria-label', 'Markdown 正文'))
+  if (editor) void nextTick(() => editor.getEditorView?.()?.contentDOM.setAttribute('aria-label', 'Markdown 正文'))
 }
 
 /* ---------- Markdown 图片上传 ---------- */
