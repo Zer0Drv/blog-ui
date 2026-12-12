@@ -87,7 +87,11 @@ test('author can open notifications by keyboard and access WCAG 2.1 AA views', a
 
   await page.goto('/settings')
   await expect(page.getByRole('switch', { name: '订阅新文章' })).toBeEnabled()
-  await expect(page.locator('.session-devices .device').first()).toBeVisible()
+  // CI 固定的 df5d9a7 尚未提供 /auth/sessions，等待设备区显示其最终状态后再扫描。
+  const devices = page.locator('.session-devices')
+  const retry = devices.getByRole('alert').filter({ hasText: '无法读取登录设备。' })
+    .getByRole('button', { name: '重试', exact: true })
+  await expect(devices.locator('.device').first().or(retry)).toBeVisible()
   await expect(page.getByText('正在读取安全设置…')).toHaveCount(0)
   await checkAccessibility(page, info)
 
