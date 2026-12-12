@@ -14,7 +14,7 @@
           <li v-for="device in devices" :key="device.id" class="device">
             <div>
               <strong>{{ device.label }}</strong>
-              <el-tag v-if="device.current" size="small">当前设备</el-tag>
+              <el-tag v-if="device.current" size="small" disable-transitions>当前设备</el-tag>
               <p>登录时间 {{ formatTime(device.signedInAt) }} · 最近活动 {{ formatTime(device.lastActiveAt) }}</p>
             </div>
             <el-button v-if="!device.current && currentKnown" :disabled="Boolean(action)" @click="confirm(device)">
