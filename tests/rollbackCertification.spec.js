@@ -13,6 +13,7 @@ const jobs = ['build', 'browser-e2e'].map(name => ({ name: `ci / ${name}`, concl
 describe('历史回滚认证', () => {
   it.each([false, true])('与原始 Actions 产物核对，拒绝自行重算清单的伪造归档（伪造=%s）', async forged => {
     const directory = await mkdtemp(join(tmpdir(), 'blog-rollback-test-'))
+    if (dirname(resolve(directory)) !== resolve(tmpdir())) throw new Error('Unsafe test cleanup')
     try {
       const dist = join(directory, 'dist')
       await mkdir(dist)
@@ -44,10 +45,50 @@ describe('历史回滚认证', () => {
       }
       expect(await readFile(join(dist, 'index.html'), 'utf8')).toBe(forged ? 'forged' : 'original')
     } finally {
-      if (dirname(resolve(directory)) !== resolve(tmpdir())) throw new Error('Unsafe test cleanup')
       await rm(directory, { recursive: true, force: true })
     }
   })
+  it.each(['valid', 'invalid proof', 'skipped signer', 'incompatible'])('签名归档无需历史 Actions 产物，校验失败禁止降级 %s', async scenario => {
+    const directory = await mkdtemp(join(tmpdir(), 'blog-proof-test-'))
+    const dist = join(directory, 'dist')
+    try {
+      await mkdir(dist)
+      await writeFile(join(dist, 'index.html'), 'original')
+      await createManifest(dist, sha, 'https://github.com/Zer0Drv/blog-ui/actions/runs/123')
+      const matrixPath = join(directory, 'matrix.json')
+      const cases = scenario === 'incompatible' ? [] : [
+        { frontendSha: sha, backendSha: 'b'.repeat(40), schema: '17', schemaChecksum: 123 }
+      ]
+      await writeFile(matrixPath, JSON.stringify({ schemaVersion: 1, cases }))
+      const signedJobs = [...jobs, { name: 'attest', conclusion: scenario === 'skipped signer' ? 'skipped' : 'success' }]
+      const execute = vi.fn(async (command, args) => {
+        if (args[0] === 'api') return { stdout: JSON.stringify(args[1].includes('/jobs')
+          ? { total_count: signedJobs.length, jobs: signedJobs } : run) }
+        expect(command).toBe('gh')
+        expect(args).toEqual([
+          'attestation', 'verify', join(dist, 'release.json'), '--bundle', join(directory, 'release.sigstore.json'),
+          '--repo', 'Zer0Drv/blog-ui', '--signer-workflow', 'Zer0Drv/blog-ui/.github/workflows/cd.yml',
+          '--source-ref', 'refs/heads/main', '--source-digest', sha, '--deny-self-hosted-runners'
+        ])
+        if (scenario === 'invalid proof') throw new Error('Invalid attestation')
+        return { stdout: '' }
+      })
+      const evidence = vi.fn().mockResolvedValue({ backend: { revision: 'b'.repeat(40) }, database: { version: '17', checksum: 123 } })
+      const operation = certifyRollback(dist, 'sha-aaaaaaaa', matrixPath, 'http://localhost', {
+        run: execute, evidence, fetcher: async () => ({ ok: true, json: async () => ({ sha: 'c'.repeat(40) }) })
+      })
+      if (scenario === 'valid') await expect(operation).resolves.toMatchObject({ sha })
+      else if (scenario === 'incompatible') await expect(operation).rejects.toThrow('compatibility')
+      else {
+        await expect(operation).rejects.toThrow(/Invalid attestation|did not sign/)
+        expect(evidence).not.toHaveBeenCalled()
+      }
+      expect(execute.mock.calls).toHaveLength(scenario === 'skipped signer' ? 2 : 3)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it('只接受精确 main 提交成功 CD 和完整必要 CI', () => {
     expect(() => requireCertifiedRun(run, jobs, sha)).not.toThrow()
     for (const change of [{ head_sha: 'b'.repeat(40) }, { head_branch: 'feature' },

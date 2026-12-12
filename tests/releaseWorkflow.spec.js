@@ -164,7 +164,7 @@ describe.skipIf(process.platform === 'win32' && !existsSync(bash))('actual workf
     expect((await shell(restore, hosted, { ...run, REPORT: '' })).status).toBe(1)
   })
 
-  it.each(['valid', 'wrong commit', 'changed', 'missing manifest', 'wrong tag', 'archive failure'])(
+  it.each(['valid', 'replay', 'wrong commit', 'changed', 'missing manifest', 'wrong tag', 'wrong run', 'missing proof', 'bad proof', 'archive failure', 'proof failure', 'occupied tag', 'asset failure'])(
     'does not write storage before verification: %s', async scenario => {
       const { directory, dist } = await fixture()
       await createManifest(dist, sha, runUrl)
@@ -172,25 +172,72 @@ describe.skipIf(process.platform === 'win32' && !existsSync(bash))('actual workf
       if (scenario === 'changed') await writeFile(join(dist, 'assets/app.js'), 'altered')
       if (scenario === 'missing manifest') await rm(join(dist, 'release.json'))
       const calls = join(directory, 'calls')
+      const bundle = join(directory, 'release.sigstore.json')
+      if (scenario !== 'missing proof') await writeFile(bundle, 'fixture')
       const script = `
+# Run the real manifest and run checks. Only the external signature and MinIO services are simulated.
+fixture_node() {
+  if [[ "$1" == */release-attestation.mjs ]]; then
+    test -s "$5"
+    "$REAL_NODE" "$1" "$2" "$3" "$4"
+    [[ "$SCENARIO" != 'bad proof' ]]
+  else
+    "$REAL_NODE" "$@"
+  fi
+}
 mc() {
   printf '%s\\n' "$*" >> "$MC_CALLS"
-  if [[ "$FAIL_ARCHIVE" == true && "$1" == cp ]]; then return 1; fi
+  if [[ "$SCENARIO" == 'archive failure' && "$1" == cp ]]; then return 1; fi
+  if [[ "$SCENARIO" == 'proof failure' && "$1" == cp && "$3" == */release.sigstore.json ]]; then return 1; fi
+  if [[ "$SCENARIO" == 'asset failure' && "$1" == mirror ]]; then return 1; fi
+  if [[ "$SCENARIO" == 'occupied tag' && "$1" == ls ]]; then echo 'previous'; fi
+  if [[ "$SCENARIO" == 'replay' ]]; then
+    if [[ "$1" == ls ]]; then echo 'previous'; fi
+    if [[ "$1" == cp && "$2" == --recursive ]]; then
+      cp -r dist archived/
+      cp "$BUNDLE" archived/release.sigstore.json
+    fi
+  fi
 }
 source "$PUBLISH_SCRIPT"
 `
       const result = await shell(script, directory, {
         RELEASE_SHA: sha, FRONTEND_TAG: scenario === 'wrong tag' ? 'sha-ffffffff' : `sha-${sha.slice(0, 8)}`,
-        NODE_BIN: process.execPath.replaceAll('\\', '/'), PUBLISH_SCRIPT: resolve(root, '.github/scripts/publish-frontend.sh').replaceAll('\\', '/'),
+        NODE_BIN: 'fixture_node', REAL_NODE: process.execPath.replaceAll('\\', '/'),
+        PUBLISH_SCRIPT: resolve(root, '.github/scripts/publish-frontend.sh').replaceAll('\\', '/'),
         MINIO_ACCESS_KEY: 'fixture', MINIO_SECRET_KEY: 'fixture', MC_CALLS: calls.replaceAll('\\', '/'),
-        FAIL_ARCHIVE: String(scenario === 'archive failure')
+        GITHUB_RUN_ID: scenario === 'wrong run' ? '321' : '123', SCENARIO: scenario,
+        DEPLOYMENT_LOCK: join(directory, 'lock').replaceAll('\\', '/'), BUNDLE: bundle.replaceAll('\\', '/')
       })
-      expect(result.status, result.stderr || result.stdout).toBe(scenario === 'valid' ? 0 : 1)
-      if (scenario === 'valid' || scenario === 'archive failure') {
-        const operations = await readFile(calls, 'utf8')
-        expect(operations).toContain('cp --recursive dist/ deploy/blog-frontend-releases/sha-01234567/')
-        expect(operations.includes('mirror --overwrite --remove')).toBe(scenario === 'valid')
-      } else expect(existsSync(calls)).toBe(false)
+      expect(result.status === 0, result.stderr || result.stdout).toBe(['valid', 'replay'].includes(scenario))
+      if (!['valid', 'replay', 'archive failure', 'proof failure', 'occupied tag', 'asset failure'].includes(scenario)) {
+        expect(existsSync(calls)).toBe(false)
+        return
+      }
+      const operations = await readFile(calls, 'utf8')
+      const archive = 'cp --recursive dist/ deploy/blog-frontend-releases/sha-01234567/'
+      if (scenario === 'replay') {
+        expect(operations).toContain('cp --recursive deploy/blog-frontend-releases/sha-01234567/ archived/')
+        expect(operations).not.toContain(archive)
+        expect(operations).toContain('cp dist/index.html deploy/blog-frontend/index.html')
+        return
+      }
+      if (scenario === 'occupied tag') expect(operations).not.toContain(archive)
+      else expect(operations).toContain(archive)
+      expect(operations).not.toContain('--remove')
+      if (scenario === 'valid') {
+        const steps = [archive, 'deploy/blog-frontend-releases/sha-01234567/release.sigstore.json',
+          'mirror --overwrite --exclude index.html --exclude release.json dist/ deploy/blog-frontend/',
+          'cp dist/index.html deploy/blog-frontend/index.html', 'cp dist/release.json deploy/blog-frontend/release.json']
+        let previous = -1
+        for (const step of steps) {
+          expect(operations.indexOf(step)).toBeGreaterThan(previous)
+          previous = operations.indexOf(step)
+        }
+      } else if (scenario === 'asset failure') {
+        expect(operations).toContain('mirror --overwrite')
+        expect(operations).not.toContain('cp dist/index.html')
+      } else expect(operations).not.toContain('deploy/blog-frontend/')
     }
   )
 })
@@ -202,7 +249,20 @@ it('requires the whole same-commit CI and production approval before consuming i
   expect(jobSection(cd, 'ci')).toContain('uses: ./.github/workflows/ci.yml')
   expect(ci).toContain('value: ${{ jobs.build.outputs.artifact }}')
   const deploy = jobSection(cd, 'deploy')
-  expect(deploy).toContain('needs: [gate, ci]')
+  const attest = jobSection(cd, 'attest')
+  expect(attest).toContain('runs-on: ubuntu-latest')
+  expect(attest).toContain("github.ref == 'refs/heads/main'")
+  expect(attest).toContain("needs.ci.result == 'success'")
+  expect(attest).toContain('needs.ci.outputs.sha == github.sha')
+  expect(attest).toContain('id-token: write')
+  expect(attest).toContain('attestations: write')
+  expect(attest).toMatch(/actions\/attest@[0-9a-f]{40}/)
+  expect(attest).toContain('subject-path: dist/release.json')
+  expect(attest).toContain('steps.sign.outputs.bundle-path')
+  expect(deploy).toContain('needs: [gate, ci, attest]')
+  expect(deploy).toContain("needs.attest.result == 'success'")
+  expect(deploy).toContain('name: ${{ needs.attest.outputs.artifact }}')
+  expect(deploy).not.toContain('id-token: write')
   expect(deploy).toContain('!cancelled()')
   expect(deploy).toContain("needs.ci.result == 'success' && needs.ci.outputs.sha == github.sha")
   expect(deploy).toContain("needs.gate.outputs.rollback == 'true' && needs.ci.result == 'skipped'")

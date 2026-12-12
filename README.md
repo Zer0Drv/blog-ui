@@ -215,9 +215,8 @@ src/
 - CD（`.github/workflows/cd.yml`）：push main 触发（按 `src/`、`package.json` 等路径过滤，
   提交信息带 `[skip cd]` 可跳过）：复用同一 SHA 的完整 CI/test/build → production 审批 → 自托管 runner 校验产物提交及文件校验和后同步到部署机
   MinIO `blog-frontend` 桶（Nginx 网关边缘缓存直出，`index.html` no-cache 即时生效）。
-  **版本归档**：每次发布把 dist 快照到 `blog-frontend-releases/sha-<8位>/`（独立桶，不回删）。
-  **回滚**：Actions → CD → Run workflow 填 `rollback_tag` —— 跳过构建，校验归档存在后
-  清线上桶并从归档恢复。
+  **版本归档** 每次发布把 dist 和 GitHub 托管 runner 签署的清单证明保存到 `blog-frontend-releases/sha-<8位>/`，已有归档禁止覆盖。
+  **回滚** 在 Actions → CD → Run workflow 填写 `rollback_tag`，审批并通过[归档认证及兼容性校验](docs/rollback-certification.md)后，先传资源再切换入口与清单。退役的哈希资源至少保留 7 天。
   正常发布同步完成后执行[网关只读业务冒烟](docs/gateway-smoke.md)，核对首页资源、前端 SHA、公开 API 与文章路由，并记录后端镜像身份和 Flyway 版本；失败令 CD 失败并保留证据。
   发布完整性、历史归档兼容与验证边界见 [发布门禁](docs/release-gate.md)；隔离浏览器另见专用 E2E，后端独立发布和历史回滚后的网关现场验证仍待补齐。
 - 协作流程：一切变更走 Issue → 分支 → PR → 所有者审批合并，**禁止直推 main**（详见
@@ -236,7 +235,7 @@ src/
   已在 `src/lib/mdEditorConfig.js` 改为 bundle 内实例注入。
 - **`mc mirror` 对桶子前缀目标静默空传**（本机 mc 2025-08 版）：MinIO 归档与回滚统一改用
   `mc cp -r`；`mc ls` 对不存在的前缀也返回 0，回滚前必须判空验证归档存在；`mc cp` 本地目录
-  必嵌一层目录名，故归档内为 `sha-<8位>/dist/`，回滚源指向该 `dist/` 子前缀（S3→S3 不嵌套）。
+  必嵌一层目录名，故归档内为 `sha-<8位>/dist/`，回滚时须同时下载其同级签名证明。
 - **package.json 重复键**：Dependabot 多个依赖 PR 乱序合并曾引入重复键（md-editor-v3 / katex）——
   JSON 解析静默取后者，声明与 lockfile 漂移；合并依赖 PR 时务必看最终 diff。
 - **编辑器页两个曾被测试锁定的行为怪癖已按产品决策修正**：「版本恢复回填会触发一轮自动保存」
