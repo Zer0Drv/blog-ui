@@ -251,10 +251,9 @@ onMounted(() => {
   cursor: pointer;
 }
 .author:hover {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .pager {
-  --el-color-primary: #2865a4;
   display: flex;
   justify-content: center;
   margin-top: 16px;

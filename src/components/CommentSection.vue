@@ -12,7 +12,7 @@
     </template>
 
     <!-- 顶部发表评论 -->
-    <div v-if="auth.isLoggedIn" class="editor-row">
+    <div v-if="isLoggedIn" class="editor-row">
       <el-input
         v-model="newContent"
         type="textarea"
@@ -198,7 +198,7 @@ import { listComments, listReplies, createComment, deleteComment } from '../api/
 import { likeComment, unlikeComment } from '../api/interaction'
 import { resolveUploadUrl } from '../api/upload'
 import { CAPTCHA_REQUIRED_CODE } from '../api/captcha'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import CaptchaInput from './CaptchaInput.vue'
 import { notifyCommentResult } from './comment-notify'
 import { onProfileUpdated } from '../utils/profileSync'
@@ -209,7 +209,7 @@ const props = defineProps({
 // 评论数变化时通知父组件（delta 可为负数）
 const emit = defineEmits(['change'])
 
-const auth = useAuthStore()
+const { isAdmin, isLoggedIn, user: currentUser } = useCurrentUser()
 const router = useRouter()
 
 const comments = ref([])
@@ -263,8 +263,8 @@ function replyList(c) {
 }
 
 function canDelete(c) {
-  if (!auth.user) return false
-  return auth.isAdmin || auth.user.id === c.user?.id
+  if (!currentUser.value) return false
+  return isAdmin.value || currentUser.value.id === c.user?.id
 }
 
 function goLogin() {
@@ -310,7 +310,7 @@ async function loadReplies(c) {
 }
 
 function openReply(root, reply) {
-  if (!auth.isLoggedIn) {
+  if (!isLoggedIn.value) {
     ElMessage.info('请先登录后再评论')
     goLogin()
     return
@@ -325,7 +325,7 @@ function openReply(root, reply) {
 }
 
 async function submitRoot() {
-  if (!auth.isLoggedIn) {
+  if (!isLoggedIn.value) {
     goLogin()
     return
   }
@@ -372,7 +372,7 @@ async function submitReply(root) {
       await loadReplies(root)
     } else if ((root.replies || []).length < 3) {
       // 前 3 条内直接本地追加，避免整页刷新
-      await reloadRootReplies(root)
+      await reloadRootReplies()
     }
   } catch { /* 拦截器已提示 */ } finally {
     submitting.value = false
@@ -380,12 +380,12 @@ async function submitReply(root) {
 }
 
 // 未展开时刷新主评论附带的前 3 条回复（通过整页数据同步最简单可靠）
-async function reloadRootReplies(root) {
+async function reloadRootReplies() {
   await load()
 }
 
 async function toggleLike(c) {
-  if (!auth.isLoggedIn) {
+  if (!isLoggedIn.value) {
     ElMessage.info('请先登录')
     goLogin()
     return
@@ -447,8 +447,6 @@ onUnmounted(offProfileUpdated)
 
 <style scoped>
 .comment-section {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
   --el-text-color-secondary: #606266;
   margin-top: 20px;
 }
@@ -513,7 +511,7 @@ onUnmounted(offProfileUpdated)
   font-size: 12px;
 }
 .reply-to {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 13px;
 }
 .time {

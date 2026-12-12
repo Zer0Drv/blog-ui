@@ -12,7 +12,7 @@ export { CAPTCHA_REQUIRED_CODE } from '../api/captcha'
 // 会话生命周期收口（#22）：
 // - status 是唯一会话状态机：anonymous → pending → authenticated / expired
 // - _applyUser 是唯一会话迁移点：null→user 建 WS，user→null 断 WS
-// - fetchMe 降为纯取数（无任何副作用），login/logout/expireSession/ensureSession 全部经 _applyUser
+// - 恢复会话、刷新资料及登录/登出全部经 _applyUser
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     user: null,
@@ -91,7 +91,14 @@ export const useAuthStore = defineStore('auth', {
       await this.fetchMe()
     },
     cancelMfa() { this.mfaChallenge = null },
-    // 纯取数：GET /auth/me 并迁移会话（去副作用——WS 建连由 _applyUser 迁移时触发）
+    // 保存资料或转移所有权后刷新已知用户。登出或切换会话后，忽略旧请求。
+    async refreshProfile() {
+      const previous = this.user
+      if (!previous) return
+      const user = await http.get('/auth/me')
+      if (this.user === previous && user?.id === previous.id) this._applyUser(user)
+    },
+    // GET /auth/me 并迁移会话（WS 建连由 _applyUser 迁移时触发）
     async fetchMe() {
       this._applyUser(await http.get('/auth/me'))
     },

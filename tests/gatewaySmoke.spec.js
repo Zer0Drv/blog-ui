@@ -79,7 +79,7 @@ describe('gateway business smoke over actual HTTP', () => {
     ['API business failure', routes => { routes['/api/site/config'][2] = '{"code":"500","data":{}}' }],
     ['API HTML fallback', routes => { routes['/api/site/config'][1] = 'text/html' }],
     ['API malformed JSON', routes => { routes['/api/site/config'][2] = '{' }],
-    ['no public articles', (routes, article, ok) => { routes['/api/articles?page=1&size=1'][2] = ok({ records: [] }) }],
+    ['no public articles', (routes, _article, ok) => { routes['/api/articles?page=1&size=1'][2] = ok({ records: [] }) }],
     ['private list entry', (routes, article, ok) => { routes['/api/articles?page=1&size=1'][2] = ok({ records: [{ ...article, visibility: 'PRIVATE' }] }) }],
     ['protected detail', (routes, article, ok) => { routes['/api/articles/slug/hello-world'][2] = ok({ ...article, passwordRequired: true }) }],
     ['wrong article', (routes, article, ok) => { routes['/api/articles/slug/hello-world'][2] = ok({ ...article, id: 99 }) }],

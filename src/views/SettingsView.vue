@@ -11,7 +11,7 @@
         <el-form-item label="头像">
           <div class="avatar-row">
             <el-avatar :size="64" :src="resolveUploadUrl(profileForm.avatar)">
-              {{ (profileForm.nickname || auth.user?.username || '用').slice(0, 1) }}
+              {{ (profileForm.nickname || currentUser?.username || '用').slice(0, 1) }}
             </el-avatar>
             <el-upload :show-file-list="false" accept="image/*" :http-request="onAvatarUpload">
               <el-button :loading="avatarUploading">更换头像</el-button>
@@ -87,7 +87,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import { updateMyProfile, changeMyPassword, getMyPreferences, updateMyPreferences } from '../api/user'
 import { uploadImage, resolveUploadUrl } from '../api/upload'
 import { notifyProfileUpdated } from '../utils/profileSync'
@@ -96,7 +96,7 @@ import TotpSettings from '../components/TotpSettings.vue'
 import SessionDevices from '../components/SessionDevices.vue'
 
 const router = useRouter()
-const auth = useAuthStore()
+const { logout, user: currentUser } = useCurrentUser()
 
 // ---- 资料卡片 ----
 const profileForm = reactive({ nickname: '', avatar: '', bio: '' })
@@ -104,9 +104,9 @@ const profileSaving = ref(false)
 const avatarUploading = ref(false)
 
 function fillProfile() {
-  profileForm.nickname = auth.user?.nickname || ''
-  profileForm.avatar = auth.user?.avatar || ''
-  profileForm.bio = auth.user?.bio || ''
+  profileForm.nickname = currentUser.value?.nickname || ''
+  profileForm.avatar = currentUser.value?.avatar || ''
+  profileForm.bio = currentUser.value?.bio || ''
 }
 
 async function onAvatarUpload({ file }) {
@@ -131,7 +131,7 @@ async function onSaveProfile() {
       avatar: profileForm.avatar || '',
       bio: profileForm.bio || ''
     })
-    await auth.fetchMe()
+    // MainLayout 统一响应本地与其他标签页的资料变更，每个标签页只刷新一次。
     notifyProfileUpdated()
     ElMessage.success('资料已保存')
   } catch { /* 拦截器已提示 */ } finally {
@@ -152,7 +152,7 @@ const pwdRules = {
   confirmPassword: [
     { required: true, message: '请再次输入新密码', trigger: 'blur' },
     {
-      validator: (rule, value, cb) => {
+      validator: (_rule, value, cb) => {
         if (value !== pwdForm.newPassword) cb(new Error('两次输入的密码不一致'))
         else cb()
       },
@@ -171,7 +171,7 @@ async function onChangePassword() {
   try {
     await changeMyPassword({ oldPassword: pwdForm.oldPassword, newPassword: pwdForm.newPassword })
     ElMessage.success('密码已修改，请重新登录')
-    await auth.logout()
+    await logout()
     router.push('/login')
   } catch { /* 拦截器已提示 */ } finally {
     pwdSaving.value = false

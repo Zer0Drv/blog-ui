@@ -93,13 +93,13 @@ describe('MainLayout', () => {
     wrapper.unmount()
   })
 
-  it('收到资料变更事件后重新 fetchMe 刷新全局用户状态', async () => {
+  it('收到资料变更事件后重新 refreshProfile 刷新全局用户状态', async () => {
     const { wrapper, auth } = mountLayout()
-    auth.fetchMe = vi.fn().mockResolvedValue()
+    auth.refreshProfile = vi.fn().mockResolvedValue()
     await flushPromises()
-    expect(auth.fetchMe).not.toHaveBeenCalled()
+    expect(auth.refreshProfile).not.toHaveBeenCalled()
     notifyProfileUpdated()
-    expect(auth.fetchMe).toHaveBeenCalledTimes(1)
+    expect(auth.refreshProfile).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 

@@ -8,7 +8,7 @@
           <router-link to="/archives" class="nav-link">归档</router-link>
           <router-link to="/series" class="nav-link">系列</router-link>
           <router-link v-for="page in pageNavigation" :key="page.id" :to="`/pages/${page.slug}`" class="nav-link">{{ page.title }}</router-link>
-          <router-link v-if="auth.isLoggedIn" to="/feed" class="nav-link">动态</router-link>
+          <router-link v-if="isLoggedIn" to="/feed" class="nav-link">动态</router-link>
         </nav>
         <div class="spacer" />
         <!-- P0 全文搜索入口：回车跳 /search?keyword=（窄屏隐藏） -->
@@ -24,8 +24,8 @@
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <template v-if="auth.isLoggedIn">
-          <el-button v-if="auth.canWrite" type="primary" @click="router.push('/editor/new')">
+        <template v-if="isLoggedIn">
+          <el-button v-if="canWrite" type="primary" @click="router.push('/editor/new')">
             写文章
           </el-button>
           <!-- M4 通知铃铛：未读数 30s 轮询兜底，已读事件/WS 推送即时刷新，页面隐藏暂停 -->
@@ -41,16 +41,16 @@
             <span class="user-entry">
               <el-avatar
                 :size="28"
-                :src="auth.user?.avatar ? resolveUploadUrl(auth.user.avatar) : ''"
-              >{{ (auth.user?.nickname || auth.user?.username || '用').slice(0, 1) }}</el-avatar>
-              {{ auth.user?.nickname || auth.user?.username || '用户' }}
+                :src="currentUser?.avatar ? resolveUploadUrl(currentUser.avatar) : ''"
+              >{{ (currentUser?.nickname || currentUser?.username || '用').slice(0, 1) }}</el-avatar>
+              {{ currentUser?.nickname || currentUser?.username || '用户' }}
               <el-icon><ArrowDown /></el-icon>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item v-if="auth.isAdmin" command="admin">管理后台</el-dropdown-item>
-                <el-dropdown-item v-if="auth.canWrite" command="mine">我的文章</el-dropdown-item>
-                <el-dropdown-item v-if="auth.canWrite" command="series">我的系列</el-dropdown-item>
+                <el-dropdown-item v-if="isAdmin" command="admin">管理后台</el-dropdown-item>
+                <el-dropdown-item v-if="canWrite" command="mine">我的文章</el-dropdown-item>
+                <el-dropdown-item v-if="canWrite" command="series">我的系列</el-dropdown-item>
                 <el-dropdown-item command="favorites">我的收藏</el-dropdown-item>
                 <el-dropdown-item command="messages">私信</el-dropdown-item>
                 <el-dropdown-item command="settings">个人设置</el-dropdown-item>
@@ -73,7 +73,7 @@
         <span class="footer-links">
           <a href="/api/rss.xml" target="_blank" rel="noopener">RSS</a>
           <a href="/api/atom.xml" target="_blank" rel="noopener">Atom</a>
-          <router-link :to="auth.isLoggedIn ? '/settings' : '/login?redirect=/settings'">订阅新文章</router-link>
+          <router-link :to="isLoggedIn ? '/settings' : '/login?redirect=/settings'">订阅新文章</router-link>
           <!-- P1 友情链接入口（site.friend_links_enabled 开关联动，issue #17） -->
           <router-link v-if="friendLinksEnabled" to="/links">友情链接</router-link>
         </span>
@@ -87,7 +87,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowDown, Bell, Search } from '@element-plus/icons-vue'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import { useRealtimeTopic } from '../composables/useRealtimeTopic'
 import { getUnreadCount } from '../api/notification'
 import { resolveUploadUrl } from '../api/upload'
@@ -96,7 +96,7 @@ import { onUnreadChanged } from '../utils/unreadSync'
 import { ensureSiteConfig, useSiteConfig } from '../composables/useSiteConfig'
 import { getPageNavigation } from '../api/page'
 
-const auth = useAuthStore()
+const { canWrite, isAdmin, isLoggedIn, logout, refreshProfile, user: currentUser } = useCurrentUser()
 const router = useRouter()
 const route = useRoute()
 const pageNavigation = ref([])
@@ -133,7 +133,7 @@ onMounted(ensureSiteConfig)
 const unreadCount = ref(0)
 
 async function refreshUnread() {
-  if (!auth.isLoggedIn || document.visibilityState !== 'visible') return
+  if (!isLoggedIn.value || document.visibilityState !== 'visible') return
   try {
     const data = await getUnreadCount()
     unreadCount.value = Number(data?.count) || 0
@@ -145,18 +145,18 @@ useRealtimeTopic('notification', refreshUnread, { poll: refreshUnread, interval:
 useRealtimeTopic('private_message', refreshUnread, { poll: null })
 
 // 登录态联动：登录立即补一次未读数；登出清零角标
-watch(() => auth.isLoggedIn, loggedIn => {
+watch(isLoggedIn, loggedIn => {
   if (loggedIn) refreshUnread()
   else unreadCount.value = 0
 })
 
 onMounted(() => {
-  if (auth.isLoggedIn) refreshUnread()
+  if (isLoggedIn.value) refreshUnread()
 })
 
 // 资料变更（本标签页保存/其他标签页广播）时刷新全局用户状态，导航栏头像/昵称即时更新
 const offProfileUpdated = onProfileUpdated(() => {
-  if (auth.isLoggedIn) auth.fetchMe().catch(() => {})
+  if (isLoggedIn.value) refreshProfile().catch(() => {})
 })
 
 // 未读徽标即时刷新（不等 30s 轮询）：
@@ -185,7 +185,7 @@ async function onCommand(cmd) {
   } else if (cmd === 'feed') {
     router.push('/feed')
   } else if (cmd === 'logout') {
-    await auth.logout()
+    await logout()
     router.push('/')
   }
 }
@@ -199,8 +199,6 @@ async function onCommand(cmd) {
   flex-direction: column;
 }
 .topbar {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
   background: #fff;
   border-bottom: 1px solid #e4e7ed;
   position: sticky;
@@ -213,8 +211,8 @@ async function onCommand(cmd) {
   height: 56px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 16px;
+  gap: var(--blog-space-lg);
+  padding: 0 var(--blog-space-lg);
 }
 .brand {
   font-size: 20px;
@@ -224,7 +222,7 @@ async function onCommand(cmd) {
 }
 .nav {
   display: flex;
-  gap: 16px;
+  gap: var(--blog-space-lg);
   min-width: 0;
   max-width: 45%;
   overflow-x: auto;
@@ -256,12 +254,12 @@ async function onCommand(cmd) {
   vertical-align: middle;
 }
 .bell:hover {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .user-entry {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--blog-space-xs);
   cursor: pointer;
   color: #303133;
   margin-left: 12px;
@@ -269,7 +267,7 @@ async function onCommand(cmd) {
 .content {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 20px 16px 40px;
+  padding: var(--blog-space-xl) var(--blog-space-lg) 40px;
 }
 .content.editor-content {
   width: 100%;
@@ -294,21 +292,21 @@ async function onCommand(cmd) {
 .footer-inner {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 16px 0;
+  padding: var(--blog-space-lg) 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 16px;
+  gap: var(--blog-space-sm) var(--blog-space-lg);
   font-size: 13px;
   color: #606266;
 }
 .footer-links {
   display: inline-flex;
-  gap: 12px;
+  gap: var(--blog-space-md);
 }
 .footer-links a {
-  color: #2865a4;
+  color: var(--el-color-primary);
   text-decoration: none;
 }
 .footer-links a:hover {

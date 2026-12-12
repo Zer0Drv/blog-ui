@@ -138,7 +138,7 @@ onMounted(load)
   cursor: pointer;
 }
 .author:hover {
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 .pager {
   display: flex;

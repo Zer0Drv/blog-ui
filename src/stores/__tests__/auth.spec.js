@@ -207,6 +207,24 @@ describe('auth store 会话迁移点 _applyUser（#22）', () => {
     vi.clearAllMocks()
   })
 
+  it('refreshProfile 仅刷新已登录用户，登出后丢弃迟到响应', async () => {
+    const auth = useAuthStore()
+    await auth.refreshProfile()
+    expect(http.get).not.toHaveBeenCalled()
+    auth._applyUser({ id: 1, nickname: '原昵称' })
+    http.get.mockResolvedValueOnce({ id: 1, nickname: '新昵称' })
+    await auth.refreshProfile()
+    expect(auth.user.nickname).toBe('新昵称')
+    expect(realtimeMock.connect).toHaveBeenCalledTimes(1)
+
+    http.get.mockResolvedValueOnce({ id: 1, nickname: '迟到的响应' })
+    const refresh = auth.refreshProfile()
+    auth.expireSession()
+    await refresh
+    expect(auth.user).toBeNull()
+    expect(auth.status).toBe('expired')
+  })
+
   it('null→user 触发 realtime.connect()', () => {
     const auth = useAuthStore()
     auth._applyUser({ id: 1, username: 'neo' })

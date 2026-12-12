@@ -4,6 +4,7 @@
     <template v-else-if="page">
       <h1>{{ page.title }}</h1>
       <MdContentPreview v-if="page.editorType === 'MARKDOWN'" :content="page.content" :editor-id="`page-${page.id}`" />
+      <!-- eslint-disable-next-line vue/no-v-html -- 仅渲染经 sanitizeHtml 清洗的正文 -->
       <div v-else class="richtext" v-html="sanitizedContent" />
     </template>
     <el-empty v-else description="页面不存在或未发布" />

@@ -99,13 +99,9 @@ const countdown = ref(0)
 const loginForm = reactive({ username: '', password: '' })
 const regForm = reactive({ username: '', password: '', nickname: '', email: '', code: '' })
 
-// 自适应验证码：三个场景（登录/注册/邮箱验证码）状态互相独立，触发 CAPTCHA_REQUIRED 后才显示
+// 自适应验证码：登录触发 CAPTCHA_REQUIRED 后才显示
 const loginCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const regCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
-const emailCaptcha = reactive({ visible: false, value: { captchaId: '', captchaCode: '' } })
 const loginCaptchaRef = ref()
-const regCaptchaRef = ref()
-const emailCaptchaRef = ref()
 
 // 验证码可见时把 captchaId/captchaCode 并入请求体
 function captchaPayload(c) {
@@ -144,7 +140,7 @@ const resetRules = {
   confirmPassword: [
     { required: true, message: '请再次输入新密码', trigger: 'blur' },
     {
-      validator: (rule, value, cb) => {
+      validator: (_rule, value, cb) => {
         if (value !== resetForm.newPassword) cb(new Error('两次输入的密码不一致'))
         else cb()
       },
@@ -272,8 +268,6 @@ async function onResetPassword() {
 
 <style scoped>
 .login-wrap {
-  --el-color-primary: #2865a4;
-  --el-color-primary-light-3: #2d6daf;
   min-height: 100vh;
   display: flex;
   justify-content: center;

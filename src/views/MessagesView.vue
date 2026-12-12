@@ -92,12 +92,12 @@ import { useRoute } from 'vue-router'
 import { listConversations, pageMessages, sendMessage, markConversationRead } from '../api/message'
 import { getUserProfile } from '../api/social'
 import { resolveUploadUrl } from '../api/upload'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import { useRealtimeTopic } from '../composables/useRealtimeTopic'
 import { onProfileUpdated } from '../utils/profileSync'
 import { notifyUnreadChanged } from '../utils/unreadSync'
 
-const auth = useAuthStore()
+const { user: currentUser } = useCurrentUser()
 const route = useRoute()
 
 const conversations = ref([])
@@ -116,7 +116,7 @@ const draft = ref('')
 const sending = ref(false)
 
 function isMine(m) {
-  return String(m.senderId) === String(auth.user?.id)
+  return String(m.senderId) === String(currentUser.value?.id)
 }
 
 function formatTime(t) {
@@ -371,7 +371,7 @@ onUnmounted(() => {
   max-width: 70%;
 }
 .msg-row.mine .msg-content {
-  background: #409eff;
+  background: var(--el-color-primary);
   color: #fff;
   border-radius: 10px 2px 10px 10px;
 }

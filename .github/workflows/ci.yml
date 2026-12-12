@@ -9,8 +9,6 @@ on:
         value: ${{ jobs.build.outputs.tag }}
       artifact:
         value: ${{ jobs.build.outputs.artifact }}
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 
@@ -46,6 +44,15 @@ jobs:
       # 保持严格模式：package.json 改了却没更新 lockfile 时直接失败，而不是静默装出另一套依赖树
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Format check
+        run: pnpm format:check
 
       - name: Test
         run: pnpm test

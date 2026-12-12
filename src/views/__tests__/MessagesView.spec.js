@@ -158,7 +158,7 @@ describe('MessagesView 加载更早的消息', () => {
     ])
     markConversationRead.mockResolvedValue(undefined)
     // 共 40 条：第 1 页 id 21~40（倒序），第 2 页 id 1~20（倒序）
-    pageMessages.mockImplementation((peerId, page) => Promise.resolve({
+    pageMessages.mockImplementation((_peerId, page) => Promise.resolve({
       total: 40,
       records: page === 1 ? descRange(21, 40) : descRange(1, 20)
     }))

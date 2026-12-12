@@ -106,24 +106,23 @@
           </div>
         </el-form-item>
 
-        <div class="actions">
-          <span v-if="autosaveTip" class="autosave-tip">{{ autosaveTip }}</span>
-          <!-- 导入 .md/.zip：创建新草稿并跳转；导出：仅已保存的文章可导出 -->
-          <el-button :loading="importing" @click="triggerImport">导入</el-button>
-          <input
-            ref="importInput"
-            type="file"
-            :accept="IMPORT_ACCEPT"
-            style="display: none"
-            @change="onImportFile"
-          />
-          <el-button v-if="articleId" :loading="exporting" @click="onExport">导出</el-button>
-          <el-button v-if="articleId" :disabled="actionsDisabled" @click="historyVisible = true">历史版本</el-button>
-          <el-button v-if="articleId" :disabled="actionsDisabled" @click="previewWorkingCopy">预览修改</el-button>
-          <el-button v-if="articleId && (hasWorkingCopy || autosave.dirty.value)" :disabled="actionsDisabled" @click="discardWorkingCopy">放弃修改</el-button>
-          <el-button :loading="saving" :disabled="actionsDisabled" @click="onSave('DRAFT')">{{ isPublished ? '保存修改草稿' : '保存草稿' }}</el-button>
-          <el-button type="primary" :loading="saving" :disabled="actionsDisabled" @click="openPublishDialog">{{ isPublished ? '更新发布' : '发布' }}</el-button>
-        </div>
+        <ArticleEditToolbar
+          :autosave-tip="autosaveTip"
+          :importing="importing"
+          :exporting="exporting"
+          :existing="!!articleId"
+          :can-discard="hasWorkingCopy || autosave.dirty.value"
+          :published="isPublished"
+          :saving="saving"
+          :disabled="actionsDisabled"
+          @import="handleImportFile"
+          @export="onExport"
+          @history="historyVisible = true"
+          @preview="previewWorkingCopy"
+          @discard="discardWorkingCopy"
+          @save="onSave('DRAFT')"
+          @publish="openPublishDialog"
+        />
       </el-form>
     </el-card>
 
@@ -157,20 +156,19 @@
       @restore="restoreVersion"
     />
 
-    <el-dialog v-model="previewVisible" title="修改草稿预览" width="min(800px, 94vw)">
-      <template v-if="preview">
-        <h2>{{ preview.title }}</h2><p>{{ preview.summary }}</p>
-        <MdContentPreview v-if="preview.editorType === 'MARKDOWN'" :content="preview.content || ''" :editor-id="`working-preview-${articleId}`" />
-        <div v-else class="rich-preview" v-html="sanitizeHtml(preview.content || '')"></div>
-      </template>
-    </el-dialog>
-    <el-dialog v-model="comparisonVisible" title="版本对比" width="min(1100px, 96vw)">
-      <div v-if="comparison" class="comparison-grid">
-        <section><h3>本地修改</h3><p>{{ form.title }}</p><textarea aria-label="本地正文" readonly :value="currentContent()" /></section>
-        <section><h3>服务器版本</h3><p>{{ comparison.title }}</p><textarea aria-label="服务器正文" readonly :value="comparison.content || ''" /></section>
-      </div>
-      <p>对比不会覆盖本地内容。复制需要保留的内容后，可重新加载最新稿。</p>
-    </el-dialog>
+    <ArticleEditPreviewDialog
+      v-if="preview"
+      v-model="previewVisible"
+      :preview="preview"
+      :article-id="articleId"
+    />
+    <ArticleEditComparisonDialog
+      v-if="comparison"
+      v-model="comparisonVisible"
+      :comparison="comparison"
+      :local-title="form.title"
+      :local-content="currentContent()"
+    />
 
     <!-- 封面附件库选择 -->
     <AttachmentPicker v-model:visible="pickerVisible" @select="onPickCover" />
@@ -198,13 +196,14 @@ import {
 import { listCategories } from '../api/category'
 import { listTags } from '../api/tag'
 import { resolveUploadUrl, uploadAndResolveUrl, uploadImage } from '../api/upload'
-import { useAuthStore } from '../stores/auth'
+import { useCurrentUser } from '../composables/useCurrentUser'
 import AttachmentPicker from '../components/AttachmentPicker.vue'
 import RichEditor from '../components/RichEditor.vue'
 import VersionHistoryDrawer from '../components/VersionHistoryDrawer.vue'
-import MdContentPreview from '../components/MdContentPreview.vue'
-import { sanitizeHtml } from '../utils/sanitize'
-import { IMPORT_ACCEPT, useArticleImport } from '../composables/useArticleImport'
+import ArticleEditToolbar from '@/components/ArticleEditToolbar.vue'
+import ArticleEditPreviewDialog from '@/components/ArticleEditPreviewDialog.vue'
+import ArticleEditComparisonDialog from '@/components/ArticleEditComparisonDialog.vue'
+import { useArticleImport } from '../composables/useArticleImport'
 import {
   DRAFT_NEW_KEY,
   articleToFormState,
@@ -223,7 +222,7 @@ import { useArticleAutosave } from '../composables/useArticleAutosave'
 
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthStore()
+const { user: currentUser } = useCurrentUser()
 
 // MainLayout 按编辑路径重建组件；ID 固定属于本次表单，卸载时不能读取目标路由的 ID。
 const articleId = ref(route.params.id || null)
@@ -520,21 +519,10 @@ function onPickCover(url) {
 /* ---------- 导入 / 导出（issue #16）---------- */
 // 导入创建新草稿并跳到其编辑页（当前编辑内容由自动保存/本地草稿链路保护）；
 // 批量导入结果无单篇可跳，回我的文章列表看草稿清单
-const importInput = ref(null)
 const { importing, handleFile: handleImportFile } = useArticleImport({
   onImported: item => active && router.push(`/editor/${item.id}`),
   onBatchDone: () => active && router.push({ name: 'my-articles' })
 })
-
-function triggerImport() {
-  importInput.value?.click()
-}
-
-async function onImportFile(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
-  await handleImportFile(file)
-}
 
 // 导出当前文章（仅已保存）：格式按编辑器类型（MARKDOWN→md / RICHTEXT→html）
 const exporting = ref(false)
@@ -684,7 +672,7 @@ async function loadExisting() {
   try {
     const a = await getArticleEditing(context.id)
     if (!ownsContext(context)) return
-    if (!canEditArticle(auth.user, a)) {
+    if (!canEditArticle(currentUser.value, a)) {
       ElMessage.warning('只能编辑自己的文章')
       router.replace({ name: 'my-articles' })
       return
@@ -788,21 +776,6 @@ onMounted(async () => {
 .editor-wrap :deep(.md-editor-preview-wrapper) {
   isolation: isolate;
 }
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 12px;
-}
-.actions :deep(.el-button + .el-button) {
-  margin-left: 0;
-}
-.autosave-tip {
-  margin-right: auto;
-  color: #909399;
-  font-size: 12px;
-}
 .schedule-box {
   margin-top: 14px;
 }
@@ -813,14 +786,8 @@ onMounted(async () => {
 }
 .working-state, .editor-alert { padding: 12px 16px; margin-bottom: 16px; background: #f0f7ff; border-radius: 6px; }
 .editor-alert { background: #fff4e5; color: #8a4b08; }
-.comparison-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.comparison-grid textarea { width: 100%; min-height: 350px; resize: vertical; box-sizing: border-box; }
-.rich-preview { overflow-wrap: anywhere; }
 @media (max-width: 600px) {
-  .comparison-grid { grid-template-columns: 1fr; }
   .row-item { flex-basis: 100%; }
-  .actions { justify-content: flex-start; }
-  .autosave-tip { flex-basis: 100%; }
   .lock-tip { margin-left: 0; width: 100%; }
   .editor-page :deep(.el-radio-group) { gap: 4px 12px; }
   .editor-page :deep(.el-radio) { margin-right: 0; max-width: 100%; }

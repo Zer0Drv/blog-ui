@@ -90,7 +90,7 @@ watch(friendLinksEnabled, enabled => {
   transition: box-shadow 0.2s, border-color 0.2s;
 }
 .link-card:hover {
-  border-color: #409eff;
+  border-color: var(--el-color-primary);
   box-shadow: 0 2px 12px rgba(64, 158, 255, 0.15);
 }
 .link-logo {
@@ -101,7 +101,7 @@ watch(friendLinksEnabled, enabled => {
   height: 44px;
   border-radius: 4px;
   background: #ecf5ff;
-  color: #409eff;
+  color: var(--el-color-primary);
   font-size: 20px;
   font-weight: 600;
   display: flex;
