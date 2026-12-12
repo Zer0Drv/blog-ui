@@ -12,15 +12,16 @@ import { DRAFT_NEW_KEY } from '../../utils/articleEdit'
 import { uploadAndResolveUrl, uploadImage } from '../../api/upload'
 
 // 路由、布局、编辑页与自动保存均使用真实实现，只替换网络与重型编辑器。
-vi.mock('../../lib/mdEditorConfig', () => ({}))
-vi.mock('md-editor-v3', () => ({ MdEditor: {
-  props: ['modelValue', 'editorId', 'onUploadImg'], emits: ['update:modelValue'],
-  template: '<textarea data-editor="md" :data-id="editorId" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
-} }))
-vi.mock('../../components/RichEditor.vue', () => ({ default: {
-  props: ['modelValue'], emits: ['update:modelValue'],
-  template: '<textarea data-editor="html" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
-} }))
+vi.mock('../../lib/asyncEditors', () => ({
+  MdEditor: {
+    props: ['modelValue', 'editorId', 'onUploadImg'], emits: ['update:modelValue'],
+    template: '<textarea data-editor="md" :data-id="editorId" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
+  },
+  RichEditor: {
+    props: ['modelValue'], emits: ['update:modelValue'],
+    template: '<textarea data-editor="html" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />'
+  }
+}))
 vi.mock('../../components/AttachmentPicker.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../../components/VersionHistoryDrawer.vue', () => ({ default: {
   emits: ['restore'], template: '<button data-restore @click="$emit(\'restore\', 1)">恢复版本</button>'

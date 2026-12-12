@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 // 跨域一律走 vite 代理：浏览器只碰同源 5173，后端不开 CORS
 //
@@ -7,7 +9,26 @@ import vue from '@vitejs/plugin-vue'
 // 服务端口注入到 PORT，vite 一旦跟着占用，就会和宿主抢端口，进而触发
 // 「端口冲突 -> 误杀占用进程 -> 宿主被杀」的连环故障。
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    // 组件测试自行注册 Element Plus 或替身，保留 Vitest 的依赖内联配置。
+    !process.env.VITEST && Components({ dirs: [], dts: false, resolvers: [ElementPlusResolver()] })
+  ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // 只聚合目标模块。不要把 Vue 等共享依赖或按图形加载的 Mermaid 子模块一并拉到首屏。
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'highlight', test: /\/highlight\.js\/lib\// },
+            { name: 'mermaid', test: /\/mermaid\/dist\/mermaid\.core\.mjs/ },
+            { name: 'prettier', test: /\/prettier\// }
+          ]
+        }
+      }
+    }
+  },
   server: {
     port: Number(process.env.VITE_PORT || 5173),
     strictPort: true,

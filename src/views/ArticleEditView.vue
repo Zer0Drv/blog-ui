@@ -93,7 +93,7 @@
         </el-form-item>
 
         <el-form-item label="正文" required>
-          <div class="editor-wrap">
+          <div v-if="!pageLoading && !loadFailed" class="editor-wrap">
             <MdEditor
               v-if="form.editorType === 'MARKDOWN'"
               v-model="mdContent"
@@ -178,12 +178,10 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { MdEditor } from 'md-editor-v3'
-import '../lib/mdEditorConfig'
-import 'md-editor-v3/lib/style.css'
+import { MdEditor, RichEditor } from '../lib/asyncEditors'
 import {
   createArticle,
   autosaveArticle,
@@ -200,9 +198,7 @@ import { listTags } from '../api/tag'
 import { resolveUploadUrl, uploadAndResolveUrl, uploadImage } from '../api/upload'
 import { useAuthStore } from '../stores/auth'
 import AttachmentPicker from '../components/AttachmentPicker.vue'
-import RichEditor from '../components/RichEditor.vue'
 import VersionHistoryDrawer from '../components/VersionHistoryDrawer.vue'
-import MdContentPreview from '../components/MdContentPreview.vue'
 import { sanitizeHtml } from '../utils/sanitize'
 import { IMPORT_ACCEPT, useArticleImport } from '../composables/useArticleImport'
 import {
@@ -221,6 +217,7 @@ import {
 } from '../utils/articleEdit'
 import { useArticleAutosave } from '../composables/useArticleAutosave'
 
+const MdContentPreview = defineAsyncComponent(() => import('../components/MdContentPreview.vue'))
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()

@@ -9,7 +9,7 @@ vi.mock('../../lib/mdEditorConfig', () => ({}))
 vi.mock('md-editor-v3', () => ({
   MdPreview: {
     name: 'MdPreview',
-    props: ['modelValue', 'editorId', 'sanitize'],
+    props: ['modelValue', 'editorId', 'sanitize', 'noEcharts'],
     emits: ['on-get-catalog'],
     template: '<div class="md-preview-stub" />'
   }
@@ -49,6 +49,13 @@ describe('MdContentPreview', () => {
     await flushPromises()
 
     expect(wrapper.emitted('get-catalog')).toEqual([[catalog]])
+  })
+
+  it('只在包含图表的预览中启用本地 ECharts，切换文章时同步更新', async () => {
+    const wrapper = mountPreview({ content: '正文' })
+    expect(findMdPreview(wrapper).props('noEcharts')).toBe(true)
+    await wrapper.setProps({ content: '~~~echarts\n{}\n~~~' })
+    expect(findMdPreview(wrapper).props('noEcharts')).toBe(false)
   })
 
   it('默认 props：空内容与空 editorId 不报错', () => {

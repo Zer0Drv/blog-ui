@@ -1,7 +1,8 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
-import 'element-plus/dist/index.css'
+// 组件与 v-loading 由 ElementPlusResolver 按需加载，命令式服务的样式显式引入。
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
 import App from './App.vue'
 import router from './router'
 import { setUnauthorizedHandler } from './api/http'
@@ -15,7 +16,6 @@ ensureSiteConfig()
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)
-app.use(ElementPlus)
 
 // 装配层唯一接线点（#22）：401 → 会话置 expired + SPA 内跳登录页（带过期原因与回跳地址）
 setUnauthorizedHandler(() => {
