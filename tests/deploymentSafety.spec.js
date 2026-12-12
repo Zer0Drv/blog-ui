@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deploymentLock } from '../.github/scripts/deployment-lock.mjs'
@@ -66,6 +66,31 @@ describe('共享部署锁', () => {
       await expect(deploymentLock('acquire', owner, { path, run })).rejects.toThrow('completion')
       expect(await readFile(path, 'utf8')).toBe(original)
     })
+
+  it('等待期间同名同内容的锁被重新创建时保留新锁', async () => {
+    const path = await staleLock()
+    const timestamp = new Date(Math.floor(Date.now() / 1000) * 1000 - 86400000)
+    await utimes(path, timestamp, timestamp)
+    const run = async () => {
+      await rename(path, path + '.old')
+      await writeFile(path, original)
+      await utimes(path, timestamp, timestamp)
+      return { stdout: JSON.stringify(completed) }
+    }
+    await expect(deploymentLock('acquire', owner, { path, run })).rejects.toThrow('changed')
+    expect(await readFile(path, 'utf8')).toBe(original)
+    await expect(stat(path + '.recover')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it.skipIf(process.platform === 'win32')('不回收指向普通文件的符号链接', async () => {
+    const target = await staleLock()
+    const path = join(directory, 'link')
+    await symlink(target, path)
+    const run = vi.fn()
+    await expect(deploymentLock('acquire', owner, { path, run })).rejects.toThrow()
+    expect(run).not.toHaveBeenCalled()
+    expect(await readFile(target, 'utf8')).toBe(original)
+  })
 
   it('查询失败或等待期间持有者变化，不替换共享锁', async () => {
     const path = await staleLock()

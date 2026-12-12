@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { lstat, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, open, rename, unlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -10,13 +11,32 @@ const frontendOwner = /^blog-ui-([1-9]\d*)-([1-9]\d*)$/
 const staleAfter = 6 * 60 * 60 * 1000
 export const lockPath = process.env.DEPLOYMENT_LOCK || 'E:/dev/zer0drv/.deployment.lock'
 
+function sameLock(a, b) {
+  return a.dev === b.dev && a.ino === b.ino && a.mtimeMs === b.mtimeMs
+}
+
+// Read the owner and timestamps from a single open file, including on Windows.
+async function readLock(path) {
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  const file = await open(path, flags)
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile()) throw new Error('Cannot identify deployment lock')
+    const owner = await file.readFile('utf8')
+    const entry = await lstat(path)
+    if (!entry.isFile() || !sameLock(stat, entry)) throw new Error('Deployment lock changed while reading')
+    return { stat, owner }
+  } finally {
+    await file.close()
+  }
+}
+
 // The installer exits before the deploy steps run. Its PID cannot establish liveness.
 async function recover(path, owner, run) {
-  const before = await lstat(path)
-  if (!before.isFile() || Date.now() - before.mtimeMs < staleAfter) {
+  const { stat: before, owner: previous } = await readLock(path)
+  if (Date.now() - before.mtimeMs < staleAfter) {
     throw new Error('Deployment lock is active or cannot be identified')
   }
-  const previous = await readFile(path, 'utf8')
   const match = frontendOwner.exec(previous)
   if (!match || previous === owner) throw new Error('Deployment lock belongs to another operation')
   const [, id, attempt] = match
@@ -32,9 +52,10 @@ async function recover(path, owner, run) {
   const replacement = path + '.recover'
   await writeFile(replacement, owner, { flag: 'wx' })
   try {
-    const after = await lstat(path)
-    if (!after.isFile() || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs ||
-        await readFile(path, 'utf8') !== previous) throw new Error('Deployment lock changed during recovery')
+    const after = await readLock(path)
+    if (!sameLock(before, after.stat) || after.owner !== previous) {
+      throw new Error('Deployment lock changed during recovery')
+    }
     await rename(replacement, path)
   } catch (error) {
     await unlink(replacement)
@@ -53,7 +74,7 @@ export async function deploymentLock(mode, owner, { path = lockPath, run = execu
       await recover(path, owner, run)
     }
   } else if (mode === 'release') {
-    if (await readFile(path, 'utf8') !== owner) throw new Error('Deployment lock belongs to another operation')
+    if ((await readLock(path)).owner !== owner) throw new Error('Deployment lock belongs to another operation')
     await unlink(path)
   } else throw new Error('Use acquire|release with an owner token')
 }
