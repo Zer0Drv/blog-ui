@@ -55,6 +55,7 @@
             :content="preview.content || ''"
             :editor-id="previewId"
           />
+          <!-- eslint-disable-next-line vue/no-v-html -- 仅渲染经 sanitizeHtml 清洗的正文 -->
           <div v-else class="rich-preview" v-html="sanitizedPreview"></div>
         </template>
       </div>

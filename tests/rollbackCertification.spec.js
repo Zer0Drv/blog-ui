@@ -13,6 +13,7 @@ const jobs = ['build', 'browser-e2e'].map(name => ({ name: `ci / ${name}`, concl
 describe('历史回滚认证', () => {
   it.each([false, true])('与原始 Actions 产物核对，拒绝自行重算清单的伪造归档（伪造=%s）', async forged => {
     const directory = await mkdtemp(join(tmpdir(), 'blog-rollback-test-'))
+    if (dirname(resolve(directory)) !== resolve(tmpdir())) throw new Error('Unsafe test cleanup')
     try {
       const dist = join(directory, 'dist')
       await mkdir(dist)
@@ -44,7 +45,6 @@ describe('历史回滚认证', () => {
       }
       expect(await readFile(join(dist, 'index.html'), 'utf8')).toBe(forged ? 'forged' : 'original')
     } finally {
-      if (dirname(resolve(directory)) !== resolve(tmpdir())) throw new Error('Unsafe test cleanup')
       await rm(directory, { recursive: true, force: true })
     }
   })

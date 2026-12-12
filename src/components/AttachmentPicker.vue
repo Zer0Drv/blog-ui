@@ -74,7 +74,7 @@ import { ElMessage } from 'element-plus'
 import { pageAttachmentGroups, pageAttachments } from '../api/attachment'
 import { resolveUploadUrl, uploadImage } from '../api/upload'
 
-const props = defineProps({
+defineProps({
   visible: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:visible', 'select'])

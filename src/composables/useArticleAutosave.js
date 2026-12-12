@@ -3,7 +3,8 @@ import { autosaveArticle } from '../api/article'
 import { AUTOSAVE_DELAY, DRAFT_NEW_KEY, formatClock } from '../utils/articleEdit'
 
 function defaultSaveLocal(body) {
-  const { accessPassword, ...safeBody } = body
+  const safeBody = { ...body }
+  delete safeBody.accessPassword
   localStorage.setItem(DRAFT_NEW_KEY, JSON.stringify({ ...safeBody, savedAt: Date.now() }))
 }
 

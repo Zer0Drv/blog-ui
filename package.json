@@ -11,7 +11,10 @@
     "test:e2e": "playwright test",
     "test:performance": "playwright test --config playwright.performance.config.js",
     "smoke:gateway": "node .github/scripts/gateway-smoke.mjs",
-    "verify:deployment": "node .github/scripts/deployment-evidence.mjs"
+    "verify:deployment": "node .github/scripts/deployment-evidence.mjs",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc -p jsconfig.json",
+    "format:check": "prettier --check eslint.config.js jsconfig.json \"src/components/ArticleEdit*.vue\" src/styles/base.css src/composables/useCurrentUser.js src/components/OwnerUserOperations.vue src/components/TotpSettings.vue src/views/SeriesEditView.vue"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
@@ -31,11 +34,18 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65.1",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.5.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
     "jsdom": "^31.0.1",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
     "vite": "^8.3.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vue-eslint-parser": "^10.5.1"
   }
 }

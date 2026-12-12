@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": [],
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": [
+    "src/constants/*.js",
+    "src/utils/articleEdit.js",
+    "src/utils/articleLink.js",
+    "src/utils/contentAnalyticsCsv.js"
+  ]
+}

@@ -53,6 +53,7 @@ export async function certifyRollback(dist, tag, matrixPath, gateway, {
   requireCertifiedRun(original, jobPage.jobs, candidate.sha)
   // Trust the Actions artifact, not a self-consistent but modified MinIO manifest.
   const trusted = await mkdtemp(join(tmpdir(), 'blog-certified-release-'))
+  if (dirname(resolve(trusted)) !== resolve(tmpdir())) throw new Error('Unsafe temporary cleanup path')
   try {
     await run('gh', ['run', 'download', runId, '--repo', repository,
       '--name', `frontend-dist-${candidate.sha}`, '--dir', trusted],
@@ -62,7 +63,6 @@ export async function certifyRollback(dist, tag, matrixPath, gateway, {
       throw new Error('Archive differs from the original CI artifact')
     }
   } finally {
-    if (dirname(resolve(trusted)) !== resolve(tmpdir())) throw new Error('Unsafe temporary cleanup path')
     await rm(trusted, { recursive: true, force: true })
   }
   const currentResponse = await fetcher(new URL('/release.json', gateway), { signal: AbortSignal.timeout(10000), cache: 'no-store' })

@@ -10,7 +10,7 @@ const database = { schema: 'blog_dev', version: '16', description: 'attachment c
 function fixture(change = () => {}) {
   const state = { backend: { ...backend }, database: { ...database } }
   change(state)
-  const run = vi.fn(async (command, args) => ({ stdout: JSON.stringify(args[0] === 'inspect' ? state.backend : state.database) }))
+  const run = vi.fn(async (_command, args) => ({ stdout: JSON.stringify(args[0] === 'inspect' ? state.backend : state.database) }))
   const smoke = vi.fn(async () => ({ checkedAt: '2026-10-19T03:26:00Z', frontendSha: sha, gateway: 'http://localhost', checks: [] }))
   return { run, smoke, state, expectedSha: sha }
 }
