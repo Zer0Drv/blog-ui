@@ -231,6 +231,9 @@ src/
   宿主环境（如 Ekko Studio）会把自己的服务端口注入到 `PORT`，vite 一旦跟着占用，就会和宿主抢端口，
   进而引发「端口被占用→误杀进程→宿主被杀」的连环故障。**本项目一律用 `VITE_PORT`。**
 - 代理目标默认 `http://localhost:8082`，可用 `API_TARGET` 覆盖（HTTP 与 WS 共用）。
+- GitHub 登录默认从同源 `/api/oauth2/authorization/github` 发起，网关去掉 `/api` 前缀后转发给后端。
+  GitHub OAuth App 与后端的回调地址须一致，并确保网关能将回调转到后端 `/login/oauth2/code/github`。
+  直连后端时可在构建前设置 `VITE_API_ORIGIN`（例如 `https://api.example.com`）。
 - `strictPort: true`：端口被占用时直接报错退出，不会静默漂移，冲突立刻可见。
 - md-editor-v3 默认从 unpkg CDN 加载高亮/公式/流程图扩展，易被浏览器 Tracking Prevention 拦截，
   已在 `src/lib/mdEditorConfig.js` 改为 bundle 内实例注入。
